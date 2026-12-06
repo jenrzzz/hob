@@ -11,7 +11,12 @@
 <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 8px">
   <% context[:attachments].each do |a| %>
     <div class="card">
-      <% if a[:kind] == :ref %>
+      <% if a[:kind] == :missing %>
+        <dl class="facts">
+          <dt>Held image</dt><dd>not found at your clearance; the send will fail</dd>
+          <dt>Digest</dt><dd><code><%= a[:digest] %></code></dd>
+        </dl>
+      <% elsif a[:kind] == :ref %>
         <dl class="facts">
           <dt>Reference</dt><dd>already in household mail; no bytes carried</dd>
           <dt>Message</dt><dd><code><%= a[:message_id] %></code></dd>

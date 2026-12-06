@@ -202,6 +202,7 @@ Rails.application.routes.draw do
         post :fail
         post :trajectory
         post :cancel
+        get "attachments/:digest", action: :attachment, as: :attachment, constraints: { digest: /sha256:[0-9a-f]{64}/ }
       end
     end
   end

@@ -8,6 +8,10 @@ import SwiftUI
 struct HobApp: App {
     @UIApplicationDelegateAdaptor(AppDelegate.self) private var delegate
 
+    init() {
+        Config.share()
+    }
+
     var body: some Scene {
         WindowGroup {
             RootView()

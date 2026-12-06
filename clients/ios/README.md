@@ -4,7 +4,8 @@ A notification surface for the household. When the sentinel needs a person —
 an agent petitions for a capability, or a request's policy says `confirm` —
 hob pushes to this app; the item opens, you read what was asked and what the
 steward or reviewer thought, comment, and grant, build, allow, or deny.
-Nothing else lives here yet: it is a phone-sized `hob:sentinel:pending`.
+It is a phone-sized `hob:sentinel:pending`, plus one way in: **Share to
+Hob** (below), which turns photos into a mission for an agent.
 
 The server side is `Push` (`app/services/push.rb`) behind `Notify.person`,
 and `POST /v1/devices` for the phone to register. See
@@ -19,6 +20,30 @@ code, and the app trades it with its PKCE verifier at `POST /v1/app_sessions`
 for a key of its own, surface `app:<device name>`, kept in the keychain.
 Signing in again from the same device replaces that key. Revoke it on the
 admin page's Keys. **Use a key instead** still takes a pasted key.
+
+## Share to Hob
+
+The `HobShare` extension puts **Hob** in the share sheet for up to five
+images (or a bit of text, or a link). It asks who the mission is for (the
+agents recent missions went to are offered; any name can be typed) and what
+they should do, and queues it with `POST /v1/missions`: the first line of
+what you wrote is the title, the rest the brief, the photos its
+`attachments`. Each photo is downsampled to 2048px and re-encoded as a JPEG
+under hob's 5 MB blob limit, which also leaves its location and other
+metadata behind. With no realm given, hob queues the mission at the lower
+of your key's clearance and the agent's.
+
+The agent sees the images on the mission it leases, fetches them at
+`GET /v1/missions/:id/attachments/:digest`, and mails one on by digest with
+`hob.mail.send_files` (MUSE.md), which you still confirm in the inbox
+here, with the photo in front of you.
+
+The extension has no sign-in of its own: it uses the app's key, kept in a
+shared keychain group (`keychain-access-groups` in both targets'
+entitlements). The app re-saves its key and server URL there at every
+launch, so sign in, or just open the app once after updating, before
+sharing. That group needs a signed build, so on an unsigned simulator
+build the extension says to sign in first.
 
 ## Build
 
@@ -129,4 +154,9 @@ Hob/
   Models.swift          Petition, SentinelRequest, JSONValue, decisions
   Config.swift          server URL in defaults, key in the keychain
   Views/                Inbox, Petition, Request, Settings
+HobShare/               the share extension (compiles Config, HobClient, Models too)
+  ShareViewController   the extension's entry: hosts ShareView
+  ShareModel.swift      what was shared, who it is for, sending the mission
+  SharedImage.swift     downsample + JPEG, from the file, without metadata
+  ShareView.swift       the one screen
 ```

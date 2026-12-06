@@ -58,6 +58,19 @@ struct HobClient: Sendable {
         try await post("/v1/sentinel/requests/\(id)/decide", body: decision)
     }
 
+    // MARK: Missions
+
+    /// The newest hundred missions this key can see: the share sheet's
+    /// recent assignees.
+    func missions() async throws -> [Mission] {
+        try await get("/v1/missions")
+    }
+
+    /// Queue work for an agent, images and all (the share sheet).
+    func createMission(_ draft: MissionDraft) async throws -> Mission {
+        try await post("/v1/missions", body: draft, timeout: 120)
+    }
+
     // MARK: Signing in
 
     /// Trade the one-time code from the browser sign-in for a key. Needs no
@@ -95,8 +108,9 @@ struct HobClient: Sendable {
         try await send(build(path, query: query))
     }
 
-    private func post<T: Decodable, B: Encodable>(_ path: String, body: B) async throws -> T {
+    private func post<T: Decodable, B: Encodable>(_ path: String, body: B, timeout: TimeInterval = 30) async throws -> T {
         var request = build(path)
+        request.timeoutInterval = timeout
         request.httpMethod = "POST"
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         request.httpBody = try Self.encoder.encode(body)

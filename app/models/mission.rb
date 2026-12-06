@@ -7,6 +7,7 @@ class Mission < ApplicationRecord
   STATUSES = %w[queued leased completed failed cancelled].freeze
   DEFAULT_LEASE = 300 # seconds
   MAX_LEASE = 3600
+  MAX_ATTACHMENTS = 5
 
   belongs_to :assignee, class_name: "Principal"
   belongs_to :created_by, class_name: "Principal", optional: true
@@ -62,6 +63,11 @@ class Mission < ApplicationRecord
     update!(status: "queued", lease_token: nil, leased_at: nil, lease_expires_at: nil, attempts: [ attempts - 1, 0 ].max)
   end
 
+  # Whether one of the mission's images is this digest.
+  def attachment?(digest)
+    Array(attachments).any? { |a| a["digest"] == digest.to_s }
+  end
+
   def leased?
     status == "leased"
   end
@@ -106,7 +112,12 @@ class Mission < ApplicationRecord
   # Each assignee has its own channel, so skipsy does not wake for marley's.
   def announce!
     Notify.principal(assignee, title: "hob: mission for #{assignee.name}",
-                     body: [ title, brief.presence, "POST /v1/missions/lease" ].compact.join("\n"), tags: "inbox_tray")
+                     body: [ title, brief.presence, images_line, "POST /v1/missions/lease" ].compact.join("\n"), tags: "inbox_tray")
+  end
+
+  def images_line
+    count = Array(attachments).size
+    "#{count} #{count == 1 ? 'image' : 'images'} attached" if count.positive?
   end
 
   # The outcome, back to whoever queued it, on their channel; not when they

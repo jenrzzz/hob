@@ -230,7 +230,19 @@ module Admin
       entry = entry.is_a?(Hash) ? entry : {}
       return { kind: :ref, message_id: entry["message_id"], attachment_id: entry["attachment_id"] } if entry.key?("message_id") || entry.key?("attachment_id")
 
+      return mail_send_files_held(entry) if entry.key?("digest")
+
       mail_send_files_upload(entry)
+    end
+
+    # An image hob holds, shown from its own bytes as an upload would be;
+    # one this person cannot see (or that is gone) says so instead.
+    def mail_send_files_held(entry)
+      blob = Blob.where(digest: entry["digest"].to_s).first
+      return { kind: :missing, digest: entry["digest"] } if blob.nil?
+
+      { kind: :upload, filename: entry["filename"].presence || "(named from its digest)", mime_type: blob.media_type,
+        size: blob.size, sha256: blob.digest.delete_prefix("sha256:"), preview: mail_send_files_preview(blob.media_type, blob.bytes) }
     end
 
     def mail_send_files_upload(entry)

@@ -11,11 +11,19 @@ module V1
   #   POST /v1/missions/:id/trajectory { lease_token, archive }   (base64 of a Forge::Trajectory archive)
   #   GET  /v1/missions?status=        their own
   #   GET  /v1/missions/:id?wait=      (a creator waiting on a result may long-poll)
+  #   GET  /v1/missions/:id/attachments/:digest   one of its images, the bytes themselves
   # People:
-  #   POST /v1/missions { assignee, title, brief?, payload?, priority?, realm? }
+  #   POST /v1/missions { assignee, title, brief?, payload?, priority?, realm?, attachments? }
   #   POST /v1/missions/:id/cancel
+  #
+  # attachments: up to Mission::MAX_ATTACHMENTS image blocks, as a message's
+  # content takes them ({ type: image, media_type, data: <base64> } or
+  # { type: image, digest }), kept in Blob at the mission's realm. Without a
+  # realm, a mission is queued at the lower of the caller's clearance and
+  # the assignee's, so a photo shared from the phone reaches an agent that
+  # cannot see everything its person can.
   class MissionsController < ApplicationController
-    self.agent_actions = %i[index show lease heartbeat complete fail trajectory]
+    self.agent_actions = %i[index show lease heartbeat complete fail trajectory attachment]
 
     before_action :require_trusted!, only: %i[create cancel]
 
@@ -33,17 +41,31 @@ module V1
     end
 
     def create
-      realm = requested_realm
       assignee = Principal.find_by!(name: params.require(:assignee))
+      realm = mission_realm(assignee)
       if Realm.rank_of(assignee.max_clearance) < Realm.rank_of(realm)
         raise Gateway::Invalid, "#{assignee.name} cannot see #{realm} missions"
       end
 
-      mission = Mission.create!(
-        assignee: assignee, created_by: Current.principal, title: params.require(:title), brief: params[:brief].presence,
-        payload: hash_param(:payload) || {}, priority: params[:priority].to_i, realm: realm
-      )
+      mission = Mission.transaction do
+        Mission.create!(
+          assignee: assignee, created_by: Current.principal, title: params.require(:title), brief: params[:brief].presence,
+          payload: hash_param(:payload) || {}, priority: params[:priority].to_i, realm: realm,
+          attachments: attachments_param(realm)
+        )
+      end
       render json: serialize(mission), status: :created
+    end
+
+    # The bytes of one image the mission carries, for its assignee (or its
+    # creator, or a trusted key) to look at or hand on. Only a digest the
+    # mission names: this is not a way to read any blob by guessing.
+    def attachment
+      mission = scope.find(params[:id])
+      raise ActiveRecord::RecordNotFound, "mission #{mission.id} carries no #{params[:digest]}" unless mission.attachment?(params[:digest])
+
+      blob = Blob.find_by!(realm: mission.realm, digest: params[:digest])
+      send_data blob.bytes, type: blob.media_type, disposition: "inline"
     end
 
     def lease
@@ -97,6 +119,29 @@ module V1
 
     private
 
+    def mission_realm(assignee)
+      return requested_realm if params[:realm].present?
+
+      [ Current.clearance, assignee.max_clearance ].min_by { |slug| Realm.rank_of(slug) }
+    end
+
+    def attachments_param(realm)
+      blocks = Array(content_param(params[:attachments]))
+      raise Gateway::Invalid, "at most #{Mission::MAX_ATTACHMENTS} attachments" if blocks.size > Mission::MAX_ATTACHMENTS
+
+      blocks.map do |block|
+        block = block.to_h.stringify_keys if block.respond_to?(:to_h)
+        raise Gateway::Invalid, "attachments are image blocks: { type: image, media_type, data } or { type: image, digest }" unless block.is_a?(Hash) && block["type"] == "image"
+
+        attachment = Attachments.image(block, realm: realm)
+        # A digest held only below the mission's realm is copied up, so the
+        # mission's own readers find its bytes where it lives.
+        Blob.store!(bytes: Blob.fetch!(attachment["digest"]).bytes, media_type: attachment["media_type"], realm: realm) unless
+          Blob.exists?(realm: realm, digest: attachment["digest"])
+        attachment
+      end
+    end
+
     def scope
       Current.principal.trusted? ? Mission.all : Mission.where(assignee: Current.principal).or(Mission.where(created_by: Current.principal))
     end
@@ -116,6 +161,7 @@ module V1
         title: mission.title, brief: mission.brief, payload: mission.payload, priority: mission.priority,
         realm: mission.realm, status: mission.status, attempts: mission.attempts,
         leased_at: mission.leased_at, lease_expires_at: mission.lease_expires_at,
+        attachments: mission.attachments.presence&.map { |a| a.merge("href" => "/v1/missions/#{mission.id}/attachments/#{a['digest']}") },
         result: mission.result, error: mission.error, request: mission.sentinel_request_id, schedule: mission.schedule_id,
         created_at: mission.created_at, updated_at: mission.updated_at
       }.tap { |h| h[:lease_token] = mission.lease_token if token && mission.leased? }.compact

@@ -537,13 +537,14 @@ no more visible than the request it backs. An agent attaches a claim as
 ### Missions
 
 ```
-POST /v1/missions { assignee, title, brief?, payload?, priority?, realm? }   a person
+POST /v1/missions { assignee, title, brief?, payload?, priority?, realm?, attachments? }   a person
 POST /v1/missions/lease { wait?, lease? }        → the mission + lease_token, or { status: "empty" }
 POST /v1/missions/:id/heartbeat { lease_token, lease? }
 POST /v1/missions/:id/complete  { lease_token, result }
 POST /v1/missions/:id/fail      { lease_token, error }
 POST /v1/missions/:id/cancel                                                  a person
 GET  /v1/missions?status=  ·  GET /v1/missions/:id?wait=
+GET  /v1/missions/:id/attachments/:digest        one of its images, the bytes
 ```
 
 The kat workers' protocol, generalized: passive queue, active worker;
@@ -552,7 +553,14 @@ is a fine answer. `lease` long-polls up to 30 seconds so a poller that
 would rather wait than spin can. The lease token is the proof of holding;
 a worker whose lease expired and was re-leased elsewhere can no longer
 report. Missions carry a realm and sit behind RLS like conversations, and
-a mission can't be addressed to a principal whose clearance can't see it.
+a mission can't be addressed to a principal whose clearance can't see it;
+one queued without a realm goes at the lower of the caller's clearance and
+the assignee's. `attachments` are up to five image blocks, as a message's
+content takes them, kept in `blobs` at the mission's realm; the mission
+names each by digest, and only those digests are served from it. The
+companion app's share sheet (clients/ios, "Share to Hob") queues them, and
+`hob.mail.send_files` attaches one by digest, so a photo goes from the
+phone to a confirmed mail without its bytes passing through the agent.
 
 A request made while on a mission passes `mission: <id>`; it lands on the
 request row and in the reviewer's brief, so the audit trail reads "Muse,

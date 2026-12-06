@@ -892,7 +892,8 @@ CREATE TABLE public.missions (
     sentinel_request_id character varying,
     created_at timestamp(6) without time zone NOT NULL,
     updated_at timestamp(6) without time zone NOT NULL,
-    schedule_id character varying
+    schedule_id character varying,
+    attachments jsonb DEFAULT '[]'::jsonb NOT NULL
 );
 
 ALTER TABLE ONLY public.missions FORCE ROW LEVEL SECURITY;
@@ -5796,6 +5797,7 @@ ALTER TABLE public.usage_payloads ENABLE ROW LEVEL SECURITY;
 SET search_path TO "$user", public;
 
 INSERT INTO "schema_migrations" (version) VALUES
+('20261206000001'),
 ('20261128000001'),
 ('20261126000001'),
 ('20261124000007'),

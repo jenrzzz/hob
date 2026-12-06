@@ -151,6 +151,38 @@ struct SentinelRequest: Codable, Identifiable, Hashable {
     var needsPerson: Bool { status == "pending" }
 }
 
+/// Work queued for an agent. Mirrors V1::MissionsController#serialize, in part.
+struct Mission: Decodable, Identifiable, Hashable {
+    let id: String
+    let assignee: String
+    let title: String
+    let realm: String
+    var status: String
+    var attachments: [MissionAttachment]?
+    let createdAt: Date
+}
+
+struct MissionAttachment: Decodable, Hashable {
+    let digest: String
+    let mediaType: String
+    let size: Int
+}
+
+/// POST /v1/missions. Without a realm hob queues it where the assignee can see it.
+struct MissionDraft: Encodable {
+    var assignee: String
+    var title: String
+    var brief: String?
+    var attachments: [ImageBlock]
+}
+
+/// An image as hob's content blocks carry one: base64 bytes and their type.
+struct ImageBlock: Encodable {
+    var type = "image"
+    var mediaType: String
+    var data: String
+}
+
 struct DeviceRecord: Codable, Hashable {
     let id: Int
     let token: String

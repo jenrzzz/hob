@@ -39,6 +39,7 @@ targets:
     dependencies:
       - package: Sentry
         product: Sentry
+      - target: HobShare
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: place.amber.hob
@@ -53,10 +54,16 @@ targets:
     # Push Notifications capability. Xcode's automatic signing adds it to the
     # App ID; the value is rewritten to `production` for distribution builds.
     # Needs a paid developer account — free Apple IDs can't sign for push.
+    #
+    # Keychain sharing: the key and server URL live in a group the share
+    # extension also belongs to (Config.share). Listed first, so it is where
+    # an item written without a group goes.
     entitlements:
       path: Hob/Hob.entitlements
       properties:
         aps-environment: development
+        keychain-access-groups:
+          - "$(AppIdentifierPrefix)place.amber.hob.shared"
     info:
       path: Hob/Info.plist
       properties:
@@ -84,6 +91,52 @@ targets:
         # pointing the app at a dev server.
         NSAppTransportSecurity:
           NSAllowsLocalNetworking: true
+
+  # "Share to Hob": photos (and any text or link with them) from the share
+  # sheet become a mission for an agent. Shares the app's key through the
+  # keychain group; compiles the app's client and models, nothing else.
+  HobShare:
+    type: app-extension
+    platform: iOS
+    sources:
+      - path: HobShare
+        excludes:
+          - "Info.plist"
+          - "HobShare.entitlements"
+      - path: Hob/Config.swift
+      - path: Hob/HobClient.swift
+      - path: Hob/Models.swift
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: place.amber.hob.share
+        PRODUCT_NAME: HobShare
+        MARKETING_VERSION: "0.1.0"
+        CURRENT_PROJECT_VERSION: "1"
+        INFOPLIST_FILE: HobShare/Info.plist
+        HOB_SERVER_URL: "https://hob.example.com"
+    entitlements:
+      path: HobShare/HobShare.entitlements
+      properties:
+        keychain-access-groups:
+          - "$(AppIdentifierPrefix)place.amber.hob.shared"
+    info:
+      path: HobShare/Info.plist
+      properties:
+        CFBundleDisplayName: Hob
+        CFBundleName: HobShare
+        CFBundleShortVersionString: "$(MARKETING_VERSION)"
+        CFBundleVersion: "$(CURRENT_PROJECT_VERSION)"
+        HobServerURL: "$(HOB_SERVER_URL)"
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.share-services
+          NSExtensionPrincipalClass: "$(PRODUCT_MODULE_NAME).ShareViewController"
+          NSExtensionAttributes:
+            # Up to five images (Mission::MAX_ATTACHMENTS); text or a link
+            # alone also opens it, as a mission with no images.
+            NSExtensionActivationRule:
+              NSExtensionActivationSupportsImageWithMaxCount: 5
+              NSExtensionActivationSupportsText: true
+              NSExtensionActivationSupportsWebURLWithMaxCount: 1
 
   # A smoke test against a running hob: launches the app with HOB_URL/HOB_KEY
   # from the test runner's environment (TEST_RUNNER_HOB_URL=… on the

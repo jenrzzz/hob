@@ -344,6 +344,47 @@ class MissionsControllerTest < ActionDispatch::IntegrationTest
     assert_response :unprocessable_entity
   end
 
+  test "a mission carries images: the assignee sees them named and fetches their bytes, and nothing else" do
+    jpeg = ("\xFF\xD8\xFF\xE0" + "photo" * 10).b
+    image = { type: "image", media_type: "image/jpeg", data: Base64.strict_encode64(jpeg) }
+    post "/v1/missions", params: { assignee: "muse", title: "Email this", brief: "To the landlord", attachments: [ image ], realm: "household" },
+         headers: auth, as: :json
+    assert_response :created
+    id = body["id"]
+    digest = Blob.digest_of(jpeg)
+    href = "/v1/missions/#{id}/attachments/#{digest}"
+    assert_equal [ { "type" => "image", "media_type" => "image/jpeg", "digest" => digest, "size" => jpeg.bytesize, "href" => href } ],
+                 body["attachments"]
+
+    post "/v1/missions/lease", headers: agent_auth, as: :json
+    assert_equal [ digest ], body["attachments"].map { |a| a["digest"] }
+
+    get href, headers: agent_auth
+    assert_response :ok
+    assert_equal "image/jpeg", response.media_type
+    assert_equal jpeg, response.body.b
+
+    other = Clearance.with("household") { Blob.store!(bytes: "\x89PNG\r\n\x1A\nother".b, media_type: "image/png", realm: "household") }
+    get "/v1/missions/#{id}/attachments/#{other.digest}", headers: agent_auth
+    assert_response :not_found, "only a digest the mission names"
+
+    post "/v1/missions", params: { assignee: "muse", title: "too many", attachments: [ image ] * 6, realm: "household" }, headers: auth, as: :json
+    assert_response :unprocessable_entity
+    assert_match(/at most 5 attachments/, body["error"])
+    post "/v1/missions", params: { assignee: "muse", title: "not an image", attachments: [ { type: "text", text: "hi" } ], realm: "household" },
+         headers: auth, as: :json
+    assert_response :unprocessable_entity
+  end
+
+  test "a mission without a realm is queued where its assignee can see it; one with a realm above it is still refused" do
+    agent("skipsy", clearance: "personal")
+    post "/v1/missions", params: { assignee: "skipsy", title: "from the phone" }, headers: auth, as: :json
+    assert_response :created
+    assert_equal "personal", body["realm"]
+    post "/v1/missions", params: { assignee: "skipsy", title: "too high", realm: "intimate" }, headers: auth, as: :json
+    assert_response :unprocessable_entity
+  end
+
   test "long-poll lease returns as soon as a mission is queued" do
     Thread.new do
       sleep 1.2

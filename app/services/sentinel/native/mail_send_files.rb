@@ -12,7 +12,9 @@ module Sentinel
       CAPABILITY = {
         "name" => "hob.mail.send_files",
         "description" => "Send a new plain-text message from a household account with up to 5 attachments, each either " \
-                         "uploaded by the agent at send time (filename, MIME type, base64 content) or copied by reference " \
+                         "uploaded by the agent at send time (filename, MIME type, base64 content), an image hob already " \
+                         "holds named by its digest (a mission's attachments: { digest, filename? }; its bytes never " \
+                         "pass through you), or copied by reference " \
                          "from existing household mail. A person confirms every send after seeing each file; the call " \
                          "returns the sent message summary. Returns { message: #{SUMMARY}, sent: true, attachments: " \
                          "[{ filename, mime_type, bytes, sha256 }] for an upload, or [{ size, filename, mime_type, " \
@@ -45,6 +47,16 @@ module Sentinel
                       "filename" => { "type" => "string", "pattern" => "^[^/\\\\]{1,128}$" },
                       "mime_type" => { "type" => "string", "enum" => Email::FILE_MIME_TYPES },
                       "content_base64" => { "type" => "string" }
+                    },
+                    "additionalProperties" => false
+                  },
+                  {
+                    "type" => "object",
+                    "required" => %w[digest],
+                    "properties" => {
+                      "digest" => { "type" => "string", "pattern" => "^sha256:[0-9a-f]{64}$",
+                                    "description" => "an image hob holds: one of a mission's attachments" },
+                      "filename" => { "type" => "string", "pattern" => "^[^/\\\\]{1,128}$" }
                     },
                     "additionalProperties" => false
                   },

@@ -87,6 +87,20 @@ class AdminSentinelMailSendFilesContextTest < ActionDispatch::IntegrationTest
     assert_select "#request-#{request.id}", /invalid base64/
   end
 
+  test "an image hob holds, named by digest, shows its own thumbnail; one that is not held says the send will fail" do
+    jpeg = ("\xFF\xD8\xFF\xE0shared" + "x" * 40).b
+    held = Clearance.with("personal") { Blob.store!(bytes: jpeg, media_type: "image/jpeg", realm: "personal") }
+    request = submit([ { "digest" => held.digest, "filename" => "photo.jpg" } ])
+    missing = submit([ { "digest" => "sha256:#{'0' * 64}" } ])
+
+    get "/admin/sentinel"
+    assert_response :ok
+    assert_select "#request-#{request.id} img[src=?]", "data:image/jpeg;base64,#{Base64.strict_encode64(jpeg)}"
+    assert_select "#request-#{request.id}", /photo\.jpg/
+    assert_select "#request-#{missing.id} img", count: 0
+    assert_select "#request-#{missing.id}", /the send will fail/
+  end
+
   test "a reference attachment, carrying no bytes, renders only its identifiers" do
     ref = { "message_id" => "house-mail:m-policy", "attachment_id" => "b-policy" }
     request = submit([ ref ])

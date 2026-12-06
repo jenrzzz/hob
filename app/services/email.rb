@@ -39,6 +39,9 @@ module Email
   SEND_FILES_ARGUMENTS = %w[account to cc subject body attachments reason].freeze
   FILE_UPLOAD_ARGUMENTS = %w[filename mime_type content_base64].freeze
   FILE_REF_ARGUMENTS = %w[message_id attachment_id].freeze
+  FILE_HELD_ARGUMENTS = %w[digest filename].freeze
+  FILE_SHAPES = "attachments: each one is an upload (filename, mime_type, content_base64), an image hob holds " \
+                "(digest, filename?), or a reference (message_id, attachment_id)".freeze
   FILE_MIME_TYPES = %w[image/jpeg image/png image/heic image/webp application/pdf text/plain
                         application/vnd.openxmlformats-officedocument.wordprocessingml.document].freeze
   FILE_FILENAME = /\A[^\/\\]{1,128}\z/
@@ -268,7 +271,9 @@ module Email
 
   # hob.mail.send_files: a new message, like send_message, but carrying up
   # to MAX_FILES attachments — each either new bytes the agent supplies
-  # (filename, mime type, base64, sniffed against its declared type) or a
+  # (filename, mime type, base64, sniffed against its declared type), an
+  # image hob already holds at the request's realm named by its digest (a
+  # photo a mission carries: its bytes never pass through the agent), or a
   # reference resolved exactly as send_attachment resolves one. Unlike
   # send_attachment, new bytes do reach hob, long enough to be sniffed,
   # measured, and uploaded as a blob; nothing is kept once the message is
@@ -556,17 +561,17 @@ module Email
   # or a reference (message_id, attachment_id) — never a mix of both
   # shapes' keys, and never anything else.
   def file_entry!(entry)
-    raise Invalid, "attachments: each one is an upload (filename, mime_type, content_base64) or a reference " \
-                   "(message_id, attachment_id)" unless entry.is_a?(Hash)
+    raise Invalid, FILE_SHAPES unless entry.is_a?(Hash)
 
     entry = entry.deep_stringify_keys
     if entry.key?("message_id") || entry.key?("attachment_id")
       file_ref!(entry)
+    elsif entry.key?("digest")
+      file_held!(entry)
     elsif entry.key?("filename") || entry.key?("mime_type") || entry.key?("content_base64")
       file_upload!(entry)
     else
-      raise Invalid, "attachments: each one is an upload (filename, mime_type, content_base64) or a reference " \
-                     "(message_id, attachment_id)"
+      raise Invalid, FILE_SHAPES
     end
   end
 
@@ -577,6 +582,31 @@ module Email
     raise Invalid, "attachments: attachment_id is required" if entry["attachment_id"].blank?
 
     { kind: :ref, ref: entry }
+  end
+
+  # An image hob holds (Blob), visible at the clearance the request runs
+  # at, sent as if the agent had uploaded those bytes: the same filename
+  # rule, the same mime types, the same sniffing.
+  def file_held!(entry)
+    unknown = entry.keys - FILE_HELD_ARGUMENTS
+    raise Invalid, "attachments: unknown key#{'s' if unknown.size > 1} #{unknown.join(', ')}" if unknown.any?
+
+    digest = entry["digest"].to_s
+    blob = Blob.where(digest: digest).first
+    raise Invalid, "attachments: hob holds no image #{digest} at this clearance" if blob.nil?
+    unless FILE_MIME_TYPES.include?(blob.media_type)
+      raise Invalid, "attachments: #{digest} is #{blob.media_type}, which mail cannot carry; one of #{FILE_MIME_TYPES.join(', ')}"
+    end
+
+    filename = entry["filename"].presence || held_filename(blob)
+    raise Invalid, "attachments: filename #{filename.inspect} may not contain a path separator" unless filename.to_s.match?(FILE_FILENAME)
+    raise Invalid, "attachments: #{digest}'s bytes are not #{blob.media_type}" if file_type_mismatch?(blob.media_type, blob.bytes)
+
+    { kind: :upload, filename: filename.to_s, mime_type: blob.media_type, bytes: blob.bytes }
+  end
+
+  def held_filename(blob)
+    "image-#{blob.digest.delete_prefix('sha256:').first(12)}.#{blob.media_type.split('/').last.sub('jpeg', 'jpg')}"
   end
 
   def file_upload!(entry)

@@ -218,6 +218,35 @@ class MailSendFilesTest < ActiveSupport::TestCase
     assert_equal [ "damage1.jpg", "Lemonade-renters-policy-2026.pdf" ], filenames
   end
 
+  test "an image hob holds is attached by digest, its bytes never in the request; one held only above the request's realm is not" do
+    held = Clearance.with("personal") { Blob.store!(bytes: JPEG, media_type: "image/jpeg", realm: "personal") }
+    request = confirmed(SEND.merge("attachments" => [ { "digest" => held.digest, "filename" => "photo.jpg" }, { "digest" => held.digest } ]))
+    assert_equal "completed", request.status, request.error.to_s
+    refute_includes request.arguments.to_json, Base64.strict_encode64(JPEG)
+
+    draft = @server.api_calls.find { |c| c.methods.include?("Email/set") }.arguments("Email/set").dig("create", "draft")
+    draft["attachments"].each { |part| assert_equal JPEG, @server.blobs[part["blobId"]] }
+    hex = held.digest.delete_prefix("sha256:")
+    assert_equal [ "photo.jpg", "image-#{hex.first(12)}.jpg" ], request.result["attachments"].map { |a| a["filename"] }
+    assert_equal [ hex, hex ], request.result["attachments"].map { |a| a["sha256"] }
+
+    secret = Clearance.with("intimate") { Blob.store!(bytes: PNG, media_type: "image/png", realm: "intimate") }
+    hidden = confirmed(SEND.merge("attachments" => [ { "digest" => secret.digest } ]))
+    assert_equal "failed", hidden.status
+    assert_match(/holds no image #{secret.digest} at this clearance/, hidden.error)
+
+    bogus = confirmed(SEND.merge("attachments" => [ { "digest" => held.digest, "mime_type" => "image/png" } ]))
+    assert_match(/unknown key mime_type/, bogus.error)
+    sneaky = confirmed(SEND.merge("attachments" => [ { "digest" => held.digest, "filename" => "../x.jpg" } ]))
+    assert_match(/may not contain a path separator/, sneaky.error)
+  end
+
+  test "a gif hob holds cannot go by mail" do
+    gif = Clearance.with("personal") { Blob.store!(bytes: "GIF89a#{'x' * 20}".b, media_type: "image/gif", realm: "personal") }
+    request = confirmed(SEND.merge("attachments" => [ { "digest" => gif.digest } ]))
+    assert_match(/is image\/gif, which mail cannot carry/, request.error)
+  end
+
   test "a policy may not allow it outright: it needs its own confirm (or deny) rule" do
     error = assert_raises(ActiveRecord::RecordInvalid) { policy!(@skipsy, "hob.mail.send_files", "allow") }
     assert_match(/only a person may approve hob.mail.send_files/, error.message)

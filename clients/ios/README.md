@@ -50,6 +50,10 @@ build the extension says to sign in first.
 Requires Xcode 26 or later and [xcodegen](https://github.com/yonaskolb/XcodeGen)
 (`brew install xcodegen`). The `.xcodeproj` is generated from `project.yml` and ignored.
 
+A push to `main` that touches `clients/ios/` also builds the app on GitHub and
+sends it to TestFlight (`.github/workflows/ios.yml`); see
+[TESTFLIGHT.md](TESTFLIGHT.md) for how, and the setup it needs.
+
 ```bash
 cd clients/ios
 bin/build            # xcodegen generate + simulator build

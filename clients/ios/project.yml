@@ -73,6 +73,9 @@ targets:
         CFBundleVersion: "$(CURRENT_PROJECT_VERSION)"
         UILaunchScreen: {}
         HobServerURL: "$(HOB_SERVER_URL)"
+        # Only HTTPS, which is exempt: says so up front, so a TestFlight build
+        # doesn't wait in App Store Connect on the export-compliance question.
+        ITSAppUsesNonExemptEncryption: false
         # hob://petition/<id> and hob://request/<id>: the ntfy message's click
         # action, and anything else that wants to open an item here.
         CFBundleURLTypes:

@@ -83,7 +83,7 @@ run a follow-up again: `POST /v1/transcriptions/:id/followup`.
 ## Newscasts
 
 tabitha's DVR records local newscasts off the HDHomeRun (infra
-`tabitha/newscasts/`). For each finished recording its watcher sends the
+`tabitha/newscast/`). For each finished recording its watcher sends the
 audio with `kind: newscast`, a ref of station and air time, and `meta`:
 
 ```json

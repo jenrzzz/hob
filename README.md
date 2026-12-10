@@ -21,6 +21,7 @@ its agents keep, [PEOPLE.md](PEOPLE.md) for who it knows,
 [CODE.md](CODE.md) for the building an agent hands to Claude Code,
 [IRC.md](IRC.md) for the IRC its agents and personas talk on,
 [CASTS.md](CASTS.md) for the shows it produces and the voice it does it with,
+[TRANSCRIPTIONS.md](TRANSCRIPTIONS.md) for the audio it has written down (and the newscasts that become notes),
 [EGRESS.md](EGRESS.md) for the household's other address (a proposal), and
 [CLAUDE_CODE.md](CLAUDE_CODE.md) for how a person's own assistant gets in.
 
@@ -553,6 +554,13 @@ POST /v1/completions                   { role, operation, system | persona, mess
                                        Accept: text/event-stream → delta… retry? tool_call… usage done
                                        { id, tool_results: [{ id, content }] }   # resume after tool calls
 GET  /v1/completions/:id               a pipeline conversation's single turn (+ pending tool_calls)
+POST /v1/transcriptions                multipart: audio, kind, ref, title?, duration?, meta? → 202 | 200 (ref seen)
+GET  /v1/transcriptions/:id            ?text=1 for the words; result / followup_error once followed up
+GET  /v1/transcriptions/queues         worker: { queues: { transcription: { pending, leased } } }
+POST /v1/transcriptions/lease          worker: { count } → { jobs } (KAT's contract; TRANSCRIPTIONS.md)
+GET  /v1/transcriptions/:id/audio      worker: the bytes, Range honoured
+POST /v1/transcriptions/:id            worker: { lease_token, status, text, segments, ... } → 200 | 409 | 422
+POST /v1/transcriptions/:id/release    worker: { lease_token }
 POST /v1/conversations                 { title, realm }
 GET  /v1/conversations?kind=chat|pipeline|all
 GET  /v1/conversations/:id?branch=main

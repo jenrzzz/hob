@@ -7,6 +7,8 @@
 # GET /casts/:token/feed.xml
 # GET /casts/:token/episodes/:id.mp3     Range and If-None-Match honoured
 class CastFeedsController < ApplicationController
+  include ByteRange
+
   skip_before_action :authenticate!, :gate_agents!
   skip_around_action :with_clearance
   around_action :as_the_cast
@@ -50,19 +52,5 @@ class CastFeedsController < ApplicationController
 
   def public_base
     ENV["HOB_CLIENT_URL"].presence&.chomp("/") || request.base_url
-  end
-
-  # A single "bytes=a-b", "bytes=a-" or "bytes=-n"; anything else is the
-  # whole file. -> [first, last], [nil, nil], or [:unsatisfiable, nil]
-  def byte_range(size)
-    match = request.headers["Range"].to_s.match(/\Abytes=(\d*)-(\d*)\z/) or return [ nil, nil ]
-    return [ nil, nil ] if match[1].empty? && match[2].empty?
-
-    first, last = if match[1].empty?
-      [ [ size - match[2].to_i, 0 ].max, size - 1 ]
-    else
-      [ match[1].to_i, match[2].empty? ? size - 1 : [ match[2].to_i, size - 1 ].min ]
-    end
-    first >= size || first > last ? [ :unsatisfiable, nil ] : [ first, last ]
   end
 end

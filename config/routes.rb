@@ -61,6 +61,19 @@ Rails.application.routes.draw do
       end
     end
     resources :completions, only: %i[create show]
+    # Transcriptions (TRANSCRIPTIONS.md): audio handed over, a GPU worker's queue.
+    resources :transcriptions, only: %i[create show] do
+      collection do
+        get :queues
+        post :lease
+      end
+      member do
+        get :audio
+        post :release
+        post :followup
+      end
+    end
+    post "transcriptions/:id", to: "transcriptions#submit", as: :transcription_result
     resources :app_sessions, only: :create
     post "plugins/announce", to: "plugin_announcements#create", as: :plugin_announcement
     resources :conversations, only: %i[index create show] do

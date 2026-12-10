@@ -93,6 +93,12 @@ end
     { "provider" => "anthropic", "model" => "claude-opus-5-5", "params" => { "max_tokens" => 16_384 } },
     { "provider" => "anthropic", "model" => "claude-sonnet-5-5", "params" => { "max_tokens" => 16_384 } }
   ],
+  # TRANSCRIPTIONS.md: a newscast's transcript, read and written up as a
+  # note; a few calls a day.
+  "newscast-writer" => [
+    { "provider" => "anthropic", "model" => "claude-sonnet-5-5", "params" => { "max_tokens" => 4096 } },
+    { "provider" => "anthropic", "model" => "claude-haiku-4-5-20251001", "params" => { "max_tokens" => 4096 } }
+  ],
   # CASTS.md, "Voice": what speaks, what makes a stinger, what composes a theme.
   "voice-dialogue" => [ { "provider" => "elevenlabs", "model" => "eleven_v4" } ],
   "voice-sound" => [ { "provider" => "elevenlabs", "model" => "eleven_text_to_sound_v2" } ],

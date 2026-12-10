@@ -2213,3 +2213,34 @@ namespace :hob do
     end
   end
 end
+
+# Transcriptions (TRANSCRIPTIONS.md): the GPU worker that writes audio down.
+namespace :hob do
+  namespace :transcriptions do
+    desc "Set up a transcription worker (kat-gpu on the gaming rig): its principal and key, shown once. " \
+         "bin/rails \"hob:transcriptions:worker[kat-gpu,personal]\" (re-running rotates the key; the clearance caps what it may hear)"
+    task :worker, [ :name, :clearance ] => :environment do |_task, args|
+      name = args[:name].presence || "kat-gpu"
+      clearance = args[:clearance].presence || "personal"
+      Realm.rank_of(clearance)
+      worker = Principal.find_or_create_by!(name: name) { |p| p.kind = "worker"; p.max_clearance = clearance }
+      abort "#{worker.name} is a #{worker.kind}, not a worker" unless worker.kind == "worker"
+
+      token = ApiKey.issue!(principal: worker, surface: name, default_clearance: clearance)
+      rotated = worker.api_keys.where(surface: name).where.not(token_digest: ApiKey.digest(token)).destroy_all.size
+      puts "#{worker.name}: worker key (shown once): #{token}"
+      puts "clearance #{clearance}; rotated #{rotated} old key(s)."
+      puts "On the rig, in kat-gpu's .env: HOB_URL=#{ENV['HOB_CLIENT_URL'].presence || 'https://...'} HOB_TRANSCRIPTION_TOKEN=<key>"
+    end
+
+    desc "The queue at a glance, oldest first: bin/rails \"hob:transcriptions:list[20]\""
+    task :list, [ :limit ] => :environment do |_task, args|
+      Clearance.with(Realm.order(rank: :desc).pick(:slug)) do
+        Transcription.order(created_at: :desc).limit((args[:limit].presence || 20).to_i).reverse_each do |t|
+          note = t.result["note_id"] ? "note" : t.followup_error&.truncate(60)
+          puts [ t.id, t.realm, t.kind, t.status, "x#{t.attempts}", t.title || t.ref, note ].compact.join("  ")
+        end
+      end
+    end
+  end
+end

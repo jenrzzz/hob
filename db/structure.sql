@@ -1816,6 +1816,55 @@ ALTER TABLE ONLY public.todo_backends FORCE ROW LEVEL SECURITY;
 
 
 --
+-- Name: transcription_audios; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.transcription_audios (
+    transcription_id character varying NOT NULL,
+    realm character varying NOT NULL,
+    bytes bytea NOT NULL
+);
+
+ALTER TABLE ONLY public.transcription_audios FORCE ROW LEVEL SECURITY;
+
+
+--
+-- Name: transcriptions; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.transcriptions (
+    id character varying NOT NULL,
+    realm character varying NOT NULL,
+    principal_id bigint NOT NULL,
+    surface character varying,
+    kind character varying NOT NULL,
+    ref character varying NOT NULL,
+    title character varying,
+    status character varying DEFAULT 'pending'::character varying NOT NULL,
+    attempts integer DEFAULT 0 NOT NULL,
+    lease_token character varying,
+    leased_at timestamp(6) without time zone,
+    filename character varying NOT NULL,
+    media_type character varying NOT NULL,
+    audio_size bigint NOT NULL,
+    duration double precision,
+    language character varying,
+    model character varying,
+    text text,
+    segments jsonb DEFAULT '[]'::jsonb NOT NULL,
+    meta jsonb DEFAULT '{}'::jsonb NOT NULL,
+    result jsonb DEFAULT '{}'::jsonb NOT NULL,
+    error text,
+    followup_error text,
+    completed_at timestamp(6) without time zone,
+    created_at timestamp(6) without time zone NOT NULL,
+    updated_at timestamp(6) without time zone NOT NULL
+);
+
+ALTER TABLE ONLY public.transcriptions FORCE ROW LEVEL SECURITY;
+
+
+--
 -- Name: usage_events; Type: TABLE; Schema: public; Owner: -
 --
 
@@ -2743,6 +2792,22 @@ ALTER TABLE ONLY public.todo_backends
 
 
 --
+-- Name: transcription_audios transcription_audios_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.transcription_audios
+    ADD CONSTRAINT transcription_audios_pkey PRIMARY KEY (transcription_id);
+
+
+--
+-- Name: transcriptions transcriptions_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.transcriptions
+    ADD CONSTRAINT transcriptions_pkey PRIMARY KEY (id);
+
+
+--
 -- Name: usage_events usage_events_pkey; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -3568,7 +3633,7 @@ CREATE INDEX index_people_events_on_recorded_by_id ON public.people_events USING
 -- Name: index_people_events_on_source_kind_and_source_ref; Type: INDEX; Schema: public; Owner: -
 --
 
-CREATE UNIQUE INDEX index_people_events_on_source_kind_and_source_ref ON public.people_events USING btree (source_kind, source_ref) WHERE ((source_ref IS NOT NULL) AND ((source_kind)::text = ANY ((ARRAY['text'::character varying, 'mail'::character varying, 'calendar'::character varying])::text[])));
+CREATE UNIQUE INDEX index_people_events_on_source_kind_and_source_ref ON public.people_events USING btree (source_kind, source_ref) WHERE ((source_ref IS NOT NULL) AND ((source_kind)::text = ANY (ARRAY[('text'::character varying)::text, ('mail'::character varying)::text, ('calendar'::character varying)::text])));
 
 
 --
@@ -4087,6 +4152,20 @@ CREATE UNIQUE INDEX index_todo_backends_on_name ON public.todo_backends USING bt
 --
 
 CREATE INDEX index_todo_backends_on_principal_id ON public.todo_backends USING btree (principal_id);
+
+
+--
+-- Name: index_transcriptions_on_realm_and_kind_and_ref; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX index_transcriptions_on_realm_and_kind_and_ref ON public.transcriptions USING btree (realm, kind, ref);
+
+
+--
+-- Name: index_transcriptions_on_status_and_created_at; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_transcriptions_on_status_and_created_at ON public.transcriptions USING btree (status, created_at);
 
 
 --
@@ -4683,6 +4762,14 @@ ALTER TABLE ONLY public.calendar_events
 
 
 --
+-- Name: transcription_audios fk_rails_891999d4fb; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.transcription_audios
+    ADD CONSTRAINT fk_rails_891999d4fb FOREIGN KEY (transcription_id) REFERENCES public.transcriptions(id) ON DELETE CASCADE;
+
+
+--
 -- Name: devices fk_rails_8b23b306c0; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -5016,6 +5103,14 @@ ALTER TABLE ONLY public.authorization_claims
 
 ALTER TABLE ONLY public.ward_observations
     ADD CONSTRAINT fk_rails_ddc8b11a9a FOREIGN KEY (principal_id) REFERENCES public.principals(id);
+
+
+--
+-- Name: transcriptions fk_rails_dfa6b00c1c; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.transcriptions
+    ADD CONSTRAINT fk_rails_dfa6b00c1c FOREIGN KEY (principal_id) REFERENCES public.principals(id);
 
 
 --
@@ -5722,6 +5817,24 @@ CREATE POLICY realm_visibility ON public.todo_backends USING ((( SELECT realms.r
 
 
 --
+-- Name: transcription_audios realm_visibility; Type: POLICY; Schema: public; Owner: -
+--
+
+CREATE POLICY realm_visibility ON public.transcription_audios USING ((( SELECT realms.rank
+   FROM public.realms
+  WHERE ((realms.slug)::text = (transcription_audios.realm)::text)) <= public.app_clearance_rank()));
+
+
+--
+-- Name: transcriptions realm_visibility; Type: POLICY; Schema: public; Owner: -
+--
+
+CREATE POLICY realm_visibility ON public.transcriptions USING ((( SELECT realms.rank
+   FROM public.realms
+  WHERE ((realms.slug)::text = (transcriptions.realm)::text)) <= public.app_clearance_rank()));
+
+
+--
 -- Name: usage_payloads realm_visibility; Type: POLICY; Schema: public; Owner: -
 --
 
@@ -5785,6 +5898,18 @@ ALTER TABLE public.text_backends ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.todo_backends ENABLE ROW LEVEL SECURITY;
 
 --
+-- Name: transcription_audios; Type: ROW SECURITY; Schema: public; Owner: -
+--
+
+ALTER TABLE public.transcription_audios ENABLE ROW LEVEL SECURITY;
+
+--
+-- Name: transcriptions; Type: ROW SECURITY; Schema: public; Owner: -
+--
+
+ALTER TABLE public.transcriptions ENABLE ROW LEVEL SECURITY;
+
+--
 -- Name: usage_payloads; Type: ROW SECURITY; Schema: public; Owner: -
 --
 
@@ -5797,6 +5922,7 @@ ALTER TABLE public.usage_payloads ENABLE ROW LEVEL SECURITY;
 SET search_path TO "$user", public;
 
 INSERT INTO "schema_migrations" (version) VALUES
+('20261210000001'),
 ('20261206000001'),
 ('20261128000001'),
 ('20261126000001'),

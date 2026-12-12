@@ -371,10 +371,13 @@ bin/rails "hob:persona:dream[meluzina,late]" LEVEL=medium   # SEED= REALM= INTEN
 
 A dream (`PersonaLife::Dream`) is a completion under her system core and
 the dream's own instruction (not her life's), run `asleep`: she has
-`recall`, her corpora, and three tools of the dream's, and nothing that
+`recall`, her corpora, and four tools of the dream's, and nothing that
 reaches outside (no `remember` or `forget`, no `dose`, none of her agent's
-tools). `dream` keeps one image, at most three; `turn_over` ends the dream
-and retires what it kept; `wake` ends it holding what it kept. An **early**
+tools). `dream` keeps one image, at most three; a dream ends when she
+stops, or with `turn_over`, and what it kept stays kept; `shake_off` is the
+veto, ending the dream and retiring what it kept; `wake` ends it holding
+what it kept. (In the first trial `turn_over` was the veto, and both dreams
+called it only to say they were done: ending and vetoing are two tools.) An **early**
 dream is short and seeded with day residue (two of her recent diary
 entries); a **late** one is longer, seeded with one old note of her own
 brought in as it was kept (`SEED=none` for nothing), and runs on a
@@ -388,7 +391,8 @@ what it grew from (`source.seeds`, `source.recalled`) recorded and not
 shown to her. Awake, recall halves a dream's score and its line says it was
 dreamed; asleep, dreams weigh more (`Memory::DREAM`). A waking `remember`
 cannot write the kind or replace a dream. Every dream also leaves a `sleep`
-observation: that it happened and how it ended (kept, nothing, cut, woke),
+observation: that it happened and how it ended (kept, nothing, cut for one
+shaken off, woke),
 never what was in it. The task prints the same and no more, with how many
 kept images opened like a report ("I dreamed that"), which is counted and
 not refused. Her dreams are hers: nothing built here shows them to anyone,

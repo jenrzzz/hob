@@ -31,7 +31,7 @@ class PersonaLifeDreamTest < ActiveSupport::TestCase
     assert_equal 0, report.narrated
     assert_nil report.dose
     call = @fake.calls.first
-    assert_equal %w[dream turn_over wake recall], call.tools.map { |t| t["name"] }
+    assert_equal %w[dream turn_over shake_off wake recall], call.tools.map { |t| t["name"] }
     assert_match(/You are mel/, call.system)
     assert_match(/this turn is a dream/, call.system)
     refute_match(/next beat of her life/, call.system)
@@ -67,9 +67,22 @@ class PersonaLifeDreamTest < ActiveSupport::TestCase
     assert_equal "nothing kept", hers("sleep").sole.body[/: (.*)\./, 1]
   end
 
-  test "turning over keeps nothing; waking keeps what she held; a narrated image is counted" do
+  test "turning over ends a dream and keeps what she kept" do
+    @fake.call_tools([ { id: "k0", name: "dream", arguments: { image: "the stairs go down into warm water" } } ])
+    @fake.call_tools([ { id: "t0", name: "turn_over", arguments: {} } ])
+    @fake.call_tools([ { id: "k9", name: "dream", arguments: { image: "more water" } } ])
+    @fake.reply("")
+    report = dream("early", seed: "none").run!
+
+    assert_equal "kept", report.outcome
+    assert_equal [ "the stairs go down into warm water" ], hers("dream").map(&:body)
+    assert_equal "A dream, early in the night: kept 1.", hers("sleep").sole.body
+    assert_match(/the dream is over/, report.result.native.last["content"])
+  end
+
+  test "shaking a dream off keeps nothing; waking keeps what she held; a narrated image is counted" do
     @fake.call_tools([ { id: "k1", name: "dream", arguments: { image: "a corridor of wet doors" } } ])
-    @fake.call_tools([ { id: "t1", name: "turn_over", arguments: {} } ])
+    @fake.call_tools([ { id: "t1", name: "shake_off", arguments: {} } ])
     @fake.call_tools([ { id: "k2", name: "dream", arguments: { image: "more doors" } } ])
     @fake.reply("")
     report = dream("late", seed: "none").run!

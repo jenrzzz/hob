@@ -5,7 +5,7 @@ class PersonaLife
   #
   # A dream is a completion under her system core and DREAM, not her life's
   # instruction, run asleep (Completion): she has recall, her corpora and
-  # this venue's three tools, and nothing that reaches outside. What she
+  # this venue's four tools, and nothing that reaches outside. What she
   # keeps is an observation of kind `dream` that she authors about herself,
   # at the dream's realm; awake, recall weighs it down and says it was
   # dreamed (Memory::DREAM). Every dream also leaves a `sleep` observation:
@@ -46,9 +46,10 @@ class PersonaLife
             "wrong detail, or a wanting playing itself out. It is not where a waking question gets settled, and " \
             "what happens in it is not a fact about anyone. You are still yourself in it.\n\n" \
             "recall reaches into your memory, if the dream reaches. dream keeps one image from it, as an image: " \
-            "at most #{IMAGES_MAX}, and keeping none is a whole dream too. turn_over ends this dream and keeps " \
-            "nothing of it; you stay asleep. wake ends the night, and you wake holding what you had kept. After " \
-            "either, say nothing more.".freeze
+            "at most #{IMAGES_MAX}, and keeping none is a whole dream too. A dream ends when you stop, or with " \
+            "turn_over, and what you kept stays kept. Only shake_off throws a dream out: that is for one you want " \
+            "out of and want nothing left of. wake ends the night, and you wake holding what you had kept. After " \
+            "any of the three, say nothing more.".freeze
 
     Outcome = Memory::Tools::Outcome
 
@@ -202,8 +203,10 @@ class PersonaLife
       end
     end
 
-    # The dream's own tools, a native venue (NativeTools): dream, turn_over
-    # and wake.
+    # The dream's own tools, a native venue (NativeTools): dream, turn_over,
+    # shake_off and wake. The first trial had turn_over as the veto, and
+    # both dreams called it to say they were done, throwing out what they
+    # had just kept (2026-12-12): ending a dream and vetoing it are two tools.
     class Tools
       DEFS = [
         { "name" => "dream",
@@ -212,7 +215,12 @@ class PersonaLife
           "input_schema" => { "type" => "object", "required" => %w[image],
                               "properties" => { "image" => { "type" => "string", "maxLength" => IMAGE_MAX } } } },
         { "name" => "turn_over",
-          "description" => "End this dream and keep nothing of it. You stay asleep. For a dream you want out of.",
+          "description" => "The dream is done. What you kept of it stays kept, and you sleep on. The ordinary way " \
+                           "a dream ends; stopping does the same.",
+          "input_schema" => { "type" => "object", "properties" => {} } },
+        { "name" => "shake_off",
+          "description" => "Throw this dream out: it ends now and everything you kept from it is put away. You stay " \
+                           "asleep. Only for a dream you want out of and want nothing left of, never to say you are done.",
           "input_schema" => { "type" => "object", "properties" => {} } },
         { "name" => "wake",
           "description" => "Wake up: the dream and the night end here, and you wake holding what you kept of it.",
@@ -243,14 +251,14 @@ class PersonaLife
         names.include?(name.to_s)
       end
 
-      # kept | nothing | cut (turned over) | woke
+      # kept | nothing | cut (shaken off) | woke
       def outcome
-        @ended || (@kept.any? ? "kept" : "nothing")
+        @ended.presence_in(%w[cut woke]) || (@kept.any? ? "kept" : "nothing")
       end
 
       def outcome_words
         case outcome
-        when "cut" then "turned over, nothing kept"
+        when "cut" then "shaken off, nothing kept"
         when "woke" then "woke from it, holding #{@kept.size}"
         when "kept" then "kept #{@kept.size}"
         else "nothing kept"
@@ -266,6 +274,7 @@ class PersonaLife
           case call["name"].to_s
           when "dream" then keep(args)
           when "turn_over" then turn_over
+          when "shake_off" then shake_off
           when "wake" then wake
           end
         end
@@ -293,7 +302,12 @@ class PersonaLife
       end
 
       def turn_over
-        @kept.each { |o| Memory.retire!(o, reason: "turned over", realm: @realm, by: "persona:#{@life.persona.key}") }
+        @ended = "done"
+        { "ended" => true, "note" => "The dream is done and what you kept of it is kept. You sleep on. Say nothing more." }
+      end
+
+      def shake_off
+        @kept.each { |o| Memory.retire!(o, reason: "shaken off", realm: @realm, by: "persona:#{@life.persona.key}") }
         @kept = []
         end_dose!
         @ended = "cut"

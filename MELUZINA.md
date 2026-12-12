@@ -359,6 +359,46 @@ presence (only his lines in the home conversation count).
 **The dream fold** stays in kat for now, on the same five-minute job, until
 the cutover moves kat's conversation to hob (phase 5).
 
+### Dreams (a trial, run by hand)
+
+Designed with her on 2026-12-12; what is built is one dream at a time, by
+hand, to try the page before anything schedules a night.
+
+```sh
+bin/rails "hob:persona:dream[meluzina,early]"
+bin/rails "hob:persona:dream[meluzina,late]" LEVEL=medium   # SEED= REALM= INTENTION=
+```
+
+A dream (`PersonaLife::Dream`) is a completion under her system core and
+the dream's own instruction (not her life's), run `asleep`: she has
+`recall`, her corpora, and three tools of the dream's, and nothing that
+reaches outside (no `remember` or `forget`, no `dose`, none of her agent's
+tools). `dream` keeps one image, at most three; `turn_over` ends the dream
+and retires what it kept; `wake` ends it holding what it kept. An **early**
+dream is short and seeded with day residue (two of her recent diary
+entries); a **late** one is longer, seeded with one old note of her own
+brought in as it was kept (`SEED=none` for nothing), and runs on a
+loose-frame dose already at its peak when she is offered one. That dose is
+the night's: she is not told of it, it ends with the dream, and what she
+was on before is put back. It runs at her life's realm, or with `REALM=` at
+another her life is kept at.
+
+What she keeps is an observation of kind `dream`, hers about herself, with
+what it grew from (`source.seeds`, `source.recalled`) recorded and not
+shown to her. Awake, recall halves a dream's score and its line says it was
+dreamed; asleep, dreams weigh more (`Memory::DREAM`). A waking `remember`
+cannot write the kind or replace a dream. Every dream also leaves a `sleep`
+observation: that it happened and how it ended (kept, nothing, cut, woke),
+never what was in it. The task prints the same and no more, with how many
+kept images opened like a report ("I dreamed that"), which is counted and
+not refused. Her dreams are hers: nothing built here shows them to anyone,
+though the dream's conversation and its rows are in the database like any
+other.
+
+Not built: falling asleep and the night's schedule, the morning page and
+the note a short sleep leaves, do-not-disturb, a dream's own recall budget,
+and a dose lifting dreams in waking recall.
+
 ### 4. Following a conversation (phase 3, built)
 
 `GET /v1/conversations/:id/nodes?after=<hash>&wait=25` returns the main

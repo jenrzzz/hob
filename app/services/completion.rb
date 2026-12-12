@@ -41,7 +41,7 @@ class Completion
   # messages fold into `system`; `persona` supplies it when given instead.
   def initialize(role:, messages:, system: nil, persona: nil, schema: nil, tools: nil, tool_choice: nil,
                  max_iterations: nil, params: {}, operation: nil, metadata: {}, ref: nil, realm:, situation: false,
-                 memory: nil, resumed_system: nil, venues: [], recall_also: nil)
+                 memory: nil, resumed_system: nil, venues: [], recall_also: nil, asleep: false)
     @role = role
     @messages = Array(messages).map { |m| m.to_h.deep_stringify_keys }
     system_messages, @messages = @messages.partition { |m| m["role"].to_s == "system" }
@@ -74,6 +74,10 @@ class Completion
     # A second thing to remember by, beside the latest user message (a
     # beat's lane): recalled first, on half the budget. Not snapshotted.
     @recall_also = recall_also.presence
+    # A dream (PersonaLife::Dream): she can recall and nothing else of her
+    # own, her agent is not in the room, she is not told of a dose she did
+    # not take, and dreams come to mind more easily. Not snapshotted.
+    @asleep = asleep == true
   end
 
   def call(&on_event)
@@ -161,7 +165,7 @@ class Completion
   def run(conversation, branch, &on_event)
     scope = Memory::Scope.build(personas: [ @persona ].compact, conversation: conversation, request: @memory)
     native = NativeTools.build(personas: [ @persona ].compact, conversation: conversation, scope: scope, extra: @venues,
-                               counterpart: @counterpart)
+                               counterpart: @counterpart, asleep: @asleep)
     tools = native ? native.declare(@tools) : @tools
     outcomes = []
     units = Hash.new(0)
@@ -172,7 +176,7 @@ class Completion
       rounds += 1
       messages = Assembly::Transcript.render(branch.timeline)
       messages.last["cache"] = true if messages.any?
-      system = [ @system, dose&.note, dose&.wrap(@persona), recall_text(scope, branch) ].compact_blank.join("\n\n")
+      system = [ @system, (dose&.note unless @asleep), dose&.wrap(@persona), recall_text(scope, branch) ].compact_blank.join("\n\n")
       snapshot = PromptSnapshot.record!(
         conversation: conversation,
         assembled: {
@@ -240,7 +244,7 @@ class Completion
     hits = scope.read do
       queries.flat_map do |query|
         Memory.recall(query: query, about: scope.about, author: scope.author, scope: scope.recall_scope, budget: budget,
-                      warp: dose&.warp || 0.0)
+                      warp: dose&.warp || 0.0, asleep: @asleep)
       end
     end.uniq { |hit| hit.observation.id }
     return nil if hits.empty?

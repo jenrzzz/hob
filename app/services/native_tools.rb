@@ -10,7 +10,16 @@ class NativeTools
   # extra: venues the caller brings (PersonaLife::Tools), answered first.
   # counterpart: who the turn is with (Assembly::Counterpart), for corpora
   # kept for some parties only.
-  def self.build(personas:, conversation:, scope:, extra: [], counterpart: nil)
+  # asleep: a dream (PersonaLife::Dream). She has what the dream brings,
+  # recall and her corpora: no remember or forget, no dose of her own
+  # choosing, and her agent's tools stay outside.
+  def self.build(personas:, conversation:, scope:, extra: [], counterpart: nil, asleep: false)
+    if asleep
+      venues = [ *extra, (Memory::Tools.new(scope, asleep: true) if scope&.tools?),
+                 CorpusTools.build(personas: personas, conversation: conversation, counterpart: counterpart) ].compact
+      return venues.any? ? new(venues) : nil
+    end
+
     venues = [
       *extra,
       (Memory::Tools.new(scope) if scope&.tools?),

@@ -18,6 +18,12 @@ module Memory
   # A vector neighbour below this cosine similarity is noise, not memory.
   MIN_SIMILARITY = 0.2
   RECENCY_HALF_LIFE_DAYS = 30.0
+  # What she kept from a dream (PersonaLife::Dream). It is real as a dream
+  # and not as a fact, so awake it gives way to what she noted awake, and
+  # asleep it comes back more easily (a recurring dream).
+  DREAM = "dream".freeze
+  DREAM_AWAKE = 0.5
+  DREAM_ASLEEP = 1.25
   ULID_FORMAT = /\A[0-9A-HJKMNP-TV-Z]{26}\z/
 
   module_function
@@ -174,8 +180,9 @@ module Memory
   # budget: characters of rendered lines (Memory.line) to return at most
   # warp:   0..1, how far a dose has her recall off true (Dose): the
   #         neighbours overshoot (Embedder.nearest) and her words hold less
+  # asleep: the recall is a dream's, so dreams weigh more, not less (DREAM)
   def recall(query: nil, about: [], author: nil, scope: "all", limit: RECALL_LIMIT, budget: RECALL_BUDGET, now: Time.current,
-             warp: 0.0)
+             warp: 0.0, asleep: false)
     raise Gateway::Invalid, "scope is all or mine" unless %w[all mine].include?(scope.to_s)
     raise Gateway::Invalid, "scope mine needs a persona" if scope.to_s == "mine" && author.nil?
 
@@ -229,6 +236,7 @@ module Memory
       age_days = [ (now - o.observed_at) / 1.day, 0 ].max
       recency = 0.5**(age_days / RECENCY_HALF_LIFE_DAYS)
       score = (0.45 * h[:sim]) + (0.25 * (1.0 - warp.to_f) * h[:kw]) + (0.2 * h[:about]) + (0.1 * recency)
+      score *= (asleep ? DREAM_ASLEEP : DREAM_AWAKE) if o.kind == DREAM
       Hit.new(observation: o, score: score.round(4), reasons: h[:reasons].uniq)
     end
     scored.sort_by! { |hit| [ -hit.score, -hit.observation.observed_at.to_f ] }
@@ -250,6 +258,7 @@ module Memory
   def line(observation, now: Time.current)
     about = observation.entity&.name || observation.entity_id
     by = observation.author_entity ? "#{observation.author_entity.name} noted" : observation.surface
+    by = "#{observation.author_entity&.name || 'someone'} dreamed it, asleep" if observation.kind == DREAM
     age = age_words(now - observation.observed_at)
     "- [#{observation.id}] about #{about} (#{observation.kind}; #{by}, #{age}): #{observation.body.squish}"
   end

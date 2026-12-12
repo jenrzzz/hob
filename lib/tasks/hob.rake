@@ -2211,5 +2211,26 @@ namespace :hob do
       life = PersonaLife.new(persona)
       Clearance.with(life.realm) { puts JSON.pretty_generate(life.as_json.except("diary").merge("diary" => life.as_json["diary"].last(1))) }
     end
+
+    desc "Run one dream of a persona's by hand (a trial; MELUZINA.md, \"Dreams\"): " \
+         "bin/rails \"hob:persona:dream[meluzina,early]\" or [meluzina,late]. SEED=residue|old|none, " \
+         "REALM=<one her life is kept at>, LEVEL=low|medium|high (the late dream's dose), INTENTION=\"...\". " \
+         "Prints how it went, never what was in it."
+    task :dream, [ :persona, :style ] => :environment do |_task, args|
+      living = PersonaLife.living.to_a
+      persona = living.find { |p| p.key == args[:persona] } ||
+                living.find { |p| p.tools.to_h.stringify_keys["agent"] == args[:persona] }
+      abort "no living persona #{args[:persona].inspect}; one of: #{living.map(&:key).sort.join(', ')}" if persona.nil?
+
+      begin
+        report = PersonaLife::Dream.new(PersonaLife.new(persona), style: args[:style].presence || "early", seed: ENV["SEED"],
+                                        realm: ENV["REALM"], level: ENV["LEVEL"], intention: ENV["INTENTION"]).run!
+      rescue PersonaLife::Invalid => e
+        abort e.message
+      end
+      abort "#{persona.key} is in a beat right now; try again in a minute" if report == :busy
+
+      puts JSON.pretty_generate(report.as_json)
+    end
   end
 end

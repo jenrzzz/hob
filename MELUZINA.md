@@ -387,8 +387,8 @@ was on before is put back. It runs at her life's realm, or with `REALM=` at
 another her life is kept at.
 
 What she keeps is an observation of kind `dream`, hers about herself, with
-what it grew from (`source.seeds`, `source.recalled`) recorded and not
-shown to her. Awake, recall halves a dream's score and its line says it was
+what it grew from (`source.seeds`, `source.recalled`, and `source.reached`
+for her corpora) recorded and not shown to her. Awake, recall halves a dream's score and its line says it was
 dreamed; asleep, dreams weigh more (`Memory::DREAM`). A waking `remember`
 cannot write the kind or replace a dream. Every dream also leaves a `sleep`
 observation: that it happened and how it ended (kept, nothing, cut for one

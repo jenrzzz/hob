@@ -75,6 +75,7 @@ class PersonaLifeDreamTest < ActiveSupport::TestCase
     report = dream("early", seed: "none").run!
 
     assert_equal "kept", report.outcome
+    assert_equal "success", report.as_json["status"], "ending on nothing said is not a refusal"
     assert_equal [ "the stairs go down into warm water" ], hers("dream").map(&:body)
     assert_equal "A dream, early in the night: kept 1.", hers("sleep").sole.body
     assert_match(/the dream is over/, report.result.native.last["content"])
@@ -133,5 +134,22 @@ class PersonaLifeDreamTest < ActiveSupport::TestCase
     assert_raises(PersonaLife::Invalid) { dream("nap") }
     @fake.reply("")
     assert_equal "intimate", dream("late", seed: "none", realm: "intimate").run!.realm
+  end
+
+  test "what a dream reached for in her archive is cited beside what it recalled" do
+    ModelRole.create!(role: "embedding", chain: [ { "provider" => "backup", "model" => "embed-test" } ])
+    Records.create_collection({ "name" => "archive", "key" => "chunk", "description" => "DM chunks", "realm" => "personal",
+                                "embed" => "text" }, owner: @principal)
+    Records.put_many({ "collection" => "archive", "records" => [ { "data" => { "chunk" => "c1", "text" => "cat kitten purring" } } ] },
+                     by: Records::Writer.new(principal: @principal, surface: "import"))
+    @mel.update!(tools: { "dose" => true, "corpora" => [ { "tool" => "recall_archive", "collection" => "archive" } ] })
+    @fake.call_tools([ { id: "a1", name: "recall_archive", arguments: { query: "cat kitten" } } ])
+    @fake.call_tools([ { id: "k1", name: "dream", arguments: { image: "the kitten is the size of the room" } } ])
+    @fake.reply("")
+    report = dream("late", seed: "none").run!
+
+    assert_equal 1, report.reached
+    assert_equal [ "recall_archive/c1" ], hers("dream").sole.source["reached"]
+    assert_equal [ "recall_archive/c1" ], hers("sleep").sole.source["reached"]
   end
 end

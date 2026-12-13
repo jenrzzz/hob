@@ -54,10 +54,20 @@ class PersonaLife
     Outcome = Memory::Tools::Outcome
 
     # What a dream came to, for whoever ran it: never what was in it.
-    Report = Struct.new(:style, :seed, :realm, :outcome, :kept, :narrated, :recalls, :dose, :result, keyword_init: true) do
+    Report = Struct.new(:style, :seed, :realm, :outcome, :kept, :narrated, :recalls, :reached, :dose, :result,
+                        keyword_init: true) do
+      # A dream that ends saying nothing was told to: only a model's own
+      # refusal is one.
+      def status
+        return nil if result.nil?
+        return "tool_calls" if result.tool_call_nodes.any?
+
+        Gateway::Response::REFUSAL_STOP_REASONS.include?(result.response.stop_reason.to_s) ? "refused" : "success"
+      end
+
       def as_json(*)
         { "style" => style, "seed" => seed, "realm" => realm, "outcome" => outcome, "kept" => kept,
-          "narrated" => narrated, "recalls" => recalls, "dose" => dose, "status" => result&.status,
+          "narrated" => narrated, "recalls" => recalls, "reached" => reached, "dose" => dose, "status" => status,
           "conversation" => result&.conversation&.id, "tokens" => result&.units, "cost" => result&.cost&.to_f }.compact
       end
     end
@@ -125,22 +135,23 @@ class PersonaLife
       )
       result = completion.call
       recalled = recalled_ids(result)
-      tools.cite!(seeds: seeds.map(&:id), recalled: recalled)
-      log!(tools, recalled)
+      reached = reached_keys(result)
+      tools.cite!(seeds: seeds.map(&:id), recalled: recalled, reached: reached)
+      log!(tools, recalled, reached)
       Rails.logger.info("dream #{@persona.key}: #{@style}, #{tools.outcome}, kept #{tools.kept.size}")
       Report.new(style: @style, seed: @seed, realm: @realm, outcome: tools.outcome, kept: tools.kept.size,
-                 narrated: tools.narrated, recalls: recalled.size, dose: @dosed, result: result)
+                 narrated: tools.narrated, recalls: recalled.size, reached: reached.size, dose: @dosed, result: result)
     end
 
     # That the cycle happened and how it ended, with what it grew from; no
     # content. Not embedded: it is a log, found by date and not by likeness.
-    def log!(tools, recalled)
+    def log!(tools, recalled, reached)
       Memory.remember!(
         about: @life.entity, author: @life.entity, kind: "sleep", realm: @realm, observed_at: @now, embed: false,
         body: "A dream, #{@style} in the night: #{tools.outcome_words}.",
         source: { "via" => "dream", "style" => @style, "seed" => @seed, "outcome" => tools.outcome,
                   "kept" => tools.kept.size, "narrated" => tools.narrated, "seeds" => seeds.map(&:id),
-                  "recalled" => recalled, "dose" => @dosed }.compact
+                  "recalled" => recalled, "reached" => reached, "dose" => @dosed }.compact
       )
     end
 
@@ -149,6 +160,16 @@ class PersonaLife
     def recalled_ids(result)
       result.native.select { |call| call["name"] == "recall" && !call["error"] }.flat_map do |call|
         Array(JSON.parse(call["content"])["observations"]).map { |o| o["id"] }
+      rescue JSON::ParserError
+        []
+      end.uniq
+    end
+
+    # What she reached for in her corpora (the archive), as "<tool>/<key>":
+    # part of what the dream grew out of, like what she recalled.
+    def reached_keys(result)
+      result.native.reject { |call| call["error"] }.flat_map do |call|
+        Array(JSON.parse(call["content"])["records"]).map { |record| "#{call['name']}/#{record['key']}" }
       rescue JSON::ParserError
         []
       end.uniq
@@ -284,8 +305,9 @@ class PersonaLife
       end
 
       # What the dream grew out of, on each thing kept from it.
-      def cite!(seeds:, recalled:)
-        @kept.each { |o| o.update_columns(source: o.source.to_h.merge("seeds" => seeds, "recalled" => recalled)) }
+      def cite!(seeds:, recalled:, reached: [])
+        cited = { "seeds" => seeds, "recalled" => recalled, "reached" => reached }
+        @kept.each { |o| o.update_columns(source: o.source.to_h.merge(cited)) }
       end
 
       private

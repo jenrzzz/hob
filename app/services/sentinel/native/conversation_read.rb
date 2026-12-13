@@ -17,6 +17,8 @@ module Sentinel
       def call
         conversation = Conversation.find_by(id: require_argument(:id))
         raise Error, "no conversation #{arguments['id']}" if conversation.nil?
+        # No door here at all (DreamDoor): a person opens one themselves, over HTTP.
+        raise Error, "conversation #{conversation.id} is a dream, and dreams are hers" if DreamDoor.conversation?(conversation)
 
         branch = conversation.branches.find_by(name: arguments["branch"].presence || Conversation::MAIN)
         raise Error, "no branch #{arguments['branch']}" if branch.nil?

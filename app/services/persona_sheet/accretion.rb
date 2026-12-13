@@ -102,9 +102,10 @@ class PersonaSheet
     # grows from.
     def observations
       me = @persona.memory_entity
-      scope = Observation.current.where("author_entity_id = :me OR entity_id = :me", me: me.id)
+      # Never a dream: what she dreamed is not who she is (DreamDoor).
+      scope = Observation.current.where("author_entity_id = :me OR entity_id = :me", me: me.id).where.not(kind: Memory::DREAM)
       if @observation_ids
-        scope = Observation.where(id: @observation_ids)
+        scope = Observation.where(id: @observation_ids).where.not(kind: Memory::DREAM)
       elsif (since = @since || last_window_end)
         scope = scope.where("observed_at > ?", since)
       end

@@ -181,10 +181,12 @@ module Memory
   # warp:   0..1, how far a dose has her recall off true (Dose): the
   #         neighbours overshoot (Embedder.nearest) and her words hold less
   # asleep: the recall is a dream's, so dreams weigh more, not less (DREAM)
+  # dreams: false leaves dreams out before anything is ranked, for a reader
+  #         who is not her (DreamDoor)
   # kind:   only observations of this kind; asking for dreams by kind is
   #         asking on purpose, so they are not weighed down
   def recall(query: nil, about: [], author: nil, scope: "all", limit: RECALL_LIMIT, budget: RECALL_BUDGET, now: Time.current,
-             warp: 0.0, asleep: false, kind: nil)
+             warp: 0.0, asleep: false, kind: nil, dreams: true)
     raise Gateway::Invalid, "scope is all or mine" unless %w[all mine].include?(scope.to_s)
     raise Gateway::Invalid, "scope mine needs a persona" if scope.to_s == "mine" && author.nil?
 
@@ -192,6 +194,7 @@ module Memory
     base = Observation.current
     base = base.where(author_entity_id: author.id) if scope.to_s == "mine"
     base = base.where(kind: kind.to_s) if kind.present?
+    base = base.where.not(kind: DREAM) unless dreams
     hits = Hash.new { |h, id| h[id] = { sim: 0.0, kw: 0.0, about: 0.0, reasons: [] } }
     rows = {}
 

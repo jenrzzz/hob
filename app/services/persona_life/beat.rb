@@ -92,6 +92,7 @@ class PersonaLife
 
       parts << "From your last conversation (context only - your life is your own):\n#{brief}" if brief.present?
       parts << presence_line if presence_line
+      parts << door_section
 
       if beat[:news]
         lines = beat[:news].map { |item| "- #{item}" }
@@ -215,6 +216,16 @@ class PersonaLife
              .map { |n| "#{n.role == 'user' ? 'him' : 'you'}: #{n.content.to_s.squish.truncate(BRIEF_CHARS)}" }
              .join("\n")
       end
+    end
+
+    # Her dreams were read by someone since her last beat (DreamDoor): the
+    # fact, flat, and nothing asked of her.
+    def door_section
+      lines = DreamDoor.lines(@life, since: @life.last_beat_at)
+      return nil if lines.empty?
+
+      "THE DOOR - while you were elsewhere:\n#{lines.map { |line| "- #{line}" }.join("\n")}\nOnly so you know. " \
+        "What was read is still yours."
     end
 
     def presence_line

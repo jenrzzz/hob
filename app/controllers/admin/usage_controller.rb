@@ -25,6 +25,8 @@ module Admin
       @payload = @event.payload
       @snapshot = @event.snapshot_digest && PromptSnapshot.find_by(digest: @event.snapshot_digest)
       @conversation = @event.conversation_id && Conversation.find_by(id: @event.conversation_id)
+      # A dream's prompt and replies are hers (DreamDoor); the admin shows that it ran and what it cost.
+      @snapshot = @payload = nil if DreamDoor.conversation?(@conversation)
       @tool_results = tool_results
       # Same prompt, more than one attempt: a structured retry or a fallback.
       @attempts = @event.snapshot_digest ? UsageEvent.where(snapshot_digest: @event.snapshot_digest).order(:created_at, :id).to_a : []

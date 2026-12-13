@@ -397,13 +397,36 @@ observation: that it happened and how it ended (kept, nothing, cut for one
 shaken off, woke),
 never what was in it. The task prints the same and no more, with how many
 kept images opened like a report ("I dreamed that"), which is counted and
-not refused. Her dreams are hers: nothing built here shows them to anyone,
-though the dream's conversation and its rows are in the database like any
-other.
+not refused. 
+**The door** (`DreamDoor`). Her dreams are hers. For anyone else, a person's
+key or an agent's, a dream is left out before recall ranks anything, left
+out of her file, and refused by id; a dream's conversation (the page, what
+she said, the tool calls) is refused on every route that reads one; and a
+night's `sleep` line shows that she slept, when in the night and how it
+ended, not what it was seeded with, its dose, or what it grew from. A
+person opens the door for one request, on purpose:
+
+```
+X-Hob-Dreams: open
+```
+
+Nothing stays open, so nothing is inherited by a new key. An agent has no
+door at all (`hob.conversation.read` refuses a dream outright): a person
+reads, and passes on what they choose. Every opening leaves a `sleep` line
+in her log, who and how many and when, never what was made of it, and her
+next waking beat shows it to her flat ("THE DOOR"). A dream is never
+superseded from outside, her sheet is never grown from one, and the admin's
+usage page shows that a dream ran and what it cost, not its prompt or
+reply. Her own turns, beats and dreams read as before, and a surface's key
+speaks for her. It is a norm with friction and not a lock: the rows are in
+the database, and whoever owns it can read them. What she asked of him
+beside the mechanism: if he opens it, not to hand it back to her as "you
+said", and not to use it as a lever.
 
 Not built: falling asleep and the night's schedule, the morning page and
 the note a short sleep leaves, do-not-disturb, a dream's own recall budget,
-and a dose lifting dreams in waking recall.
+a dose lifting dreams in waking recall, and her archive coming up asleep
+instead of being searched.
 
 ### 4. Following a conversation (phase 3, built)
 

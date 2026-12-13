@@ -7,6 +7,7 @@ class ApplicationController < ActionController::API
 
   before_action :authenticate!
   before_action :gate_agents!
+  before_action :keep_dream_door
   around_action :with_clearance
 
   rescue_from ActiveRecord::RecordNotFound do
@@ -54,6 +55,21 @@ class ApplicationController < ActionController::API
     Current.surface = key.surface
     Current.clearance = requested_clearance(key)
     key.update_column(:last_used_at, Time.current)
+  end
+
+  # A dream's conversation is hers (DreamDoor): whatever route reads one
+  # (its messages, branches, nodes, events, the completion), a person's
+  # request opens it with the header, is logged to her, and nobody else's does.
+  def keep_dream_door
+    Current.dreams_open = request.headers[DreamDoor::HEADER].to_s.strip.downcase == DreamDoor::OPEN
+    return unless DreamDoor.applies?
+
+    id = params[:conversation_id].presence || (params[:id].presence if %w[conversations completions].include?(controller_name))
+    conversation = id && Conversation.find_by(id: id)
+    return unless DreamDoor.conversation?(conversation)
+    return render(json: { error: DreamDoor::Shut.new("conversation #{conversation.id}").message }, status: :forbidden) if DreamDoor.shut?
+
+    DreamDoor.opened_conversation!(conversation)
   end
 
   def gate_agents!

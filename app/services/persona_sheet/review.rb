@@ -113,7 +113,7 @@ class PersonaSheet
     def gather(me)
       @subjects = subjects(me)
       about = @subjects.map(&:id)
-      current = Observation.current.includes(:entity, :author_entity)
+      current = Observation.current.includes(:entity, :author_entity).where.not(kind: Memory::DREAM)
       cited = @persona.sheet_revisions.pluck(:citations).flatten.uniq
 
       own = current.where(author_entity_id: me.id).order(observed_at: :desc).limit(OWN).to_a

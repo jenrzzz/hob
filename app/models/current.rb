@@ -4,4 +4,6 @@ class Current < ActiveSupport::CurrentAttributes
   attribute :irc_lines
   # A line on IRC woke this beat (PersonaLife::Wake): what it says is not company (Irc::Company).
   attribute :woken
+  # A person asked for dreams on this request (DreamDoor): X-Hob-Dreams: open.
+  attribute :dreams_open
 end

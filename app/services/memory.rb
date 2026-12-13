@@ -24,6 +24,9 @@ module Memory
   DREAM = "dream".freeze
   DREAM_AWAKE = 0.5
   DREAM_ASLEEP = 1.25
+  # A dream this fresh is tonight's: asleep it is held back like a waking
+  # recall would, so a night's later dreams are not echoes of its first.
+  DREAM_TONIGHT = 16.hours
   ULID_FORMAT = /\A[0-9A-HJKMNP-TV-Z]{26}\z/
 
   module_function
@@ -242,7 +245,9 @@ module Memory
       age_days = [ (now - o.observed_at) / 1.day, 0 ].max
       recency = 0.5**(age_days / RECENCY_HALF_LIFE_DAYS)
       score = (0.45 * h[:sim]) + (0.25 * (1.0 - warp.to_f) * h[:kw]) + (0.2 * h[:about]) + (0.1 * recency)
-      score *= (asleep ? DREAM_ASLEEP : DREAM_AWAKE) if o.kind == DREAM && kind.to_s != DREAM
+      if o.kind == DREAM && kind.to_s != DREAM
+        score *= asleep && o.observed_at < now - DREAM_TONIGHT ? DREAM_ASLEEP : DREAM_AWAKE
+      end
       Hit.new(observation: o, score: score.round(4), reasons: h[:reasons].uniq)
     end
     scored.sort_by! { |hit| [ -hit.score, -hit.observation.observed_at.to_f ] }

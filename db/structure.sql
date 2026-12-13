@@ -1250,7 +1250,8 @@ CREATE TABLE public.personas (
     tools jsonb DEFAULT '{}'::jsonb NOT NULL,
     life jsonb DEFAULT '{}'::jsonb NOT NULL,
     wake jsonb DEFAULT '{}'::jsonb NOT NULL,
-    dose jsonb DEFAULT '{}'::jsonb NOT NULL
+    dose jsonb DEFAULT '{}'::jsonb NOT NULL,
+    sleep jsonb DEFAULT '{}'::jsonb NOT NULL
 );
 
 
@@ -5797,6 +5798,7 @@ ALTER TABLE public.usage_payloads ENABLE ROW LEVEL SECURITY;
 SET search_path TO "$user", public;
 
 INSERT INTO "schema_migrations" (version) VALUES
+('20261213000001'),
 ('20261206000001'),
 ('20261128000001'),
 ('20261126000001'),

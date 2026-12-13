@@ -15,6 +15,12 @@ class PersonaLifeJob < ApplicationJob
       # Never beside a wake of hers (PersonaLife::Wake): one that is running
       # takes this tick's beat.
       ran = life.exclusively do
+        # Asleep, the clock is the night's (PersonaLife::Sleep): the next
+        # dream due, or the morning. Up far past her hour, she goes under.
+        sleep = life.sleep
+        next sleep.tick!(life, now: now) if sleep.asleep? && force != persona.key
+        next sleep.fall_asleep!(now: now, passed_out: true) if force != persona.key && sleep.pass_out_due?(life, now: now)
+
         # At the highest realm the life is kept at: an elevated lane's beat
         # counts toward the gap.
         due = Clearance.with(life.top_realm) { force == persona.key || life.due?(now: now) }

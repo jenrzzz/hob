@@ -20,8 +20,9 @@
 #                                        her agent is named or written to on IRC (PersonaLife::Wake)
 #     "budget" => { "tokens_per_day" => 200_000 },  what her life may spend in a day before her
 #                                        wakes and her IRC lines stop (PersonaLife::Budget)
-#     "irc" => { "lines" => 3, "sheet" => "..." } }  how she is on IRC: a woken beat is a visit, a
+#     "irc" => { "lines" => 3, "sheet" => "..." },  how she is on IRC: a woken beat is a visit, a
 #                                        stance and a few lines (PersonaLife::Visit)
+#     "sleep" => { "bedtime" => 6, "pass_out_after" => 3 } }  she sleeps, and dreams (PersonaLife::Sleep)
 #
 # Her life is observations she authors about herself, at the life's realm:
 # `diary` (one per beat), `mood` (superseded each beat), `chew` (the one
@@ -43,7 +44,7 @@ class PersonaLife
   class Invalid < StandardError; end
 
   OPTIONS = %w[instruction realm zone odds min_gap_minutes role max_iterations note unworn fold beats lane_realms paper
-               dial home wakes budget irc company].freeze
+               dial home wakes budget irc company sleep].freeze
   MAX_ITERATIONS = 60
   UNWORN_MAX = 40
   DIALS = %w[off rare daily open].freeze
@@ -108,6 +109,7 @@ class PersonaLife
     problems.concat(Budget.problems(config["budget"]))
     problems.concat(Visit.problems(config["irc"]))
     problems.concat(Irc::Company.problems(config["company"]))
+    problems.concat(Sleep.problems(config["sleep"]))
     paper = config["paper"]
     problems << "life.paper needs a url" if paper.present? && (!paper.is_a?(Hash) || paper["url"].blank?)
     problems
@@ -316,17 +318,23 @@ class PersonaLife
   def exclusively
     connection = ActiveRecord::Base.connection
     key = connection.quote("persona_life:#{persona.id}")
-    return :busy unless connection.select_value("SELECT pg_try_advisory_lock(hashtext(#{key}))")
+    # Never from the query cache: a cached "true" is a lock not taken.
+    return :busy unless connection.uncached { connection.select_value("SELECT pg_try_advisory_lock(hashtext(#{key}))") }
 
     begin
       yield
     ensure
-      connection.select_value("SELECT pg_advisory_unlock(hashtext(#{key}))")
+      connection.uncached { connection.select_value("SELECT pg_advisory_unlock(hashtext(#{key}))") }
     end
   end
 
   def budget
     @budget ||= Budget.new(self)
+  end
+
+  # Her sleep (PersonaLife::Sleep): whether she is under, and how the last night went.
+  def sleep
+    Sleep.of(persona)
   end
 
   # Her life as she carries it, for kat or a bridge to show (GET life).
@@ -347,8 +355,9 @@ class PersonaLife
         "obsession_beats" => obsession_beats(current_mood),
         "manifestation" => current_mood.source&.dig("manifestation")
       }.compact,
-      "chew" => current_chew && chew_json(current_chew, now)
-    }
+      "chew" => current_chew && chew_json(current_chew, now),
+      "sleep" => (sleep.as_json if Sleep.offered?(persona))
+    }.compact
   end
 
   def chew_json(observation, now = Time.current)
@@ -364,6 +373,8 @@ class PersonaLife
   # her system core.
   def render
     parts = []
+    groggy = sleep.groggy
+    parts << "- Sleep: #{groggy}" if groggy
     current_mood = mood
     parts << "- Mood: #{current_mood.body}" if current_mood
     handle = current_mood&.source&.dig("obsession")
@@ -522,6 +533,7 @@ class PersonaLife
   # A wake counts too: no scheduled beat within the wakes' gap of the last
   # one, whether or not that wake wrote in the diary.
   def due?(now: Time.current, rng: Random)
+    return false if sleep.asleep?
     return false unless company?(now)
 
     last = last_beat_at

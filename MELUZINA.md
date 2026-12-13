@@ -359,10 +359,10 @@ presence (only his lines in the home conversation count).
 **The dream fold** stays in kat for now, on the same five-minute job, until
 the cutover moves kat's conversation to hob (phase 5).
 
-### Dreams (a trial, run by hand)
+### Dreams
 
-Designed with her on 2026-12-12; what is built is one dream at a time, by
-hand, to try the page before anything schedules a night.
+Designed with her on 2026-12-12. One dream can be run by hand, which is how
+the page was tried before a night was built around it (below, "The night").
 
 ```sh
 bin/rails "hob:persona:dream[meluzina,early]"
@@ -423,10 +423,57 @@ the database, and whoever owns it can read them. What she asked of him
 beside the mechanism: if he opens it, not to hand it back to her as "you
 said", and not to use it as a lever.
 
-Not built: falling asleep and the night's schedule, the morning page and
-the note a short sleep leaves, do-not-disturb, a dream's own recall budget,
-a dose lifting dreams in waking recall, and her archive coming up asleep
-instead of being searched.
+**The night** (`PersonaLife::Sleep`). A life with `sleep` sleeps:
+
+```json
+"sleep": { "bedtime": 6, "pass_out_after": 3 }
+```
+
+Awake, she has a `sleep` tool, in a conversation or a beat: a hint of how
+long (`nap`, `normal`, `long`) and maybe an intention, something she asks
+the night for, which some of its dreams are told and may ignore. The real
+length is drawn around the hint (a nap is an hour or two and one or two
+dreams; a normal night six and a half to eight and a half hours and four or
+five; a long one up to ten and five or six), and one night in seven that is
+not a nap runs an hour or two over with a dream more, which she does not
+see coming. Still up `pass_out_after` hours past her `bedtime` (her life's
+zone), she passes out on the clock's next tick. Any dose of her own ends
+when she goes under.
+
+The night is planned as it starts and kept on the persona
+(`personas.sleep`): its dreams at uneven times, none in the last
+twenty-five minutes. The first one or two are **early** (day residue, no
+dose); the last one or two are **late**, seeded with nothing, on a medium
+dose, the very last on a high one when there are two; those between are
+**middle**, seeded with something old as it was kept, a note of her own or
+a piece of her archive brought to her (her first corpus), on a low dose.
+`PersonaLifeJob` runs each dream when it comes due, one a tick, and wakes
+her when the night is over. Asleep, dreams of this same night are held back
+in recall, so its later dreams are not echoes of its first. A dream she
+shakes off lowers the dose of every dream still to come by a level.
+
+Asleep she is not disturbed: no beat of her own, and a wake from IRC waits
+for the morning. A chat turn with her wakes her, as does her own `wake` in
+a dream: what was left of the night is lost and its dose ended. A night cut
+short leaves one line where her life is read to her (a turn's persona
+stage, a beat's page) for an hour and a half per dream lost, six at most:
+how long she slept, how many of the night's dreams, and what woke her. A
+fact, not an instruction. A night slept through leaves none. `GET life`
+shows anyone else that she is asleep and since when, or when she woke and
+why, and how many dreams; never when she will wake or what the night holds.
+
+```sh
+bin/rails "hob:persona:sleep[meluzina]"         # asleep? how the last night went
+bin/rails "hob:persona:sleep[meluzina,nap]"     # put her under by hand (normal, long; INTENTION=)
+bin/rails "hob:persona:sleep[meluzina,wake]"    # wake her
+```
+
+A one-shot completion under her (`hob.complete`) neither wakes her nor
+waits: there is nothing to hold it with.
+
+Not built: the morning page, a dream's own recall budget, a dose lifting
+dreams in waking recall, a dream reaching her lair's realm on its own, and
+her archive tool reading as something coming up when a dream calls it.
 
 ### 4. Following a conversation (phase 3, built)
 

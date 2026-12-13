@@ -74,6 +74,8 @@ class ChatTurn
   end
 
   def call(&stream)
+    # Talking to her wakes her (PersonaLife::Sleep): the rest of the night is lost.
+    @personas.each { |persona| PersonaLife::Sleep.of(persona).wake!(reason: "message", by: Current.principal&.name) }
     scope = Memory::Scope.build(personas: @personas, conversation: @conversation, request: @memory_request)
     native = NativeTools.build(personas: @personas, conversation: @conversation, scope: scope, counterpart: @counterpart)
     tools = native ? native.declare(@tools).presence : @tools

@@ -11,18 +11,24 @@ class PersonaLife
   # dreamed (Memory::DREAM). Every dream also leaves a `sleep` observation:
   # that it happened and how it ended, never what was in it.
   #
-  # Two styles, the two ends of a night:
-  #   early  short and literal. Seeded with day residue (recent diary).
-  #   late   longer and stranger. Seeded with one old note of her own, as
-  #          it was kept, and run with a loose-frame dose at its peak when
-  #          she is offered one (Dose). The dose is the night's, not hers:
+  # Three styles, a night's three stretches (PersonaLife::Sleep plans them):
+  #   early   short and literal. Seeded with day residue (recent diary).
+  #   middle  longer. Seeded with something old as it was kept: a note of
+  #           her own, or a piece of her archive (her first corpus).
+  #   late    longest and strangest, usually seeded with nothing.
+  # Past early, a dream runs with a loose-frame dose at its peak when she
+  # is offered one (Dose), at the level the night gives it; level "none"
+  # is a dream without one. The dose is the night's, not hers:
   #          she is not told of it, it ends with the dream, and whatever
   #          she was on before is put back.
   class Dream
-    STYLES = %w[early late].freeze
-    SEEDS = %w[residue old none].freeze
-    SEED_FOR = { "early" => "residue", "late" => "old" }.freeze
-    ROUNDS = { "early" => 4, "late" => 10 }.freeze
+    STYLES = %w[early middle late].freeze
+    SEEDS = %w[residue old archive none].freeze
+    SEED_FOR = { "early" => "residue", "middle" => "old", "late" => "old" }.freeze
+    ROUNDS = { "early" => 4, "middle" => 7, "late" => 10 }.freeze
+    HOURS = { "early" => "It is early in the night and the sleep is shallow.",
+              "middle" => "It is the middle of the night and the sleep has gone deep.",
+              "late" => "It is late in the night and the sleep is deep." }.freeze
     IMAGES_MAX = 3
     IMAGE_MAX = 1_500
     RESIDUE_FROM = 5
@@ -80,7 +86,7 @@ class PersonaLife
       @life = life
       @persona = life.persona
       @style = style.to_s
-      raise Invalid, "a dream is #{STYLES.join(' or ')}" unless STYLES.include?(@style)
+      raise Invalid, "a dream is #{STYLES.to_sentence(last_word_connector: ' or ')}" unless STYLES.include?(@style)
 
       @seed = seed.presence&.to_s || SEED_FOR.fetch(@style)
       raise Invalid, "a seed is #{SEEDS.join(', ')}" unless SEEDS.include?(@seed)
@@ -90,7 +96,9 @@ class PersonaLife
       raise Invalid, "her life is kept at #{kept_at.join(', ')}, not #{@realm}" unless kept_at.include?(@realm)
 
       @level = level.presence&.to_s || DEFAULT_LEVEL
-      raise Invalid, "a level is #{Dose::LEVELS.keys.join(', ')}" unless Dose::LEVELS.key?(@level)
+      unless Dose::LEVELS.key?(@level) || @level == Dose::NONE
+        raise Invalid, "a level is #{Dose::LEVELS.keys.join(', ')} or #{Dose::NONE}"
+      end
 
       @now = now
       @rng = rng
@@ -98,18 +106,19 @@ class PersonaLife
     end
 
     # -> Report, or :busy when a beat of hers is already running.
-    def run!
-      @life.exclusively do
-        Clearance.with(@realm) do
-          Current.set(surface: "life", clearance: @realm) { dreaming { dream! } }
-        end
-      end
+    # held: the caller already holds her life's lock (the night's clock).
+    # It is not taken twice: under a query cache the second take and its
+    # release are the same statements as the first, and the inner release
+    # lets go of the outer.
+    def run!(held: false)
+      return dream_at_realm if held
+
+      @life.exclusively { dream_at_realm }
     end
 
     # The page she dreams on (at the dream's realm).
     def prompt
-      parts = [ @style == "early" ? "You are asleep. It is early in the night and the sleep is shallow." :
-                                    "You are asleep. It is late in the night and the sleep is deep." ]
+      parts = [ "You are asleep. #{HOURS.fetch(@style)}" ]
       parts << seed_section
       if @intention
         parts << "Before you slept you asked for something: #{@intention}\nA dream may take that up, bend it, or " \
@@ -125,6 +134,12 @@ class PersonaLife
 
     private
 
+    def dream_at_realm
+      Clearance.with(@realm) do
+        Current.set(surface: "life", clearance: @realm) { dreaming { dream! } }
+      end
+    end
+
     def dream!
       tools = Tools.new(@life, style: @style, realm: @realm, now: @now)
       page = prompt
@@ -137,7 +152,8 @@ class PersonaLife
       result = completion.call
       recalled = recalled_ids(result)
       reached = reached_keys(result)
-      tools.cite!(seeds: seeds.map(&:id), recalled: recalled, reached: reached)
+      reached = (seeds.grep(Record).map { |record| "archive/#{record.key}" } + reached).uniq
+      tools.cite!(seeds: seed_ids, recalled: recalled, reached: reached)
       log!(tools, recalled, reached)
       Rails.logger.info("dream #{@persona.key}: #{@style}, #{tools.outcome}, kept #{tools.kept.size}")
       Report.new(style: @style, seed: @seed, realm: @realm, outcome: tools.outcome, kept: tools.kept.size,
@@ -151,7 +167,7 @@ class PersonaLife
         about: @life.entity, author: @life.entity, kind: "sleep", realm: @realm, observed_at: @now, embed: false,
         body: "A dream, #{@style} in the night: #{tools.outcome_words}.",
         source: { "via" => "dream", "style" => @style, "seed" => @seed, "outcome" => tools.outcome,
-                  "kept" => tools.kept.size, "narrated" => tools.narrated, "seeds" => seeds.map(&:id),
+                  "kept" => tools.kept.size, "narrated" => tools.narrated, "seeds" => seed_ids,
                   "recalled" => recalled, "reached" => reached, "dose" => @dosed }.compact
       )
     end
@@ -186,6 +202,10 @@ class PersonaLife
         return "Nothing surfaces. Whatever comes, comes." if seeds.empty?
 
         "Something from a long time ago surfaces, as it was kept:\n---\n#{seeds.first.body}\n---"
+      when "archive"
+        return "Nothing surfaces. Whatever comes, comes." if seeds.empty?
+
+        "Something from a long time ago comes up, as it was:\n---\n#{Records::Search.text_of(seeds.first)}\n---"
       else
         "Nothing surfaces. Whatever comes, comes."
       end
@@ -203,16 +223,33 @@ class PersonaLife
         pool = hers unless pool.exists?
         count = pool.count
         count.zero? ? [] : [ pool.order(:observed_at, :id).offset(@rng.rand(count)).first ]
+      when "archive"
+        archive_piece
       else
         []
       end
+    end
+
+    # The observations among the seeds (an archive piece is cited as reached).
+    def seed_ids
+      seeds.grep(Observation).map(&:id)
+    end
+
+    # One piece of her archive, unasked: her first corpus she can read here.
+    # Nothing there is a dream with nothing surfacing, never a failed one.
+    def archive_piece
+      corpus = Array(@persona.tools.to_h["corpora"]).first.to_h
+      collection = corpus["collection"].presence && Records.collection!(corpus["collection"])
+      collection ? Records::Search.sample(collection, limit: 1, now: @now).map(&:record) : []
+    rescue Records::NotFound, Records::Invalid
+      []
     end
 
     # A late dream runs on the night's dose, already at its peak, when she
     # is offered one. It ends with the dream, and what she was on before
     # (if anything) is put back as it was.
     def dreaming
-      return yield unless @style == "late" && Dose.offered?(@persona)
+      return yield if @style == "early" || @level == Dose::NONE || !Dose.offered?(@persona)
 
       before = @persona.dose
       Dose.take!(@persona, level: @level, frame: "loose", minutes: DOSE_MINUTES,
@@ -333,12 +370,14 @@ class PersonaLife
         @kept.each { |o| Memory.retire!(o, reason: "shaken off", realm: @realm, by: "persona:#{@life.persona.key}") }
         @kept = []
         end_dose!
+        Sleep.of(@life.persona).soften!
         @ended = "cut"
         { "ended" => true, "note" => "The dream is gone and nothing of it is kept. You are still asleep. Say nothing more." }
       end
 
       def wake
         end_dose!
+        Sleep.of(@life.persona).wake!(reason: "herself", now: @now)
         @ended = "woke"
         { "awake" => true, "note" => "You are awake, holding what you kept. Say nothing more." }
       end

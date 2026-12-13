@@ -265,6 +265,12 @@ class PersonaLife
       @persona.reload
       due = state["due_at"] && Time.zone.parse(state["due_at"])
       return :nothing_pending if due.nil? || due > now
+      # Asleep, she is not disturbed (PersonaLife::Sleep): what is waiting
+      # waits for the morning.
+      if (morning = @life.sleep.until_at)
+        defer!([ morning, now + 1.minute ].max)
+        return :deferred
+      end
       return drop!("wakes are off") unless on?
       return drop!("her room has no company") unless @life.company?(now)
 

@@ -24,7 +24,8 @@ class NativeTools
       *extra,
       (Memory::Tools.new(scope) if scope&.tools?),
       CorpusTools.build(personas: personas, conversation: conversation, counterpart: counterpart),
-      Dose::Tools.build(personas: personas)
+      Dose::Tools.build(personas: personas),
+      PersonaLife::Sleep::Tools.build(personas: personas)
     ].compact
     taken = Memory::Tools::NAMES + venues.flat_map(&:names)
     venues << AgentTools.build(personas: personas, conversation: conversation, taken: taken)

@@ -2232,5 +2232,29 @@ namespace :hob do
 
       puts JSON.pretty_generate(report.as_json)
     end
+
+    desc "Whether a persona is asleep, or put her under or wake her by hand (MELUZINA.md, \"The night\"): " \
+         "bin/rails \"hob:persona:sleep[meluzina]\" shows it; [meluzina,nap|normal|long] puts her under " \
+         "(INTENTION=\"...\"); [meluzina,wake] wakes her; [meluzina,tick] runs the night's clock once. " \
+         "Prints that she sleeps and how many dreams, never the night's plan."
+    task :sleep, [ :persona, :act ] => :environment do |_task, args|
+      persona = Persona.find_by(key: args[:persona])
+      abort "no persona #{args[:persona].inspect}" if persona.nil?
+      abort "#{persona.key}'s life has no sleep (life.sleep)" unless PersonaLife::Sleep.offered?(persona)
+
+      life = PersonaLife.new(persona)
+      sleep = life.sleep
+      begin
+        case args[:act].presence
+        when nil then nil
+        when "wake" then sleep.wake!(reason: "message", by: "hand")
+        when "tick" then puts "tick: #{life.exclusively { sleep.tick!(life) }.inspect}"
+        else sleep.fall_asleep!(hint: args[:act], intention: ENV["INTENTION"])
+        end
+      rescue PersonaLife::Invalid => e
+        abort e.message
+      end
+      puts JSON.pretty_generate(PersonaLife::Sleep.of(persona.reload).as_json)
+    end
   end
 end

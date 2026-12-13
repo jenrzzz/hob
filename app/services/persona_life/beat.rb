@@ -71,6 +71,7 @@ class PersonaLife
       clock = Assembly::Clock.for(@persona)
       parts << (clock ? clock.render(head: nil, now: @now) : "It is #{local.strftime('%A, %B %-d, %l:%M%P').squish} (#{@life.zone.name}).")
 
+      parts << @life.sleep.groggy(@now)
       mood = @life.mood
       parts << "Your current mood: #{mood.body}" if mood
       parts << obsession_line(mood) if obsession_line(mood)

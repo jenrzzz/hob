@@ -109,7 +109,8 @@ class PersonaLifeDreamTest < ActiveSupport::TestCase
     scope = Memory::Scope.build(personas: [ @mel ], conversation: conversation)
     tools = Memory::Tools.new(scope)
     dreamt, noted = Clearance.with("personal") do
-      [ Memory.remember!(about: @life.entity, author: @life.entity, kind: "dream", body: "the ladle decides everything", realm: "personal"),
+      [ Memory.remember!(about: @life.entity, author: @life.entity, kind: "dream", body: "the ladle decides everything", realm: "personal",
+                         observed_at: 3.days.ago),
         Memory.remember!(about: @life.entity, author: @life.entity, body: "the ladle decides everything", realm: "personal") ]
     end
 
@@ -118,12 +119,13 @@ class PersonaLifeDreamTest < ActiveSupport::TestCase
       assert_equal [ noted.id, dreamt.id ], awake
       asleep = Memory.recall(query: "ladle decides", author: @life.entity, asleep: true).map { |hit| hit.observation.id }
       assert_equal [ dreamt.id, noted.id ], asleep
-      assert_match(/\(dream; Mel dreamed it, asleep, today\)/, Memory.line(dreamt))
+      assert_match(/\(dream; Mel dreamed it, asleep, 3d ago\)/, Memory.line(dreamt))
 
       listed = JSON.parse(tools.execute({ "name" => "recall", "arguments" => { "kind" => "dream" } }).content)["observations"]
       assert_equal [ dreamt.id ], listed.map { |o| o["id"] }, "asked for by kind, her dreams are read plainly"
       mixed = Memory.recall(query: "ladle decides", author: @life.entity, kind: "dream")
-      assert_equal Memory.recall(query: "ladle decides", author: @life.entity, kind: "note").first.score, mixed.first.score
+      plain = Memory.recall(query: "ladle decides", author: @life.entity, kind: "note").first.score
+      assert_in_delta plain, mixed.first.score, 0.02, "full weight, but for its age"
       assert tools.execute({ "name" => "recall", "arguments" => {} }).error
 
       refused = tools.execute({ "name" => "remember", "arguments" => { "body" => "ladles decide nothing", "replaces" => [ dreamt.id ] } })

@@ -181,14 +181,17 @@ module Memory
   # warp:   0..1, how far a dose has her recall off true (Dose): the
   #         neighbours overshoot (Embedder.nearest) and her words hold less
   # asleep: the recall is a dream's, so dreams weigh more, not less (DREAM)
+  # kind:   only observations of this kind; asking for dreams by kind is
+  #         asking on purpose, so they are not weighed down
   def recall(query: nil, about: [], author: nil, scope: "all", limit: RECALL_LIMIT, budget: RECALL_BUDGET, now: Time.current,
-             warp: 0.0, asleep: false)
+             warp: 0.0, asleep: false, kind: nil)
     raise Gateway::Invalid, "scope is all or mine" unless %w[all mine].include?(scope.to_s)
     raise Gateway::Invalid, "scope mine needs a persona" if scope.to_s == "mine" && author.nil?
 
     about_ids = Array(about).compact_blank.map { |spec| entity(spec).id }
     base = Observation.current
     base = base.where(author_entity_id: author.id) if scope.to_s == "mine"
+    base = base.where(kind: kind.to_s) if kind.present?
     hits = Hash.new { |h, id| h[id] = { sim: 0.0, kw: 0.0, about: 0.0, reasons: [] } }
     rows = {}
 
@@ -236,7 +239,7 @@ module Memory
       age_days = [ (now - o.observed_at) / 1.day, 0 ].max
       recency = 0.5**(age_days / RECENCY_HALF_LIFE_DAYS)
       score = (0.45 * h[:sim]) + (0.25 * (1.0 - warp.to_f) * h[:kw]) + (0.2 * h[:about]) + (0.1 * recency)
-      score *= (asleep ? DREAM_ASLEEP : DREAM_AWAKE) if o.kind == DREAM
+      score *= (asleep ? DREAM_ASLEEP : DREAM_AWAKE) if o.kind == DREAM && kind.to_s != DREAM
       Hit.new(observation: o, score: score.round(4), reasons: h[:reasons].uniq)
     end
     scored.sort_by! { |hit| [ -hit.score, -hit.observation.observed_at.to_f ] }

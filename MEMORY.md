@@ -217,7 +217,7 @@ and `forget` to the model alongside the caller's tools and runs them itself:
 
 | tool | arguments | does |
 |---|---|---|
-| `recall` | `query`, `about?`, `scope?` (all \| mine), `limit?` | hybrid recall at the conversation's read realm; returns observations with `yours: true` on her own |
+| `recall` | `query`, `about?`, `scope?` (all \| mine), `kind?`, `limit?` | hybrid recall at the conversation's read realm; returns observations with `yours: true` on her own. With a `kind` and no query, that kind newest first (how she reads her dreams, MELUZINA.md) |
 | `remember` | `body`, `about?` (default: who the turn is about), `kind?`, `replaces?` (ids) | an observation authored by her, at the conversation's taint, citing the conversation and the call's node; with `replaces`, it supersedes those notes of her own |
 | `forget` | `id`, `reason` | retires a note of her own (`retired_by: persona:<key>`): kept in the record, no longer recalled |
 

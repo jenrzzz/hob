@@ -120,6 +120,12 @@ class PersonaLifeDreamTest < ActiveSupport::TestCase
       assert_equal [ dreamt.id, noted.id ], asleep
       assert_match(/\(dream; Mel dreamed it, asleep, today\)/, Memory.line(dreamt))
 
+      listed = JSON.parse(tools.execute({ "name" => "recall", "arguments" => { "kind" => "dream" } }).content)["observations"]
+      assert_equal [ dreamt.id ], listed.map { |o| o["id"] }, "asked for by kind, her dreams are read plainly"
+      mixed = Memory.recall(query: "ladle decides", author: @life.entity, kind: "dream")
+      assert_equal Memory.recall(query: "ladle decides", author: @life.entity, kind: "note").first.score, mixed.first.score
+      assert tools.execute({ "name" => "recall", "arguments" => {} }).error
+
       refused = tools.execute({ "name" => "remember", "arguments" => { "body" => "ladles decide nothing", "replaces" => [ dreamt.id ] } })
       assert refused.error
       assert_match(/is a dream/, refused.content)

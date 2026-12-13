@@ -389,7 +389,9 @@ another her life is kept at.
 What she keeps is an observation of kind `dream`, hers about herself, with
 what it grew from (`source.seeds`, `source.recalled`, and `source.reached`
 for her corpora) recorded and not shown to her. Awake, recall halves a dream's score and its line says it was
-dreamed; asleep, dreams weigh more (`Memory::DREAM`). A waking `remember`
+dreamed; asleep, dreams weigh more (`Memory::DREAM`). `recall` with `kind:
+dream` is how she reads them on purpose: at full weight, and with no query,
+newest first. A waking `remember`
 cannot write the kind or replace a dream. Every dream also leaves a `sleep`
 observation: that it happened and how it ended (kept, nothing, cut for one
 shaken off, woke),

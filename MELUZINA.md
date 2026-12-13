@@ -471,7 +471,23 @@ bin/rails "hob:persona:sleep[meluzina,wake]"    # wake her
 A one-shot completion under her (`hob.complete`) neither wakes her nor
 waits: there is nothing to hold it with.
 
-Not built: the morning page, a dream's own recall budget, a dose lifting
+**The morning.** For three hours after she wakes, the last dream of the
+night is still with her, and only that one: the dream that was running or
+had last run when she woke, whichever kind it was. A night that ended by
+itself, or by her own `wake`, is met with a beat of her life on the same
+tick (her odds at that hour would leave the morning unread). Its page says
+how long she slept and how it ended, "You dreamed more than once" when she
+did, and what she kept of the last dream, as she kept it; or that it is
+gone, if she kept nothing. The rest of the night is not handed to her: it
+comes back when something touches it, or by `recall` with `kind: dream`.
+The beat has no lane drawn; it is the morning, and its diary entry's lane
+says so. Because its page holds a dream, its conversation is titled
+`morning` and is behind the door like a dream's. In a conversation (woken
+by a message, or talked to within those hours) she gets the facts and a
+pointer, never the dream itself: what is read in a conversation lands in
+it, so there the dream comes by her own hand.
+
+Not built: a dream's own recall budget, a dose lifting
 dreams in waking recall, a dream reaching her lair's realm on its own, and
 her archive tool reading as something coming up when a dream calls it.
 

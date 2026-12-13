@@ -375,6 +375,13 @@ class PersonaLife
     parts = []
     groggy = sleep.groggy
     parts << "- Sleep: #{groggy}" if groggy
+    # In a conversation the morning is the facts and a pointer: what she
+    # reads here lands in this conversation, so the dream comes by her hand.
+    if (morning = sleep.morning(self))
+      line = "- This morning: #{morning.facts}"
+      line += " The last dream of the night is still with you: recall with kind dream brings it back, if you want to look." if morning.vivid.any?
+      parts << line
+    end
     current_mood = mood
     parts << "- Mood: #{current_mood.body}" if current_mood
     handle = current_mood&.source&.dig("obsession")

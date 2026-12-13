@@ -26,7 +26,14 @@ class PersonaLife
   #   { "since", "until", "hint", "intention", "passed_out",
   #     "cycles" => [{ "at", "style", "seed", "level", "outcome"? }] }
   # After:
-  #   { "last" => { "since", "woke_at", "planned", "dreamed", "reason", "by" } }
+  #   { "last" => { "since", "woke_at", "planned", "dreamed", "reason", "by", "last_dream_at", "greeted" } }
+  #
+  # Waking, she has the morning (Morning): for a few hours, the last dream
+  # of the night is still with her, and only that one. The night's other
+  # dreams are hers to come across. A night that ended by itself, or by
+  # her own `wake`, is met with a beat of her life at once (greet!), since
+  # her odds at that hour would leave the morning unread. That beat's page
+  # holds the dream, so its conversation is behind the door (DreamDoor).
   class Sleep
     HINTS = %w[nap normal long].freeze
     # Minutes asleep, and dreams in it, by hint.
@@ -46,6 +53,28 @@ class PersonaLife
     # How long a short night shows, per dream lost.
     GROGGY_PER_DREAM = 90.minutes
     GROGGY_MAX = 6.hours
+    # How long the last dream stays with her after she wakes.
+    MORNING = 3.hours
+    # What she wakes to: how long she slept, how it ended, whether there was
+    # more than one dream, and what she kept of the last (`vivid`, bodies).
+    Morning = Struct.new(:hours, :minutes_ago, :reason, :by, :dreamed, :vivid, keyword_init: true) do
+      def woke
+        case reason
+        when "message" then "woken by a message#{" from #{by}" if by}"
+        when "herself" then "you woke yourself out of a dream"
+        else "you woke on your own"
+        end
+      end
+
+      def facts
+        ago = minutes_ago < 90 ? "#{minutes_ago} minutes ago" : "about #{(minutes_ago / 60.0).round} hours ago"
+        said = [ "You slept #{hours} hours; #{woke}, #{ago}." ]
+        said << "You dreamed more than once." if dreamed > 1
+        said << "You did not dream." if dreamed.zero?
+        said.join(" ")
+      end
+    end
+
     LEVELS_DOWN = { "high" => "medium", "medium" => "low", "low" => Dose::NONE }.freeze
     TOOL = "sleep".freeze
 
@@ -140,7 +169,7 @@ class PersonaLife
     def tick!(life, now: Time.current, rng: Random.new)
       return nil unless asleep?
 
-      index = cycles.index { |cycle| cycle["outcome"].nil? && Time.iso8601(cycle["at"]) <= now }
+      index = cycles.index { |cycle| cycle["outcome"].nil? && cycle["ran_at"].nil? && Time.iso8601(cycle["at"]) <= now }
       if index
         dream!(life, index, now, rng)
         :dreamed
@@ -166,8 +195,8 @@ class PersonaLife
 
       Dose.end!(@persona, now: now)
       last = { "since" => state["since"], "woke_at" => now.utc.iso8601, "planned" => cycles.size,
-               "dreamed" => cycles.count { |cycle| cycle["outcome"] }, "reason" => reason, "by" => by,
-               "passed_out" => state["passed_out"] }.compact
+               "dreamed" => cycles.count { |cycle| cycle["outcome"] || cycle["ran_at"] }, "reason" => reason, "by" => by,
+               "passed_out" => state["passed_out"], "last_dream_at" => cycles.filter_map { |cycle| cycle["ran_at"] }.max }.compact
       write!("last" => last)
       Rails.logger.info("sleep #{@persona.key}: awake (#{reason}), #{last['dreamed']} of #{last['planned']} dreams")
       last
@@ -210,12 +239,36 @@ class PersonaLife
       "You slept #{hours} hours and #{last['dreamed']} of the night's #{last['planned']} dreams: #{why}, #{ago}."
     end
 
+    # The morning, while it lasts: nil asleep, before any night, and once
+    # MORNING has passed. Read at a realm that sees her dreams, or `vivid`
+    # comes back empty.
+    def morning(life, now = Time.current)
+      last = state["last"] or return nil
+      return nil if asleep?
+
+      woke = Time.iso8601(last["woke_at"])
+      return nil if now > woke + MORNING || now < woke
+
+      Morning.new(hours: ((woke - Time.iso8601(last["since"])) / 1.hour).round(1), minutes_ago: ((now - woke) / 60).round,
+                  reason: last["reason"], by: last["by"], dreamed: last["dreamed"].to_i, vivid: vivid(life, last, woke))
+    end
+
+    # Once per night, for a night that was not ended by someone talking to
+    # her: true when her waking beat is owed, and marks it met.
+    def greet!
+      last = state["last"]
+      return false if asleep? || last.nil? || last["greeted"] || last["reason"] == "message"
+
+      write!(state.merge("last" => last.merge("greeted" => true)))
+      true
+    end
+
     # For someone else (GET life): that she is asleep or how the last night
     # went, and how many dreams. Not when she will wake, what the night
     # holds, or what was in it.
     def as_json(*)
       if asleep?
-        { "asleep" => true, "since" => state["since"], "dreams" => cycles.count { |cycle| cycle["outcome"] } }
+        { "asleep" => true, "since" => state["since"], "dreams" => cycles.count { |cycle| cycle["outcome"] || cycle["ran_at"] } }
       elsif (last = state["last"])
         { "asleep" => false }.merge(last.slice("since", "woke_at", "dreamed", "reason"))
       else
@@ -225,6 +278,17 @@ class PersonaLife
 
     private
 
+    # What she kept of the night's last dream, oldest first. A dream is
+    # found by when it ran (its images carry that time); a night begun
+    # before that was recorded falls back to its newest images.
+    def vivid(life, last, woke)
+      dreams = life.mine(Memory::DREAM).where(observed_at: Time.iso8601(last["since"])..woke)
+      at = last["last_dream_at"] ? Time.iso8601(last["last_dream_at"]) : dreams.maximum(:observed_at)
+      return [] if at.nil?
+
+      dreams.where(observed_at: (at - 1.second)..(at + 1.second)).order(:created_at).map(&:body)
+    end
+
     def write!(sleep)
       @persona.update_columns(sleep: sleep.compact)
     end
@@ -233,6 +297,8 @@ class PersonaLife
     # soften the rest (`shake_off`), and a message may wake her while it
     # runs: its outcome is written onto whatever the night is by then.
     def dream!(life, index, now, rng)
+      # Marked as running first: woken in the middle of it, this is the dream she wakes holding.
+      write!(state.merge("cycles" => cycles.each_with_index.map { |c, i| i == index ? c.merge("ran_at" => now.utc.iso8601(6)) : c }))
       cycle = cycles[index]
       intention = state["intention"] if state["intention"] && rng.rand(2).zero?
       report = Dream.new(life, style: cycle["style"], seed: cycle["seed"], level: cycle["level"], now: now, rng: rng,

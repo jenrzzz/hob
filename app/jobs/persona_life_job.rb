@@ -18,8 +18,11 @@ class PersonaLifeJob < ApplicationJob
         # Asleep, the clock is the night's (PersonaLife::Sleep): the next
         # dream due, or the morning. Up far past her hour, she goes under.
         sleep = life.sleep
-        next sleep.tick!(life, now: now) if sleep.asleep? && force != persona.key
-        next sleep.fall_asleep!(now: now, passed_out: true) if force != persona.key && sleep.pass_out_due?(life, now: now)
+        forced = force == persona.key
+        next unless forced || !sleep.asleep? || sleep.tick!(life, now: now) == :woke
+        # Awake after a night nobody woke her from: her morning, at once.
+        next life.beat!(now: now) if !forced && sleep.greet!
+        next sleep.fall_asleep!(now: now, passed_out: true) if !forced && sleep.pass_out_due?(life, now: now)
 
         # At the highest realm the life is kept at: an elevated lane's beat
         # counts toward the gap.

@@ -17,7 +17,8 @@
 module DreamDoor
   HEADER = "X-Hob-Dreams".freeze
   OPEN = "open".freeze
-  TITLE = "dream".freeze
+  # A dream's own conversation, and the waking beat whose page holds the last dream.
+  TITLES = %w[dream morning].freeze
   VIA = "door".freeze
   # What a night's log line says to someone else: that it happened, when in
   # the night, and how it ended. What it was seeded with, its dose and what
@@ -53,9 +54,9 @@ module DreamDoor
     observation.kind == Memory::DREAM
   end
 
-  # A dream's own conversation (PersonaLife::Dream).
+  # A dream's own conversation (PersonaLife::Dream), or a morning's beat (PersonaLife::Beat).
   def conversation?(conversation)
-    conversation.present? && conversation.pipeline? && conversation.title == TITLE && conversation.surface == "life"
+    conversation.present? && conversation.pipeline? && TITLES.include?(conversation.title) && conversation.surface == "life"
   end
 
   # An observation as someone else may see it: raises on a dream behind a

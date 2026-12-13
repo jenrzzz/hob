@@ -146,4 +146,58 @@ class PersonaLifeSleepTest < ActiveSupport::TestCase
     assert_equal :deferred, wake.run!(now: T0 + 5.hours)
     assert_equal @sleep.until_at.iso8601, @mel.reload.wake["due_at"]
   end
+
+  test "the morning: a waking beat holds the last dream and only that one, behind the door; a conversation gets a pointer" do
+    @sleep.fall_asleep!(hint: "nap", now: T0, rng: Random.new(5))
+    assert_equal 2, @sleep.cycles.size
+    first, second = @sleep.cycles.map { |c| Time.iso8601(c["at"]) + 1.minute }
+    @fake.call_tools([ { id: "k1", name: "dream", arguments: { image: "the sink is full of warm ladles" } } ])
+    @fake.reply("")
+    PersonaLifeJob.perform_now(now: first)
+    @fake.call_tools([ { id: "k2", name: "dream", arguments: { image: "a glass rim sings and the room leans in" } } ])
+    @fake.call_tools([ { id: "k3", name: "dream", arguments: { image: "hands near an antenna, and something answers" } } ])
+    @fake.reply("")
+    PersonaLifeJob.perform_now(now: second)
+
+    morning = @sleep.tap { @mel.reload }.until_at + 1.minute
+    @fake.call_tools([ { id: "d1", name: "diary", arguments: { entry: "woke with a note still ringing" } } ])
+    @fake.reply("")
+    before = @fake.calls.size
+    PersonaLifeJob.perform_now(now: morning)
+    @mel.reload
+
+    refute @sleep.asleep?
+    page = @fake.calls[before].messages.last["content"].to_s
+    assert_match(/THE MORNING - You slept \d+\.\d hours; you woke on your own, 0 minutes ago\. You dreamed more than once\./, page)
+    assert_match(/What you woke holding, from the last dream of the night:\n- a glass rim sings and the room leans in\n- hands near an antenna/, page)
+    refute_match(/ladles/, page, "the earlier dream is not handed to her")
+    assert_match(/THIS BEAT - you have just woken up/, page)
+    conversation = Conversation.pipelines.order(:created_at).last
+    assert_equal "morning", conversation.title
+    assert DreamDoor.conversation?(conversation), "her waking page is behind the door"
+    assert_equal "morning", hers("diary").last.source["lane"]
+
+    refute @sleep.greet!, "the waking beat is owed once"
+    line = Clearance.with("personal") { @sleep.morning(@life, morning + 20.minutes) }
+    assert_equal 2, line.vivid.size
+    assert_nil Clearance.with("personal") { @sleep.morning(@life, morning + 4.hours) }, "the morning passes"
+  end
+
+  test "woken by a message in the middle of a dream, she wakes holding that one" do
+    @sleep.fall_asleep!(hint: "normal", now: 2.hours.ago, rng: Random.new(2))
+    ran = 5.minutes.ago
+    Clearance.with("personal") do
+      Memory.remember!(about: @life.entity, author: @life.entity, kind: "dream", body: "the stairs are teeth", realm: "personal",
+                       observed_at: ran)
+    end
+    @mel.update_columns(sleep: @sleep.state.merge("cycles" => @sleep.cycles.each_with_index.map { |c, i| i.zero? ? c.merge("ran_at" => ran.utc.iso8601(6)) : c }))
+    home = conversation(realm: "personal")
+    @fake.reply("mrgh")
+    ChatTurn.new(conversation: home, branch: home.branch, content: "you up?", persona: @mel).call
+
+    system = @fake.calls.last.system
+    assert_match(/This morning: You slept 2\.0 hours; woken by a message from tester, 0 minutes ago\. The last dream of the night is still with you: recall with kind dream/, system)
+    refute_match(/stairs are teeth/, system, "in a conversation the dream comes by her own hand")
+    refute @sleep.tap { @mel.reload }.greet!, "talking to her was her waking"
+  end
 end

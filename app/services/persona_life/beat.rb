@@ -56,7 +56,7 @@ class PersonaLife
       completion = Completion.new(
         role: @life.config["role"].presence || @persona.model_role || ChatTurn::DEFAULT_ROLE,
         messages: [ { "role" => "user", "content" => prompt } ],
-        system: @life.config["instruction"], persona: @persona, realm: realm, operation: "life",
+        system: @life.config["instruction"], persona: @persona, realm: realm, operation: morning ? "morning" : "life",
         ref: "persona/#{@persona.key}/life", venues: [ tools ], max_iterations: @life.max_iterations,
         recall_also: recall_by_lane
       )
@@ -72,6 +72,7 @@ class PersonaLife
       parts << (clock ? clock.render(head: nil, now: @now) : "It is #{local.strftime('%A, %B %-d, %l:%M%P').squish} (#{@life.zone.name}).")
 
       parts << @life.sleep.groggy(@now)
+      parts << morning_section
       mood = @life.mood
       parts << "Your current mood: #{mood.body}" if mood
       parts << obsession_line(mood) if obsession_line(mood)
@@ -100,6 +101,9 @@ class PersonaLife
         parts << "On the paper today (optional - you may ignore all of it):\n#{lines.join("\n")}"
       elsif @wake
         parts << wake_section
+      elsif morning
+        parts << "THIS BEAT - you have just woken up. It is the first while of being awake, with whatever the night " \
+                 "left. Nothing is asked of the dream: it can go in the diary, or stay where it is."
       elsif beat[:direction]
         parts << "#{no_paper_line}THIS BEAT (drawn at random - go here, not back to where the last entries " \
                  "were): #{beat[:direction]}"
@@ -133,6 +137,7 @@ class PersonaLife
 
         return "hosting #{@wake.dig(:pulse, :where)}: what the room has been talking about, what to bring it"
       end
+      return "morning: waking up, the night just gone" if morning
       return nil if beat[:direction].blank?
 
       "#{beat[:lane]}: #{beat[:direction]}"
@@ -158,7 +163,9 @@ class PersonaLife
     # otherwise a random lane not used lately.
     def beat
       @beat ||= @wake ? {} : begin
-        news = reads_the_paper? ? paper_items.presence : nil
+        next_beat = { lane: "morning" } if morning
+        news = reads_the_paper? ? paper_items.presence : nil unless next_beat
+        next_beat ||
         if news
           { lane: "paper", news: news }
         else
@@ -217,6 +224,34 @@ class PersonaLife
              .map { |n| "#{n.role == 'user' ? 'him' : 'you'}: #{n.content.to_s.squish.truncate(BRIEF_CHARS)}" }
              .join("\n")
       end
+    end
+
+    # The morning (PersonaLife::Sleep::Morning), on a beat of her own within
+    # a few hours of waking: the last dream of the night, as she kept it,
+    # and that there were others. Not on a beat woken from IRC, which runs
+    # where others' words are.
+    def morning
+      return @morning if defined?(@morning)
+
+      @morning = @wake ? nil : @life.sleep.morning(@life, @now)
+    end
+
+    def morning_section
+      return nil unless morning
+
+      lines = [ "THE MORNING - #{morning.facts}" ]
+      if morning.vivid.any?
+        lines << "What you woke holding, from the last dream of the night:"
+        morning.vivid.each { |image| lines << "- #{image.squish}" }
+      elsif morning.dreamed.positive?
+        lines << "The last dream is gone; nothing of it stayed."
+      end
+      if morning.dreamed > 1
+        lines << "The rest of the night is not in front of you. It may come back when something touches it, and " \
+                 "recall with kind dream reads it on purpose."
+      end
+      lines << "What any of it means is a waking question, and yours."
+      lines.join("\n")
     end
 
     # Her dreams were read by someone since her last beat (DreamDoor): the

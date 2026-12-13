@@ -98,10 +98,11 @@ class PersonaLivesControllerTest < ActionDispatch::IntegrationTest
 
   test "a push carries wakes and a budget, and show says what is spent" do
     patch "/v1/personas/mel", params: { life: { instruction: "beats", wakes: { gap_minutes: 30, per_day: 4, delay_minutes: 2 },
-                                                budget: { tokens_per_day: 500 } } },
+                                                budget: { tokens_per_day: 500 }, sleep: { bedtime: 6, pass_out_after: 3 } } },
                               headers: auth, as: :json
     assert_response :ok
     life = @mel.reload.life
+    assert_equal({ "bedtime" => 6, "pass_out_after" => 3 }, life["sleep"], "a push that drops it turns her sleep off")
     assert_equal({ "gap_minutes" => 30, "per_day" => 4, "delay_minutes" => 2 }, life["wakes"])
     assert_equal({ "tokens_per_day" => 500 }, life["budget"])
 

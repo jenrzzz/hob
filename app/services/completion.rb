@@ -51,8 +51,12 @@ class Completion
     # to the persona follows who she is, and decides which corpora open. A
     # beat of her life has nobody on the other end.
     @counterpart = Assembly::Counterpart.of(Current.principal)
+    # Her sheet follows her constitution, as in a chat turn's persona stage
+    # (MEMORY.md, "The sheet in the persona stage"), read at this
+    # completion's realm: a beat, a fold or a dream is her too.
     @system = resumed_system ||
-              [ persona&.system_core, (@counterpart&.render(persona) if persona), system,
+              [ persona&.system_core, (sheet_of(persona, realm) if persona&.system_core.present?),
+                (@counterpart&.render(persona) if persona), system,
                 *system_messages.map { |m| m["content"] } ].compact_blank.join("\n\n")
     @persona = persona
     @schema = schema
@@ -116,6 +120,14 @@ class Completion
     completion.on_native = on_native
     completion.send(:run, conversation, branch, &on_event)
   end
+
+  # The persona's sheet as this completion's realm sees it, and never above
+  # the caller's clearance: it lands in the completion's snapshot.
+  def sheet_of(persona, realm)
+    at = [ Clearance.current, realm ].compact.min_by { |r| Realm.rank_of(r) }
+    Clearance.with(at) { PersonaSheet.new(persona).render }
+  end
+  private :sheet_of
 
   # Reads a stored pipeline conversation back into the completion shape.
   def self.find(id)

@@ -209,6 +209,10 @@ the cache more moves the stage after history.
 
 The persona stage renders the constitution (`prompt.system_core`), then the
 persona's sheet as the conversation's realm sees it, under "Who you are now".
+A completion under a persona renders it the same way, after her constitution
+and before who she is talking to, at the completion's realm: a beat of her
+life, a fold and a dream read her sheet too. A resumed completion reuses the
+system text it snapshotted.
 
 ## Native tools
 

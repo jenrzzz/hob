@@ -65,6 +65,18 @@ class PersonaSheetTest < ActiveSupport::TestCase
     refute_match "slow builds", @fake.calls.last.system
   end
 
+  test "a completion under her renders the sheet too, at its own realm" do
+    @sheet.apply!(@sheet.propose!(ops: [ { "op" => "add", "section" => "tastes", "text" => "slow builds" } ], citations: [ @evidence.id ]))
+    @fake.reply("Mm.")
+    Completion.new(role: "chat-default", persona: @velvet, realm: "intimate", system: "A beat of her life.",
+                   messages: [ user_message("go") ]).call
+    assert_match(/You never lie\.\n\n## Who you are now.*slow builds.*\n\nA beat of her life\./m, @fake.calls.last.system)
+
+    @fake.reply("Hello.")
+    Completion.new(role: "chat-default", persona: @velvet, realm: "personal", messages: [ user_message("go") ]).call
+    refute_match "Who you are now", @fake.calls.last.system
+  end
+
   test "an accretion pass proposes cited revisions through a recorded completion and drops strays" do
     later = Memory.remember!(about: @jenner, body: "He stayed for the whole slow scene.", realm: "intimate", author: @velvet.memory_entity)
     @fake.reply(JSON.generate("revisions" => [

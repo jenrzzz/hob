@@ -153,6 +153,7 @@ The native set ships with hob (`Sentinel::Native.sync!` in seeds):
 | `shell.write` | act | a whole text file on the machine, replaced or appended to |
 | `code.start` | act | hand a piece of building to Claude Code on the forge ([CODE.md](CODE.md)): a brief, done in the agent's own repo and pushed there |
 | `code.status` | read | how the agent's commissions went, and its repos |
+| `cast.segment.submit` | act | a guest's own recorded segment (mp3, base64) for one edition of a cast ([CASTS.md](CASTS.md)), with its transcript, to be spliced into that edition's episode; only from an agent the cast names in `guests`, never from a clearance above the cast's realm; sniffed for mp3, capped at 10 MB and the guest's `max_seconds`; the request row keeps the bytes' digest, not the bytes |
 
 Surfaces register their own, as `webhook` rows (or `poll`, with a worker
 as assignee), and each carries the realm annotation the design's IFC gate

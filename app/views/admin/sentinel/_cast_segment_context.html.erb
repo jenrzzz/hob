@@ -1,0 +1,10 @@
+<%# A pending cast.segment.submit: what the guest would put in the show,
+    to listen to before deciding, never the raw base64. %>
+<dl class="facts">
+  <dt>Cast</dt><dd><code><%= context[:cast] %></code></dd>
+  <dt>Edition</dt><dd><%= context[:edition] %></dd>
+  <% if context[:headline].present? %><dt>Headline</dt><dd><%= context[:headline] %></dd><% end %>
+  <dt>Audio</dt><dd><%= context[:size] ? number_to_human_size(context[:size]) : "not valid base64; it will be refused" %></dd>
+</dl>
+<% if context[:data_uri] %><audio controls preload="none" src="<%= context[:data_uri] %>"></audio><% end %>
+<pre><%= context[:transcript] %></pre>

@@ -6,7 +6,12 @@ module Casts
   #   segment ─ sting ─ segment ─ sting ─ ... ─ sign-off over the theme's
   #   last stretch, which swells when they stop and plays out to its ending
   #
-  # In:  parts  [{ "kind" => cold_open|segment|sign_off, "takes" => [{ clip:, duration:, first:, last:, beat: }] }]
+  # Anything between the cold open and the sign-off is a stretch of the
+  # show with a sting before the next: a story, the welcome before a
+  # guest, a guest's own recording. A welcome that is its own part is
+  # short, so the theme stays under it only as long as it lasts.
+  #
+  # In:  parts  [{ "kind" => cold_open|welcome|guest|segment|sign_off, "takes" => [{ clip:, duration:, first:, last:, beat: }] }]
   #      theme  { clip:, duration: } or nil; stingers [{ clip:, duration: }]
   # Out: { placements: [{ clip:, bus: :voice|:bed, at:, offset:, length:, envelope: [[t, gain], ...] }], duration: }
   #      An envelope is the clip's gain over its own time, straight lines between points.
@@ -38,11 +43,11 @@ module Casts
     def call
       t = LEAD_IN
       cold = @parts.find { |p| p["kind"] == "cold_open" }
-      segments = @parts.select { |p| p["kind"] == "segment" }
+      segments = @parts.reject { |p| %w[cold_open sign_off].include?(p["kind"]) }
       sign_off = @parts.find { |p| p["kind"] == "sign_off" }
 
       t = say(cold, t) if cold
-      t = intro(t, cold.present?)
+      t = intro(t, cold.present?, welcome: segments.first&.then { |p| spoken(p) if p["kind"] == "welcome" })
       segments.each_with_index do |segment, i|
         t = sting(t, i - 1) if i.positive?
         t = say(segment, t)
@@ -68,17 +73,23 @@ module Casts
     end
 
     # The theme: alone, then ducked under the first segment, then gone.
-    def intro(t, after_cold_open)
+    def intro(t, after_cold_open, welcome: nil)
       return t + (after_cold_open ? 0.6 : 0.0) unless @theme
 
       at = after_cold_open ? t + 0.25 : 0.0
       solo = [ INTRO_SOLO, @theme[:duration] * 0.4 ].min
-      length = [ @theme[:duration], solo + INTRO_BED + INTRO_FADE ].min
+      bed = welcome ? [ INTRO_BED, welcome ].min : INTRO_BED
+      length = [ @theme[:duration], solo + bed + INTRO_FADE ].min
       fade_from = [ length - INTRO_FADE, solo + DUCK ].max
       @placements << { clip: @theme[:clip], bus: :bed, at: at.round(3), offset: 0.0, length: length.round(3),
                        envelope: [ [ 0.0, THEME_FULL ], [ solo - DUCK / 2, THEME_FULL ], [ solo + DUCK / 2, THEME_BED ],
                                    [ fade_from, THEME_BED ], [ length, 0.0 ] ] }
       at + solo
+    end
+
+    # Roughly how long a part's takes run, the turns between them aside.
+    def spoken(part)
+      part["takes"].sum { |take| take[:duration] }
     end
 
     def sting(t, index)

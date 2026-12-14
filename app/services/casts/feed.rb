@@ -54,7 +54,8 @@ module Casts
       end
     end
 
-    # Show notes: what was said, and where each story came from.
+    # Show notes: what was said, what a guest said in her own segment, and
+    # where each story came from.
     def notes(episode)
       h = ERB::Util.method(:html_escape)
       stories = episode.stories.map do |story|
@@ -63,7 +64,10 @@ module Casts
         end
         "<li><strong>#{h.(story['title'])}</strong>#{" (#{links.join(', ')})" if links.any?}</li>"
       end
-      "<p>#{h.(episode.summary)}</p>#{"<ul>#{stories.join}</ul>" if stories.any?}".gsub("]]>", "]]&gt;")
+      guests = Array(episode.script["guests"]).map do |g|
+        "<p><strong>#{h.([ g['name'], g['headline'] ].compact_blank.join(': '))}</strong><br>#{h.(g['transcript'])}</p>"
+      end
+      "<p>#{h.(episode.summary)}</p>#{guests.join}#{"<ul>#{stories.join}</ul>" if stories.any?}".gsub("]]>", "]]&gt;")
     end
   end
 end

@@ -1,11 +1,12 @@
 # Audio hob made or paid for (CASTS.md, "Voice"): a stretch of dialogue, a
-# stinger, a theme, a finished episode. Kept once per realm and named by a
-# digest of what was asked for, so asking again costs nothing. Keyed by
-# (realm, key) like Blob, so an insert never collides with a row RLS hides.
+# stinger, a theme, a finished episode; or a guest's segment, handed over
+# recorded. Kept once per realm and named by a digest of what was asked
+# for, so asking again costs nothing. Keyed by (realm, key) like Blob, so
+# an insert never collides with a row RLS hides.
 class AudioClip < ApplicationRecord
   self.primary_key = %i[realm key]
 
-  KINDS = %w[dialogue sound music episode].freeze
+  KINDS = %w[dialogue sound music episode segment].freeze
 
   validates :kind, inclusion: { in: KINDS }
 

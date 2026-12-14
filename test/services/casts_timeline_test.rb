@@ -49,6 +49,27 @@ class CastsTimelineTest < ActiveSupport::TestCase
     assert_equal %i[voice bed], [ cold[:bus], intro[:bus] ]
   end
 
+  test "a guest's recording sits after the welcome with a sting either side" do
+    with_guest = [ { "kind" => "cold_open", "takes" => [ take("cold", 5.0) ] },
+                   { "kind" => "welcome", "takes" => [ take("hello", 7.0) ] },
+                   { "kind" => "guest", "takes" => [ take("skipsy", 60.0, first: "skipsy", last: "skipsy") ] },
+                   { "kind" => "segment", "takes" => [ take("s1", 30.0) ] },
+                   { "kind" => "sign_off", "takes" => [ take("bye", 6.0) ] } ]
+    timeline = Casts::Timeline.new(parts: with_guest, theme: { clip: "theme", duration: 40.0 },
+                                   stingers: [ { clip: "st0", duration: 2.5 }, { clip: "st1", duration: 2.0 } ]).call
+    hello, skipsy, s1 = %w[hello skipsy s1].map { |c| at(timeline, c).sole }
+    st0, st1 = at(timeline, "st0").sole, at(timeline, "st1").sole
+    intro = at(timeline, "theme").first
+
+    assert_in_delta intro[:at] + 6.0, hello[:at], 0.001
+    assert_in_delta 6.0 + 7.0 + 4.0, intro[:length], 0.001, "the theme stays under a short welcome only as long as it lasts"
+    assert_in_delta hello[:at] + 7.0 + 0.35, st0[:at], 0.001
+    assert_in_delta st0[:at] + 2.35, skipsy[:at], 0.001
+    assert_in_delta skipsy[:at] + 60.0 + 0.35, st1[:at], 0.001
+    assert_in_delta st1[:at] + 1.85, s1[:at], 0.001
+    assert_equal :voice, skipsy[:bus]
+  end
+
   test "with no dressing it is the voices and plain pauses" do
     timeline = Casts::Timeline.new(parts: parts).call
     assert timeline[:placements].all? { |p| p[:bus] == :voice }

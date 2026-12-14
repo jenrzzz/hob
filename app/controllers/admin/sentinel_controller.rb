@@ -3,7 +3,7 @@ module Admin
   # requests and petitions waiting on a person, and deciding them.
   class SentinelController < BaseController
     helper_method :existing_grant, :records_context, :people_context, :mail_send_files_context, :ward_threat_context,
-                  :history_filters
+                  :cast_segment_context, :history_filters
 
     # Browsers render these inline from a data URI with no new dependency;
     # heic and pdf get a metadata-only placeholder (no renderer in this stack).
@@ -128,6 +128,18 @@ module Admin
       { account: args["account"], to: Array(args["to"]), cc: Array(args["cc"]),
         subject: args["subject"], body: args["body"],
         attachments: Array(args["attachments"]).map { |entry| mail_send_files_attachment(entry) } }
+    end
+
+    # A pending cast.segment.submit, as something to listen to: the cast,
+    # the edition, the words, and the mp3 in a player, never the raw base64.
+    def cast_segment_context(request)
+      return nil unless request.capability.name == "cast.segment.submit"
+
+      args = request.arguments
+      bytes = mail_send_files_decode(args["audio_base64"])
+      { cast: args["cast"], edition: args["edition"].presence || "today", headline: args["headline"],
+        transcript: args["transcript"], size: bytes&.bytesize,
+        data_uri: bytes && "data:audio/mpeg;base64,#{Base64.strict_encode64(bytes)}" }
     end
 
     def decide_request

@@ -39,6 +39,39 @@ class CastsScriptTest < ActiveSupport::TestCase
     assert_raises(Gateway::Refused) { Casts::Script.tidy({ "segments" => [] }, @cast) }
   end
 
+  test "a guest's segment is kept beside the script, costs nothing, and is never what the budget drops" do
+    @cast.update!(config: { "max_characters" => 500 })
+    guest = { "guest" => "skipsy", "name" => "Skipsy", "headline" => "Your day", "transcript" => "Dentist at four. " * 100,
+              "audio_key" => "k", "seconds" => 62.0 }
+    segment = ->(n) { { "headline" => "S#{n}", "lines" => [ line("a", "x" * 300) ] } }
+    raw = { "welcome" => [ line("b", "It's the Morning Hob. Skipsy?") ], "segments" => [ segment.(1), segment.(2) ] }
+
+    script = Casts::Script.tidy(raw, @cast, guests: [ guest ])
+    assert_equal [ guest ], script["guests"]
+    assert_equal %w[S1], script["segments"].map { |s| s["headline"] }
+    assert_equal 300 + "It's the Morning Hob. Skipsy?".length, Casts::Script.characters(script)
+    assert_equal %w[welcome guest segment], Casts::Script.parts(script).map { |p| p["kind"] }
+    assert_equal "skipsy", Casts::Script.parts(script)[1]["guest"]["guest"]
+
+    plain = Casts::Script.tidy(raw, @cast)
+    assert_nil plain["welcome"], "with nobody to hand to, the welcome is the first segment's"
+    assert_nil plain["guests"]
+  end
+
+  test "the writer is told of a guest only when one is staged" do
+    guest = { "guest" => "skipsy", "name" => "Skipsy", "transcript" => "Dentist at four.", "audio_key" => "k", "seconds" => 62.0 }
+    assert_no_match(/GUEST/, Casts::Script.system_prompt(@cast))
+    assert_match(/FIRST segment opens with a short welcome/, Casts::Script.system_prompt(@cast))
+    assert_not_includes Casts::Script.schema(@cast)["required"], "welcome"
+
+    prompt = Casts::Script.system_prompt(@cast, guests: [ guest ])
+    assert_match(/hand over to Skipsy by name/, prompt)
+    assert_match(/Write no lines for Skipsy/, prompt)
+    assert_no_match(/FIRST segment opens/, prompt)
+    assert_includes Casts::Script.schema(@cast, guests: [ guest ])["required"], "welcome"
+    assert_equal %w[a b], Casts::Script.schema(@cast, guests: [ guest ])["properties"]["welcome"]["items"]["properties"]["speaker"]["enum"]
+  end
+
   test "lines are cut into takes at the limit and after a beat" do
     lines = [ line("a", "a" * 900), line("b", "b" * 800), line("a", "c" * 200), line("b", "Oh.", beat: true), line("a", "Anyway.") ]
     takes = Casts::Script.takes(lines, @cast)

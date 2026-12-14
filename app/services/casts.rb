@@ -53,7 +53,9 @@ module Casts
     episode
   end
 
-  # Episodes past the show's `keep`, oldest first, and the audio of each.
+  # Episodes past the show's `keep`, oldest first, and the audio of each;
+  # with them the guests' segments for those editions, and any segment
+  # older than every episode kept that no kept episode is for.
   def prune!(cast)
     keep = cast.setting(:keep).to_i
     return 0 unless keep.positive?
@@ -63,7 +65,21 @@ module Casts
       AudioClip.where(realm: episode.realm, key: episode.audio_key).delete_all if episode.audio_key
       episode.destroy
     end
+    prune_segments!(cast, stale.map(&:edition)) if stale.any?
     stale.size
+  end
+
+  def prune_segments!(cast, editions)
+    kept = cast.episodes.reload
+    oldest = kept.map(&:created_at).min
+    segments = CastSegment.where(cast_id: cast.id).to_a.select do |segment|
+      editions.include?(segment.edition) ||
+        (oldest && segment.created_at < oldest && kept.none? { |e| e.edition == segment.edition })
+    end
+    segments.each do |segment|
+      AudioClip.where(realm: segment.realm, key: segment.audio_key).delete_all
+      segment.destroy
+    end
   end
 
   # [{ title, summary, category, sources: [{ title, url, source }] }], and

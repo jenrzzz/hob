@@ -58,6 +58,63 @@ becomes the first host, and segments are dropped from the end until the
 script fits the show's `max_characters`. The script is kept on the
 episode, so a retry never writes it twice.
 
+## A guest's segment
+
+A show can carry a stretch nobody at hob wrote or voiced: a **guest**
+records her own segment and hands it over before the briefing arrives.
+The first is Skipsy's, in the morning show: what changed overnight, what
+the day needs, said in her own voice.
+
+```
+the guest, on her own clock, before the surface's hand-off:
+the guest ── cast.segment.submit { cast, audio_base64, transcript, headline?, edition? } ──▶ hob
+feedcurator ── POST .../episodes ──▶ hob            (the writer finds her segment staged)
+```
+
+A cast names who may (`guests`: `[{ key, name, principal, max_seconds }]`),
+and `cast.segment.submit` (SENTINEL.md) takes an mp3 and its transcript
+from that principal, for one edition, today's unless it says. Nothing
+from above the cast's realm is taken. Sending again replaces it.
+
+**The show never waits.** What is staged when the script is written goes
+in; a segment that arrives late is kept and not used, and the answer says
+so (`episode: "already made"`). A person who wants it in remakes the
+episode (`force`, or `retry` with `rewrite`).
+
+**Her words are hers.** The writer is given the transcript so the hosts
+can hand over to her and, if it comes naturally, nod to it later. It
+writes a short `welcome` that ends in the hand-off, and no line of hers.
+The script keeps `guests` (who, the transcript, which recording) beside
+what the hosts say, fixed when it is written, so a retry mixes the show
+that was written around it. A recording costs no characters and is never
+what the budget drops.
+
+**Where it sits.** After the welcome, before the first story, with a
+sting either side. The theme stays under the welcome only as long as it
+lasts and fades across the sting.
+
+**How it sounds.** Her take is trimmed to her voice like any other, then
+moved by plain gain to the loudness the hosts' takes measure at
+(`Mixer.match!`, at most 14 dB either way), so she is neither shouted
+over nor shouting before the voices share a compressor. What it was moved
+by is in the episode's `production.notes`. The transcript goes in the
+show notes, above the stories.
+
+The transcript is taken on trust: hob does not listen to the recording
+to check it says the same.
+
+**She keeps her own clock.** hob sends no mission for it: the segment
+falls out of a morning pass she already makes, so she schedules herself
+and hands it over when it is ready. Her deadline is the surface's
+hand-off (feedcurator's refresh runs at 13:00 UTC, whatever the season).
+
+To put Skipsy on the morning show:
+
+```sh
+bin/rails runner 'c = Cast.find_by!(slug: "briefing"); c.update!(config: c.config.merge("guests" => [ { "key" => "skipsy", "name" => "Skipsy", "principal" => "skipsy", "max_seconds" => 120 } ]))'
+bin/rails "hob:sentinel:policy[skipsy,cast.segment.submit,allow]"
+```
+
 ## Turns and beats
 
 The lines are cut into **takes**: stretches voiced in one request, at
@@ -138,6 +195,7 @@ Everything a cast doesn't say comes from `Cast::DEFAULTS`.
 | `stingers`, `stinger_seconds` | three short stings, 2.5 | `[]` for none |
 | `keep` | 30 | episodes kept |
 | `audience` | none | a phrase the writer is told about the listener |
+| `guests` | none | `[{ key, name, principal, max_seconds }]`: who may hand over a recorded segment |
 | `language`, `author`, `image_url` | `en`, `hob`, none | for the feed |
 
 The default hosts use two voices every ElevenLabs account has (George and
@@ -212,6 +270,10 @@ sends only the morning refresh unless told otherwise.
 
 ## Not built
 
+- A guest answering the hosts, or the hosts her: a recording is one
+  stretch, said before the show was written.
+- Waiting a few minutes for a guest who is late, and remixing when she
+  arrives after.
 - A person's own voice for a host (`Persona#voice_id` exists; a host is
   not yet a persona, so the hosts remember nothing between episodes).
 - Overlap: a host's "mm-hm" under the other's line. The timeline places

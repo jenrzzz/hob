@@ -423,6 +423,29 @@ ALTER TABLE ONLY public.cast_episodes FORCE ROW LEVEL SECURITY;
 
 
 --
+-- Name: cast_segments; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.cast_segments (
+    id character varying NOT NULL,
+    cast_id character varying NOT NULL,
+    edition character varying NOT NULL,
+    guest character varying NOT NULL,
+    principal character varying NOT NULL,
+    headline character varying,
+    transcript text NOT NULL,
+    audio_key character varying NOT NULL,
+    audio_size integer NOT NULL,
+    duration_ms integer NOT NULL,
+    realm character varying NOT NULL,
+    created_at timestamp(6) without time zone NOT NULL,
+    updated_at timestamp(6) without time zone NOT NULL
+);
+
+ALTER TABLE ONLY public.cast_segments FORCE ROW LEVEL SECURITY;
+
+
+--
 -- Name: casts; Type: TABLE; Schema: public; Owner: -
 --
 
@@ -2336,6 +2359,14 @@ ALTER TABLE ONLY public.cast_episodes
 
 
 --
+-- Name: cast_segments cast_segments_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.cast_segments
+    ADD CONSTRAINT cast_segments_pkey PRIMARY KEY (id);
+
+
+--
 -- Name: casts casts_pkey; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -3108,6 +3139,13 @@ CREATE UNIQUE INDEX index_cast_episodes_on_cast_id_and_edition ON public.cast_ep
 --
 
 CREATE INDEX index_cast_episodes_on_cast_id_and_published_at ON public.cast_episodes USING btree (cast_id, published_at);
+
+
+--
+-- Name: index_cast_segments_on_cast_id_and_edition_and_guest; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX index_cast_segments_on_cast_id_and_edition_and_guest ON public.cast_segments USING btree (cast_id, edition, guest);
 
 
 --
@@ -4444,6 +4482,14 @@ ALTER TABLE ONLY public.irc_memberships
 
 
 --
+-- Name: cast_segments fk_rails_3714e8a216; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.cast_segments
+    ADD CONSTRAINT fk_rails_3714e8a216 FOREIGN KEY (cast_id) REFERENCES public.casts(id) ON DELETE CASCADE;
+
+
+--
 -- Name: usage_payloads fk_rails_3a764762d5; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -5186,6 +5232,12 @@ ALTER TABLE public.calendar_backends ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.cast_episodes ENABLE ROW LEVEL SECURITY;
 
 --
+-- Name: cast_segments; Type: ROW SECURITY; Schema: public; Owner: -
+--
+
+ALTER TABLE public.cast_segments ENABLE ROW LEVEL SECURITY;
+
+--
 -- Name: casts; Type: ROW SECURITY; Schema: public; Owner: -
 --
 
@@ -5414,6 +5466,15 @@ CREATE POLICY realm_visibility ON public.calendar_backends USING ((( SELECT real
 CREATE POLICY realm_visibility ON public.cast_episodes USING ((( SELECT realms.rank
    FROM public.realms
   WHERE ((realms.slug)::text = (cast_episodes.realm)::text)) <= public.app_clearance_rank()));
+
+
+--
+-- Name: cast_segments realm_visibility; Type: POLICY; Schema: public; Owner: -
+--
+
+CREATE POLICY realm_visibility ON public.cast_segments USING ((( SELECT realms.rank
+   FROM public.realms
+  WHERE ((realms.slug)::text = (cast_segments.realm)::text)) <= public.app_clearance_rank()));
 
 
 --
@@ -5798,6 +5859,7 @@ ALTER TABLE public.usage_payloads ENABLE ROW LEVEL SECURITY;
 SET search_path TO "$user", public;
 
 INSERT INTO "schema_migrations" (version) VALUES
+('20261214000001'),
 ('20261213000001'),
 ('20261206000001'),
 ('20261128000001'),

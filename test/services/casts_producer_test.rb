@@ -56,6 +56,63 @@ class CastsProducerTest < ActiveSupport::TestCase
     assert_equal [ "cast_episode/#{episode.id}" ], UsageEvent.where("operation LIKE 'voice.%'").distinct.pluck(:ref)
   end
 
+  GUEST_SCRIPT = SCRIPT.merge("welcome" => [ { "speaker" => "b", "text" => "It's the Morning Hob, and it's Tuesday. Skipsy?" } ]).freeze
+
+  def stage(seconds: 4.0, edition: "2026-11-24")
+    @cast.update!(config: @cast.config.merge("guests" => [ { "key" => "skipsy", "name" => "Skipsy", "principal" => "skipsy" } ]))
+    Clearance.with("personal") do
+      Casts::Segments.submit!(@cast, principal: "skipsy", audio: FakeVoice.tone(seconds, hz: 220), edition: edition,
+                                     headline: "Your day", transcript: "Dentist at four. Eugene is still waiting on you.")
+    end
+  end
+
+  test "a guest's staged segment goes in as she recorded it, after a welcome that hands to her" do
+    segment = stage
+    @fake.reply(GUEST_SCRIPT.to_json)
+    episode, = submit
+    perform_enqueued_jobs
+    episode.reload
+    assert_equal "ready", episode.status, episode.error
+
+    writer = @fake.calls.sole
+    assert_match(/hand over to Skipsy by name/, writer.system)
+    assert_match(/Dentist at four/, writer.messages.last["content"])
+    assert_equal [ segment.audio_key ], episode.script["guests"].map { |g| g["audio_key"] }
+    assert_equal "Skipsy?", episode.script["welcome"].sole["text"].split.last
+    assert_equal [ "skipsy" ], episode.production["guests"]
+
+    dialogue = @voice.calls.select { |c| c.path == "/v1/text-to-dialogue" }
+    assert_equal 6, dialogue.size, "the welcome is one more take; her segment is nobody's to voice"
+    assert_equal 7, episode.production["takes"]
+    assert dialogue.none? { |c| c.body.include?("Dentist") }
+    assert_equal Casts::Script.characters(episode.script), dialogue.sum { |c| c.json["inputs"].sum { |i| i["text"].length } },
+                 "and costs no characters"
+    assert_match(/Dentist at four/, Casts::Feed.notes(episode))
+
+    plain = @cast.episodes.create!(edition: "plain", title: "x", realm: "personal", script: SCRIPT.deep_dup, source: {})
+    Casts::Producer.call(plain)
+    assert_operator episode.duration_ms - plain.reload.duration_ms, :>, 4_000, "the show is longer by her and a welcome"
+  end
+
+  test "a segment that arrives late is kept and not used, and one whose recording is gone is left out" do
+    @fake.reply(SCRIPT.to_json)
+    episode, = submit
+    perform_enqueued_jobs
+    late = stage
+    assert_equal "already made", late.episode_state
+    assert_nil episode.reload.script["guests"]
+
+    @fake.reply(GUEST_SCRIPT.to_json)
+    submit(force: true)
+    AudioClip.where(kind: "segment").delete_all
+    CastSegment.delete_all
+    episode.update!(script: Casts::Script.tidy(GUEST_SCRIPT, @cast, guests: [ { "guest" => "skipsy", "name" => "Skipsy", "transcript" => "x",
+                                                                                "audio_key" => late.audio_key, "seconds" => 4.0 } ]))
+    perform_enqueued_jobs
+    assert_equal "ready", episode.reload.status, episode.error
+    assert_match(/no segment from Skipsy/, episode.production["notes"].join)
+  end
+
   test "the same edition is not made twice, unless forced" do
     @fake.reply(SCRIPT.to_json)
     episode, = submit

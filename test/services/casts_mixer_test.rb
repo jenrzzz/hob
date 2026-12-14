@@ -31,6 +31,29 @@ class CastsMixerTest < ActiveSupport::TestCase
     assert_in_delta 1.0, Casts::Mixer.probe(trimmed), 0.1
   end
 
+  test "a recording made elsewhere is moved to where the hosts speak" do
+    hosts = [ 0.5, 0.5 ].each_with_index.map { |_, i| Casts::Mixer.voice!(file("h#{i}.mp3", FakeVoice.tone(3.0 + i)), File.join(@dir, "h#{i}.wav")) }
+    quiet, = Open3.capture3("ffmpeg", "-v", "error", "-f", "lavfi", "-i", "sine=frequency=220:duration=4,volume=0.125", "-ac", "2",
+                            "-ar", "44100", "-f", "mp3", "-", binmode: true)
+    guest = file("guest.mp3", quiet)
+
+    to = Casts::Mixer.reference(hosts)
+    assert_operator Casts::Mixer.loudness(guest), :<, to - 10, "she recorded much quieter"
+
+    by = Casts::Mixer.match!(guest, File.join(@dir, "guest.wav"), to: to)
+    assert_operator by, :>, 10
+    assert_in_delta to, Casts::Mixer.loudness(File.join(@dir, "guest.wav")), 1.0
+    assert_in_delta 4.0, Casts::Mixer.probe(File.join(@dir, "guest.wav")), 0.1
+  end
+
+  test "a recording that cannot be measured is left at its own level" do
+    silence, = Open3.capture3("ffmpeg", "-v", "error", "-f", "lavfi", "-i", "anullsrc=r=44100:cl=stereo:d=1", "-f", "mp3", "-", binmode: true)
+    assert_nil Casts::Mixer.loudness(file("silence.mp3", silence))
+    assert_nil Casts::Mixer.reference([])
+    assert_equal 0.0, Casts::Mixer.match!(file("g.mp3", FakeVoice.tone(1.0)), File.join(@dir, "g.wav"), to: nil)
+    assert_equal 0.0, Casts::Mixer.match!(file("s.mp3", silence), File.join(@dir, "s.wav"), to: -20.0)
+  end
+
   test "an envelope is straight lines between its points, the last gain held" do
     expression = Casts::Mixer.gain([ [ 0, 0.8 ], [ 2, 0.8 ], [ 4, 0.2 ], [ 3, 0.0 ] ])
     assert_equal "if(lt(t,2.0000),0.8000+0.0000*(t-0.0000)/2.0000,if(lt(t,4.0000),0.8000+-0.6000*(t-2.0000)/2.0000," \

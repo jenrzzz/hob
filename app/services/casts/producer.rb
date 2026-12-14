@@ -6,7 +6,9 @@ module Casts
   #
   # Runs at the episode's realm (CastEpisodeJob sets it). Dressing is
   # optional by construction: a theme or a sting that can't be made is
-  # noted on the episode and the show goes out without it.
+  # noted on the episode and the show goes out without it. So is a guest's
+  # segment (Casts::Segments): what is staged when the script is written
+  # goes in, as recorded, levelled to the hosts; the show never waits.
   class Producer
     def self.call(episode)
       new(episode).call
@@ -49,13 +51,29 @@ module Casts
     # -> [{ "kind", "takes" => [{ clip: AudioClip, first:, last:, beat: }] }]
     def voice(script)
       @episode.update!(status: "voicing")
-      Script.parts(script).map do |part|
+      Script.parts(script).filter_map do |part|
+        next recording(part) if part["kind"] == "guest"
+
         takes = Script.takes(part["lines"], @cast).map do |take|
           clip = Voice.dialogue(take["lines"], realm: @episode.realm, ref: ref, language: @cast.setting(:language))
           { clip: clip, first: take["first"], last: take["last"], beat: take["beat"] == true }
         end
         { "kind" => part["kind"], "takes" => takes }
       end
+    end
+
+    # A guest's segment as a part of one take: the clip the script was
+    # written around, or the one she has sent since if that is gone.
+    def recording(part)
+      guest = part["guest"]
+      clip = AudioClip.lookup(realm: @episode.realm, key: guest["audio_key"]) ||
+             Casts::Segments.for(@cast, @episode.edition).find { |s| s.guest == guest["guest"] }&.clip
+      unless clip
+        @notes << "no segment from #{guest['name']}: its recording is gone"
+        return nil
+      end
+
+      { "kind" => "guest", "takes" => [ { clip: clip, first: guest["guest"], last: guest["guest"], beat: false, guest: true } ] }
     end
 
     # The theme and the stingers: made once for the show, found again by
@@ -87,9 +105,12 @@ module Casts
           part["takes"].each_with_index do |take, t|
             raw = write_clip(dir, "take-#{p}-#{t}.mp3", take[:clip])
             take[:path] = Mixer.voice!(raw, File.join(dir, "take-#{p}-#{t}.wav"))
-            take[:duration] = Mixer.probe(take[:path])
-            take[:clip] = take[:path]
           end
+        end
+        level!(dir, parts.flat_map { |part| part["takes"] })
+        parts.flat_map { |part| part["takes"] }.each do |take|
+          take[:duration] = Mixer.probe(take[:path])
+          take[:clip] = take[:path]
         end
         theme = theme && sized(write_clip(dir, "theme.mp3", theme))
         stingers = stingers.each_with_index.map { |s, i| sized(write_clip(dir, "sting-#{i}.mp3", s)) }
@@ -101,6 +122,21 @@ module Casts
                                        tags: { title: @episode.title, artist: @cast.setting(:author), album: @cast.title,
                                                genre: "Podcast", comment: @episode.summary })
         keep!(File.binread(out), Mixer.probe(out), script, placements)
+      end
+    end
+
+    # A guest recorded somewhere else, at some other level: bring her to
+    # where the hosts speak, before the voices share a bus.
+    def level!(dir, takes)
+      guests = takes.select { |take| take[:guest] }
+      return if guests.empty?
+
+      to = Mixer.reference(takes.reject { |take| take[:guest] }.map { |take| take[:path] })
+      guests.each_with_index do |take, i|
+        out = File.join(dir, "guest-#{i}.wav")
+        by = Mixer.match!(take[:path], out, to: to)
+        take[:path] = out
+        @notes << "#{take[:first]}'s segment moved #{format('%+.1f', by)} dB to sit with the hosts" if by.abs >= 0.5
       end
     end
 
@@ -122,6 +158,7 @@ module Casts
         published_at: @episode.published_at || Time.current,
         production: { "characters" => Script.characters(script), "takes" => placements.count { |p| p[:bus] == :voice },
                       "voicing" => @cast.setting(:voicing), "notes" => @notes.presence,
+                      "guests" => Array(script["guests"]).map { |g| g["guest"] }.presence,
                       "dropped_segments" => script["dropped_segments"] }.compact
       )
       AudioClip.where(realm: @episode.realm, key: previous).delete_all if previous && previous != key

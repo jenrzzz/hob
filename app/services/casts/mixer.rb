@@ -8,6 +8,8 @@ module Casts
   #            pacer's fifth of a second becomes most of a second. (kat's
   #            VoiceClip.voicedSpan, done once on the server.)
   #   probe    how long a file runs
+  #   loudness how loud a file is, and match! to bring a recording made
+  #            elsewhere (a guest's segment) to the level of the hosts
   #   render!  every placement delayed to its moment at its gain, voices
   #            lightly compressed on a bus of their own, the whole levelled
   #            to podcast loudness
@@ -24,6 +26,9 @@ module Casts
     # Integrated loudness and true peak: what podcast apps expect.
     LOUDNESS = "loudnorm=I=-16:TP=-1.5:LRA=11"
     VOICE_BUS = "acompressor=threshold=-21dB:ratio=2.5:attack=8:release=160:makeup=1.5"
+    # A recording is moved toward the hosts by no more than this: past it
+    # something is wrong with the file, and gain would only raise its noise.
+    MATCH_LIMIT = 14.0
     TIMEOUT = 600
 
     module_function
@@ -53,6 +58,39 @@ module Casts
       end
       run("ffmpeg", "-v", "error", "-y", "-i", input.to_s, "-ar", RATE.to_s, "-ac", "2", out.to_s) if voiced < 0.05
       out
+    end
+
+    # Integrated loudness in LUFS, or nil for a file too short or too
+    # quiet to have one.
+    def loudness(path)
+      _, err, status = capture("ffmpeg", "-hide_banner", "-nostats", "-i", path.to_s, "-af", "ebur128=framelog=quiet", "-f", "null", "-")
+      return nil unless status.success?
+
+      value = err.scan(/^\s*I:\s*(-?\d+(?:\.\d+)?) LUFS/).last&.first&.to_f
+      value if value && value > -69.0
+    end
+
+    # The loudness the hosts speak at: their takes' own, weighted by how
+    # long each runs. nil when none can be measured.
+    def reference(paths)
+      measured = paths.filter_map do |path|
+        level = loudness(path) or next
+        [ level, probe(path) ]
+      end
+      total = measured.sum(&:last)
+      return nil unless total.positive?
+
+      measured.sum { |level, seconds| level * seconds } / total
+    end
+
+    # -> out, the input moved to `to` LUFS by plain gain (its dynamics are
+    # the speaker's own), or as it was when it cannot be measured.
+    # Returns the gain applied, in dB.
+    def match!(input, out, to:)
+      level = to && loudness(input)
+      by = level ? (to - level).clamp(-MATCH_LIMIT, MATCH_LIMIT).round(2) : 0.0
+      run("ffmpeg", "-v", "error", "-y", "-i", input.to_s, "-af", "volume=#{by}dB,alimiter=limit=0.89", "-ar", RATE.to_s, "-ac", "2", out.to_s)
+      by
     end
 
     # placements: Timeline's, each with a :path. -> out
@@ -101,10 +139,14 @@ module Casts
     end
 
     def run(*command)
-      out, err, status = Timeout.timeout(TIMEOUT) { Open3.capture3(*command) }
+      out, err, status = capture(*command)
       raise Failed, "#{command.first} failed: #{err.to_s.strip.lines.last(3).join(' ').truncate(400)}" unless status.success?
 
       out
+    end
+
+    def capture(*command)
+      Timeout.timeout(TIMEOUT) { Open3.capture3(*command) }
     rescue Errno::ENOENT
       raise Failed, "#{command.first} is not installed"
     rescue Timeout::Error

@@ -34,8 +34,14 @@ class Cast < ApplicationRecord
     "language" => "en",
     "author" => "hob",
     "audience" => nil,
-    "image_url" => nil
+    "image_url" => nil,
+    # Agents who hand over a recorded segment of their own for an edition
+    # (Casts::Segments): [{ key, name, principal, max_seconds }].
+    "guests" => []
   }.freeze
+
+  GUEST_SECONDS = 10..300
+  GUEST_SECONDS_DEFAULT = 120
 
   CONFIG_KEYS = DEFAULTS.keys.freeze
 
@@ -63,6 +69,15 @@ class Cast < ApplicationRecord
     hosts.find { |h| h["key"] == key.to_s } || hosts.first
   end
 
+  # [{ "key", "name", "principal", "max_seconds" }], max_seconds filled in.
+  def guests
+    Array(setting(:guests)).map { |g| { "max_seconds" => GUEST_SECONDS_DEFAULT }.merge(g.stringify_keys.compact) }
+  end
+
+  def guest(key)
+    guests.find { |g| g["key"] == key.to_s }
+  end
+
   def rotate_token!
     update!(token: self.class.new_token)
   end
@@ -88,5 +103,26 @@ class Cast < ApplicationRecord
     end
     keys = list.map { |h| h["key"] || h[:key] }
     errors.add(:config, "hosts need different keys") if keys.uniq.size != keys.size
+    guests_make_sense(keys)
+  end
+
+  def guests_make_sense(host_keys)
+    list = setting(:guests)
+    unless list.is_a?(Array) && list.size <= 4 && list.all?(Hash)
+      return errors.add(:config, "guests is a list of up to four { key, name, principal, max_seconds }")
+    end
+
+    list = list.map(&:stringify_keys)
+    list.each do |guest|
+      missing = %w[key name principal].select { |k| guest[k].blank? }
+      errors.add(:config, "guest #{guest['name'] || guest['key'] || '?'} needs #{missing.join(', ')}") if missing.any?
+      seconds = guest["max_seconds"]
+      next if seconds.nil? || (seconds.is_a?(Numeric) && GUEST_SECONDS.cover?(seconds))
+
+      errors.add(:config, "guest #{guest['key']}'s max_seconds is between #{GUEST_SECONDS.min} and #{GUEST_SECONDS.max}")
+    end
+    keys = list.map { |g| g["key"] }
+    errors.add(:config, "guests need different keys") if keys.uniq.size != keys.size
+    errors.add(:config, "a guest's key may not be a host's") if keys.intersect?(host_keys.map(&:to_s))
   end
 end

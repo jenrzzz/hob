@@ -19,6 +19,8 @@
     <%= render "ward_threat_context", request: r, context: ward_threat %>
   <% elsif (mail_send_files = mail_send_files_context(r)) %>
     <%= render "mail_send_files_context", request: r, context: mail_send_files %>
+  <% elsif (cast_segment = cast_segment_context(r)) %>
+    <%= render "cast_segment_context", request: r, context: cast_segment %>
   <% else %>
     <pre><%= JSON.pretty_generate(r.arguments) %></pre>
   <% end %>

@@ -94,6 +94,31 @@ class CastsProducerTest < ActiveSupport::TestCase
     assert_operator episode.duration_ms - plain.reload.duration_ms, :>, 4_000, "the show is longer by her and a welcome"
   end
 
+  test "the household part is voiced after the last story, before the sign-off" do
+    @cast.update!(config: @cast.config.merge("household" => { "whose" => "tester" }))
+    me = People::Writer.new(principal: @principal, surface: "test")
+    dana = Clearance.with("personal") do
+      People.create({ "display_name" => "Dana Reyes", "handles" => [ "555-000-2222" ], "realm" => "personal", "whose" => "tester" }, by: me)
+    end
+    Clearance.with("personal") do
+      People.record({ "person" => dana.id, "kind" => "reached_out", "direction" => "inbound", "channel" => "text",
+                      "at" => 8.days.ago.utc.iso8601, "summary" => "Cabin in January?", "whose" => "tester" }, by: me)
+    end
+    @fake.reply(SCRIPT.merge("household" => { "lines" => [ { "speaker" => "b", "text" => "Dana is still waiting on the cabin." },
+                                                           { "speaker" => "a", "text" => "Ring her." } ], "named" => %w[o1] }).to_json)
+    episode, = submit
+    perform_enqueued_jobs
+    episode.reload
+    assert_equal "ready", episode.status, episode.error
+
+    assert_match(/Cabin in January\?/, @fake.calls.sole.messages.last["content"])
+    assert_equal [ "Dana Reyes" ], episode.production["household"]
+    dialogue = @voice.calls.select { |c| c.path == "/v1/text-to-dialogue" }
+    assert_equal 6, dialogue.size, "one more take than the plain show"
+    assert_equal [ "Dana is still waiting on the cabin.", "Ring her." ], dialogue[-2].json["inputs"].map { |i| i["text"] }
+    assert_equal "That's the show.", dialogue.last.json["inputs"].first["text"]
+  end
+
   test "a segment that arrives late is kept and not used, and one whose recording is gone is left out" do
     @fake.reply(SCRIPT.to_json)
     episode, = submit

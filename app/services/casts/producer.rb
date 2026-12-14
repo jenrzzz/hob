@@ -159,6 +159,7 @@ module Casts
         production: { "characters" => Script.characters(script), "takes" => placements.count { |p| p[:bus] == :voice },
                       "voicing" => @cast.setting(:voicing), "notes" => @notes.presence,
                       "guests" => Array(script["guests"]).map { |g| g["guest"] }.presence,
+                      "household" => script.dig("household", "said")&.map { |s| s["label"] },
                       "dropped_segments" => script["dropped_segments"] }.compact
       )
       AudioClip.where(realm: @episode.realm, key: previous).delete_all if previous && previous != key

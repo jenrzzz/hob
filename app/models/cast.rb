@@ -37,7 +37,10 @@ class Cast < ApplicationRecord
     "image_url" => nil,
     # Agents who hand over a recorded segment of their own for an edition
     # (Casts::Segments): [{ key, name, principal, max_seconds }].
-    "guests" => []
+    "guests" => [],
+    # The listener's own part of the show (Casts::Household): { whose }, a
+    # person's name. Who they owe, and how what the last show named came out.
+    "household" => nil
   }.freeze
 
   GUEST_SECONDS = 10..300
@@ -78,6 +81,11 @@ class Cast < ApplicationRecord
     guests.find { |g| g["key"] == key.to_s }
   end
 
+  # { "whose" => a person's name }, or nil when the show has no household part.
+  def household
+    setting(:household)&.stringify_keys
+  end
+
   def rotate_token!
     update!(token: self.class.new_token)
   end
@@ -104,6 +112,16 @@ class Cast < ApplicationRecord
     keys = list.map { |h| h["key"] || h[:key] }
     errors.add(:config, "hosts need different keys") if keys.uniq.size != keys.size
     guests_make_sense(keys)
+    household_makes_sense
+  end
+
+  def household_makes_sense
+    block = setting(:household)
+    return if block.nil?
+    return errors.add(:config, "household is { whose }: the person the show is for") unless block.is_a?(Hash) && block.keys.map(&:to_s) == %w[whose]
+
+    whose = block.stringify_keys["whose"]
+    errors.add(:config, "household's whose names a person in the household") unless whose.is_a?(String) && Principal.find_by(name: whose)&.trusted?
   end
 
   def guests_make_sense(host_keys)

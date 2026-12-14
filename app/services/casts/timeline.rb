@@ -8,10 +8,10 @@ module Casts
   #
   # Anything between the cold open and the sign-off is a stretch of the
   # show with a sting before the next: a story, the welcome before a
-  # guest, a guest's own recording. A welcome that is its own part is
+  # guest, a guest's own recording, the household part after the last story. A welcome that is its own part is
   # short, so the theme stays under it only as long as it lasts.
   #
-  # In:  parts  [{ "kind" => cold_open|welcome|guest|segment|sign_off, "takes" => [{ clip:, duration:, first:, last:, beat: }] }]
+  # In:  parts  [{ "kind" => cold_open|welcome|guest|segment|household|sign_off, "takes" => [{ clip:, duration:, first:, last:, beat: }] }]
   #      theme  { clip:, duration: } or nil; stingers [{ clip:, duration: }]
   # Out: { placements: [{ clip:, bus: :voice|:bed, at:, offset:, length:, envelope: [[t, gain], ...] }], duration: }
   #      An envelope is the clip's gain over its own time, straight lines between points.

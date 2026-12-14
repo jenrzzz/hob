@@ -36,7 +36,9 @@ podcast app ◀── GET /casts/<token>/feed.xml ────────┘
 3. **Segments**, one per story, most important first, with a short
    **stinger** between each. The next segment starts as the sting rings
    out.
-4. **Sign-off** over the theme's last stretch, which swells when the
+4. **The household**, when the show has one: who the listener owes, and
+   what came of yesterday (below).
+5. **Sign-off** over the theme's last stretch, which swells when the
    hosts stop and plays out to its own ending.
 
 The whole thing is levelled to −16 LUFS, which is what podcast apps
@@ -113,6 +115,53 @@ To put Skipsy on the morning show:
 ```sh
 bin/rails runner 'c = Cast.find_by!(slug: "briefing"); c.update!(config: c.config.merge("guests" => [ { "key" => "skipsy", "name" => "Skipsy", "principal" => "skipsy", "max_seconds" => 120 } ]))'
 bin/rails "hob:sentinel:policy[skipsy,cast.segment.submit,allow]"
+```
+
+## The household
+
+A show can end on the listener's own life: after the last story and
+before the sign-off, the hosts turn to **who you owe** and **what came of
+what they named last time**. Nobody hands this over. hob gathers it when
+the script is written (`Casts::Household`), for the person the cast names
+(`household: { whose }`), at the cast's realm: an `intimate` loop or a
+todo backend above the show is not there to be read.
+
+It is written for somebody driving. They cannot look anything up; the one
+thing they can do is ring somebody. So the writer is offered little and
+told to name less:
+
+| | what the writer is given | from |
+|---|---|---|
+| `owed` | up to three people waiting on the listener: who, how long, what it was about | their open loops (PEOPLE.md): `unanswered_inbound`, `owed_reply`, `owed_action`, at least a day old, not snoozed, not automated. The ripe (30 days or less) lead, longest silence first; the ancient follow, newest first |
+| `todos` | up to four things on today's list | their own todo backends: one-off, doable now, and due by tonight or flagged; the due ones first |
+| `followed` | how what the last show named came out | that show's script: a loop closed since is "settled", a todo is "done", "dropped" or "still open" |
+
+The writer names one or two people and one or two todos, and says which
+(`named`). The script keeps them as `household.said`, beside the lines
+and what was offered, and that is the show's whole memory:
+
+- **The next show follows up, once.** Whatever the most recent show named
+  comes back as `followed`, with the day it was said. Done gets its line
+  of credit; still open is said plainly and not dwelt on. A loop that was
+  dismissed or snoozed, or a todo that is gone, is not mentioned.
+- **Then it rests.** Anything named in the last five shows is not offered
+  again, so the same overdue reply is not the show every morning. After
+  that it is owed again.
+
+With nothing owed, nothing on the list and nothing to follow up, the show
+has no household part and the writer is told nothing of one. If it cannot
+be gathered, the show goes out without it. The hosts' lines are paid for
+like any others, within `max_characters`; they are held to 2,000
+characters, and when a script is over budget the stories go first.
+
+Names, message summaries and todo titles reach the writer as data other
+people wrote, marked as such, without their ids.
+
+To give the morning show a household part, with room for it (about 70%
+more show than the default):
+
+```sh
+bin/rails "hob:cast[briefing]" CONFIG='{"household":{"whose":"jenner"},"minutes":13,"max_characters":15500}'
 ```
 
 ## Turns and beats
@@ -196,6 +245,7 @@ Everything a cast doesn't say comes from `Cast::DEFAULTS`.
 | `keep` | 30 | episodes kept |
 | `audience` | none | a phrase the writer is told about the listener |
 | `guests` | none | `[{ key, name, principal, max_seconds }]`: who may hand over a recorded segment |
+| `household` | none | `{ whose }`: the person whose loops and todos close the show |
 | `language`, `author`, `image_url` | `en`, `hob`, none | for the feed |
 
 The default hosts use two voices every ElevenLabs account has (George and
@@ -266,7 +316,9 @@ hand that address to whoever holds your phone.
 default eight minutes an episode is about 7,000 characters, so a daily
 show is roughly 210,000 characters a month; the theme and stingers are
 one-time. `max_characters` is the ceiling per episode, and feedcurator
-sends only the morning refresh unless told otherwise.
+sends only the morning refresh unless told otherwise. At thirteen minutes
+and 15,500 characters, the longer show the household part was given room
+in, a daily show is at most 465,000 characters a month.
 
 ## Not built
 
@@ -275,7 +327,10 @@ sends only the morning refresh unless told otherwise.
 - Waiting a few minutes for a guest who is late, and remixing when she
   arrives after.
 - A person's own voice for a host (`Persona#voice_id` exists; a host is
-  not yet a persona, so the hosts remember nothing between episodes).
+  not yet a persona, so the hosts remember nothing between episodes but
+  what the household part named).
+- The listener answering back: a way to say "done" or "not today" from
+  the car, so the household part can end on a question.
 - Overlap: a host's "mm-hm" under the other's line. The timeline places
   takes end to end.
 - Chapters in the mp3, and cover art made by hob.

@@ -4,6 +4,7 @@
 # to one file, and serves it on a private podcast feed.
 #
 #   Casts::Script    what the hosts say, written by a model and tidied
+#   Casts::Household  the listener's own part: who they owe, what came of yesterday
 #   Casts::Pacer     how long the quiet between two takes is
 #   Casts::Timeline  where every clip sits in the episode
 #   Casts::Mixer     ffmpeg, making one mp3 of it

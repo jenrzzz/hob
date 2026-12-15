@@ -51,6 +51,8 @@ module People
   HANDLE_ATTRIBUTES = %w[person handle kind label reason].freeze
   MERGE_ATTRIBUTES = %w[into from reason].freeze
   DISMISS_ATTRIBUTES = %w[loop reason never_again].freeze
+  CLASSIFY_ATTRIBUTES = %w[person as reason].freeze
+  CLASSES = %w[service person].freeze
   LOOP_STATES = %w[open snoozed closed dismissed all].freeze
 
   NOTICE = "People's names, event summaries, and notes were written by agents and by whoever sent the messages they came " \
@@ -138,7 +140,13 @@ module People
     when "all" then scope
     else scope.where(state: state)
     end
-    scope = scope.where(person_id: person!(filters["person"]).identity_ids) if filters["person"].present?
+    # A service's loops are not anyone's to answer: they are left out, and
+    # come back if it is classified a person again. Asked for by name, shown.
+    scope = if filters["person"].present?
+      scope.where(person_id: person!(filters["person"]).identity_ids)
+    else
+      scope.left_joins(:person).where("people.automated IS NOT TRUE")
+    end
     scope = scope.where(group: group!(filters["group"])) if filters["group"].present?
     if filters["kind"].present?
       kinds = Array(filters["kind"])
@@ -362,6 +370,35 @@ module People
       loop.handle&.update!(opens_loops: false) if never
       { "loop" => loop.as_json, "never_again" => never && loop.handle.present? }
     end
+  end
+
+  # Whether someone is a person or a service (`automated`), as an agent can
+  # say on its own: a service opens no loops, and the loops already open on
+  # it leave people.loops and the morning show, but stay open, so saying
+  # "person" again brings them back. Nothing is dismissed: that is
+  # people.loop.dismiss, which a person confirms. The change is kept as a
+  # note event with its reason and byline.
+  # -> { person, changed, open_loops }
+  def classify(attrs, by:)
+    attrs = known!(attrs, CLASSIFY_ATTRIBUTES, "attribute")
+    person = person!(attrs["person"])
+    raise Invalid, "as is one of #{CLASSES.join(', ')}" unless CLASSES.include?(attrs["as"])
+
+    reason = reason!(attrs["reason"])
+    automated = attrs["as"] == "service"
+    changed = person.automated != automated
+    if changed
+      Person.transaction do
+        person.update!(automated: automated)
+        PeopleEvent.create!(person: person, at: Time.current, kind: "note",
+                            summary: "classified as a #{attrs['as']}: #{reason}".truncate(PeopleEvent::SUMMARY_LIMIT),
+                            source_kind: by.principal&.trusted? ? "dictated" : "agent", source_ref: "person:#{person.id}",
+                            principal: person.principal, recorded_by: by.principal, surface: by.surface,
+                            sentinel_request_id: by.request_id, realm: person.realm)
+      end
+    end
+    { "person" => person.as_json, "changed" => changed,
+      "open_loops" => PeopleLoop.outstanding.where(person_id: person.identity_ids).count }
   end
 
   AUTOMATED_REASON = "an automated sender, not a person".freeze

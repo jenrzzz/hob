@@ -6,7 +6,7 @@ require "test_helper"
 # approve, whatever the household's rules say.
 class PeopleCapabilitiesTest < ActiveSupport::TestCase
   READS = %w[people.list people.get people.loops people.groups].freeze
-  WRITES = %w[people.create people.update people.record people.note people.loop.snooze].freeze
+  WRITES = %w[people.create people.update people.classify people.record people.note people.loop.snooze].freeze
   PERSON = %w[people.handle.add people.merge people.loop.dismiss].freeze
 
   setup do
@@ -27,7 +27,7 @@ class PeopleCapabilitiesTest < ActiveSupport::TestCase
     request.result
   end
 
-  test "sync! registers twelve capabilities at household, closed, and marks the three only a person may approve" do
+  test "sync! registers thirteen capabilities at household, closed, and marks the three only a person may approve" do
     caps = Capability.where("name LIKE 'people.%'").index_by(&:name)
     assert_equal (READS + WRITES + PERSON).sort, caps.keys.sort
     assert_equal READS.sort, caps.values.select { |c| c.kind == "read" }.map(&:name).sort
@@ -41,6 +41,7 @@ class PeopleCapabilitiesTest < ActiveSupport::TestCase
     assert_equal People::LOOP_FILTERS.sort, caps["people.loops"].input_schema["properties"].keys.sort
     assert_equal People::CREATE_ATTRIBUTES.sort, caps["people.create"].input_schema["properties"].keys.sort
     assert_equal People::UPDATE_ATTRIBUTES.sort, caps["people.update"].input_schema["properties"].keys.sort
+    assert_equal People::CLASSIFY_ATTRIBUTES.sort, caps["people.classify"].input_schema["properties"].keys.sort
     assert_equal People::RECORD_ATTRIBUTES.sort, caps["people.record"].input_schema["properties"].keys.sort
     assert_equal People::MERGE_ATTRIBUTES.sort, caps["people.merge"].input_schema["properties"].keys.sort
     assert_equal People::DISMISS_ATTRIBUTES.sort, caps["people.loop.dismiss"].input_schema["properties"].keys.sort
@@ -62,6 +63,28 @@ class PeopleCapabilitiesTest < ActiveSupport::TestCase
     assert_equal [ "muse" ], brief["notes"].map { |n| n.dig("by", "principal") }
     assert_equal [ "neighbors" ], completed("people.groups")["groups"].map { |g| g["name"] }
     assert completed("people.loops")["notice"]
+  end
+
+  test "an agent classifies a number as a service on its own: its loop leaves the list, stays open, and comes back" do
+    person = Person.create!(display_name: "+19258006210", realm: "household")
+    handle = person.handles.create!(kind: "phone", address: "+19258006210", realm: "household")
+    event = PeopleEvent.create!(person: person, at: 1.day.ago, kind: "reached_out", direction: "inbound", channel: "text",
+                                source_kind: "text", source_ref: "m:1", recorded_by: @principal, realm: "household")
+    loop = People::Loops.apply!(event, handle: handle)[:opened].sole
+
+    result = completed("people.classify", "person" => "(925) 800-6210", "as" => "service", "reason" => "a cat sitter's booking line")
+    assert_equal [ true, true, 1 ], [ result["person"]["automated"], result["changed"], result["open_loops"] ]
+    assert_empty completed("people.loops")["loops"]
+    assert_equal [ loop.id ], completed("people.loops", "person" => person.id)["loops"].map { |l| l["id"] }, "asked for by name, shown"
+    assert_equal "open", loop.reload.state, "nothing is dismissed"
+    note = PeopleEvent.where(kind: "note").sole
+    assert_equal [ "agent", "muse", "classified as a service: a cat sitter's booking line" ],
+                 [ note.source_kind, note.recorded_by.name, note.summary ]
+
+    assert_equal false, completed("people.classify", "person" => person.id, "as" => "service", "reason" => "again")["changed"]
+    completed("people.classify", "person" => person.id, "as" => "person", "reason" => "it was the sitter herself")
+    assert_equal [ loop.id ], completed("people.loops")["loops"].map { |l| l["id"] }
+    assert_equal 2, PeopleEvent.where(kind: "note").count
   end
 
   test "a merge waits for a person under an allow rule, and runs as the person who said yes" do

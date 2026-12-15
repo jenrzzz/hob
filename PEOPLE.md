@@ -1,7 +1,7 @@
 # people
 
 **Status.** Implemented 2026-10-16, native from the start rather than
-prototyped on `records.*`: the tables below, the `People` module, twelve
+prototyped on `records.*`: the tables below, the `People` module, thirteen
 `people.*` capabilities (and MCP tools), derivation from every text
 backend on hob's clock, `hob:people:*`, and `/admin/people`. Mail,
 calendar, and `gone_quiet` loops are not derived yet (see open
@@ -123,7 +123,11 @@ a no-reply address, or a brand's RCS agent (`…@rbm.goog`) makes its person
 `automated`. Someone made before a rule caught them, or a service the rules
 cannot see (a business texting from an ordinary number), is marked by
 `hob:people:automated`, which also dismisses their open loops, recorded as
-the person who ran it.
+the person who ran it. An agent says so with `people.classify` (`as: service` or
+`person`), which needs no one's confirmation because it closes nothing: a
+service's open loops stay open but leave `people.loops` (unless that person
+is asked for by name) and the morning show, and come back if it is called a
+person again. The change is a `note` event with the agent's reason.
 
 **Identity is a person's call.** Agents may add a person whose handles are
 new to hob. Attaching a handle to someone already known
@@ -290,6 +294,7 @@ bin/rails "hob:people:automated[<person id or handle>]" OWNER=jenner   # names o
 | `people.groups` | read | circles and group chats, with their members |
 | `people.create` | act | a person hob has not met, with handles new to hob |
 | `people.update` | act | names, circles, key dates, `automated`, `cadence_days` |
+| `people.classify` | act | person or service, by id, number, or address, with a reason; nothing dismissed |
 | `people.record` | act | a dictated event, optionally opening a loop or closing ones it answers |
 | `people.note` | act | a note, with the request's byline |
 | `people.loop.snooze` | act | hide an open loop until a time |

@@ -90,6 +90,7 @@ module Sentinel
       "people_groups" => "Sentinel::Native::PeopleGroups",
       "people_create" => "Sentinel::Native::PeopleCreate",
       "people_update" => "Sentinel::Native::PeopleUpdate",
+      "people_classify" => "Sentinel::Native::PeopleClassify",
       "people_record" => "Sentinel::Native::PeopleRecord",
       "people_note" => "Sentinel::Native::PeopleNote",
       "people_loop_snooze" => "Sentinel::Native::PeopleLoopSnooze",

@@ -14,7 +14,7 @@ class Intention < ApplicationRecord
   NAME = /\A[a-z0-9][a-z0-9._-]{0,63}\z/
   DIRECTIONS = %w[at_most at_least].freeze
   # What a week is judged by, and so what an amendment may hold.
-  TERMS = %w[direction threshold unit measure stake currency witnesses].freeze
+  TERMS = %w[direction threshold unit measure stake currency witnesses forfeit_to arbiter].freeze
 
   belongs_to :principal
   belongs_to :created_by, class_name: "Principal", optional: true
@@ -68,6 +68,7 @@ class Intention < ApplicationRecord
       "direction" => terms["direction"], "threshold" => terms["threshold"].to_f, "unit" => terms["unit"],
       "measure" => terms["measure"], "stake" => terms["stake"].to_f, "currency" => terms["currency"],
       "reward" => reward.presence, "witnesses" => terms["witnesses"],
+      "forfeit_to" => terms["forfeit_to"].presence, "arbiter" => terms["arbiter"].presence,
       "starts_on" => starts_on.iso8601, "ends_on" => ends_on&.iso8601,
       "judged_this_week" => judged?(this_week),
       "pending" => pending(this_week).map { |a| shown(a["terms"]).merge("in_force_from" => a["from"]) }.presence,

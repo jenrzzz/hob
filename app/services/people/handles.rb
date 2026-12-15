@@ -10,6 +10,10 @@ module People
     # Five- and six-digit senders are short codes: banks, pharmacies, 2FA.
     SHORT_CODE = /\A\d{3,6}\z/
     AUTOMATED_EMAIL = /\A(no-?reply|do-?not-?reply|notifications?|alerts?|mailer-daemon|bounces?|updates|news(letter)?)([+._-].*)?@/i
+    # Google's RCS Business Messaging: a brand's agent (turbotax_..._agent@rbm.goog).
+    RBM_AGENT = /@rbm\.goog\z/i
+    # North American toll-free numbers: a business line, not someone's phone.
+    TOLL_FREE = /\A\+1(800|833|844|855|866|877|888)\d{7}\z/
 
     module_function
 
@@ -52,10 +56,15 @@ module People
       digits.length == 10 ? "+#{country}#{digits}" : "+#{digits}"
     end
 
-    # A sender that is a service, not a person: a short code, or a no-reply
-    # address. Such a person is made `automated` and never opens a loop.
+    # A sender that is a service, not a person: a short code, a toll-free
+    # number, a no-reply address, or a brand's RCS agent. Such a person is
+    # made `automated` and never opens a loop.
     def automated?(kind, address)
-      (kind == "phone" && address.match?(SHORT_CODE)) || (kind == "email" && address.match?(AUTOMATED_EMAIL))
+      case kind
+      when "phone" then address.match?(SHORT_CODE) || address.match?(TOLL_FREE)
+      when "email" then address.match?(AUTOMATED_EMAIL) || address.match?(RBM_AGENT)
+      else false
+      end
     end
   end
 end

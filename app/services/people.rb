@@ -364,6 +364,26 @@ module People
     end
   end
 
+  AUTOMATED_REASON = "an automated sender, not a person".freeze
+
+  # A person who turned out to be a service: marked `automated`, so nothing
+  # they send opens a loop again, and the loops already open on them
+  # dismissed as dismiss does, saying who said so. Person-confirmed.
+  # -> the ids of the loops dismissed.
+  def automate!(person, by:, reason: AUTOMATED_REASON)
+    person.update!(automated: true) unless person.automated
+    PeopleLoop.outstanding.where(person_id: person.identity_ids).pluck(:id)
+              .map { |id| dismiss({ "loop" => id, "reason" => reason }, by: by).dig("loop", "id") }
+  end
+
+  # Everyone hob knows whose handles say they are a service (Handles.automated?)
+  # but who was made before the rule did: -> { person => [dismissed loop ids] }.
+  def automate_by_handle!(by:)
+    Person.live.where(automated: false).includes(:handles).to_a
+          .select { |person| person.handles.any? { |h| Handles.automated?(h.kind, h.address) } }
+          .index_with { |person| automate!(person, by: by) }
+  end
+
   # ---- seen elsewhere (People::Sync) ----------------------------------------
 
   # The person behind a handle, made if hob has never seen it: named as the

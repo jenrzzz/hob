@@ -1806,6 +1806,24 @@ namespace :hob do
       end
     end
 
+    desc "Mark services as automated and dismiss their open loops: everyone whose handles say so (a short code, a toll-free " \
+         "number, a no-reply or RCS-agent address), and anyone named: bin/rails \"hob:people:automated[<id or handle> ...]\" OWNER=jenner"
+    task automated: :environment do |_task, args|
+      owner = Principal.find_by!(name: ENV["OWNER"].presence || "jenner")
+      by = People::Writer.new(principal: owner, surface: "terminal")
+      Clearance.with("intimate") do
+        found = People.automate_by_handle!(by: by)
+        args.extras.each do |ref|
+          person = People.person!(ref)
+          found[person] = People.automate!(person, by: by)
+        rescue People::Error => e
+          abort e.message
+        end
+        puts "no one to mark" if found.empty?
+        found.each { |person, loops| puts "#{person.id}  #{person.display_name.ljust(40)} automated; #{loops.size} open loops dismissed" }
+      end
+    end
+
     desc "Move a person to another realm, with their handles: bin/rails \"hob:people:realm[<person id or handle>,household]\". " \
          "Lowering it lets that realm see they exist; their events, loops, and notes keep their own realms"
     task :realm, [ :person, :realm ] => :environment do |_task, args|

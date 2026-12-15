@@ -118,8 +118,12 @@ A **handle** is normalized (`People::Handles`): a phone number keeps its
 digits and a leading `+`, and ten digits are taken as `+1`
 (`HOB_DEFAULT_COUNTRY_CODE`); an email address is lowercased. A handle is
 one person's: hob refuses a second person with the same one. A handle
-from a short code (`72727`) or a no-reply address makes its person
-`automated`.
+from a short code (`72727`), a North American toll-free number (`+1833…`),
+a no-reply address, or a brand's RCS agent (`…@rbm.goog`) makes its person
+`automated`. Someone made before a rule caught them, or a service the rules
+cannot see (a business texting from an ordinary number), is marked by
+`hob:people:automated`, which also dismisses their open loops, recorded as
+the person who ran it.
 
 **Identity is a person's call.** Agents may add a person whose handles are
 new to hob. Attaching a handle to someone already known
@@ -273,6 +277,7 @@ bin/rails hob:people:sync                                    # what the job does
 bin/rails "hob:people:backfill[jenner-messages,2026-09-01]"  # safe to repeat
 bin/rails hob:people:loops OLDER_THAN=7
 bin/rails "hob:people:realm[+15550001111,household]"
+bin/rails "hob:people:automated[<person id or handle>]" OWNER=jenner   # names optional
 ```
 
 ## Agents: the sentinel capabilities

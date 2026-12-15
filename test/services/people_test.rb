@@ -39,6 +39,37 @@ class PeopleTest < ActiveSupport::TestCase
     refute People.create({ "display_name" => "Ana", "handles" => [ "ana@example.com" ] }, by: @by).automated
   end
 
+  test "a toll-free number or a brand's RCS agent makes a person automated; an ordinary number does not" do
+    assert People.create({ "display_name" => "Card", "handles" => [ "(833) 703-9031" ] }, by: @by).automated
+    assert People.create({ "display_name" => "Tax", "handles" => [ "turbotax_alerts_x_agent@rbm.goog" ] }, by: @by).automated
+    refute People.create({ "display_name" => "Ana", "handles" => [ "+1 619 555 0101" ] }, by: @by).automated
+    refute People::Handles.automated?("phone", "+448001234567"), "toll-free is North American"
+  end
+
+  test "a person found to be a service is marked automated, with their open loops dismissed and nothing more opened" do
+    card = Person.create!(display_name: "+18337039031", realm: "household")
+    handle = card.handles.create!(kind: "phone", address: "+18337039031", realm: "household")
+    ana = Person.create!(display_name: "Ana", realm: "household")
+    ana_handle = ana.handles.create!(kind: "phone", address: "+16195550101", realm: "household")
+    inbound = ->(person, h, ref) do
+      event = PeopleEvent.create!(person: person, at: 1.day.ago, kind: "reached_out", direction: "inbound", channel: "text",
+                                  source_kind: "text", source_ref: ref, recorded_by: @principal, realm: "household")
+      People::Loops.apply!(event, handle: h)[:opened].sole
+    end
+    card_loop = inbound.(card, handle, "m:1")
+    ana_loop = inbound.(ana, ana_handle, "m:2")
+
+    found = People.automate_by_handle!(by: @me)
+    assert_equal({ card => [ card_loop.id ] }, found)
+    assert card.reload.automated
+    assert_equal [ "dismissed", "open" ], [ card_loop.reload.state, ana_loop.reload.state ]
+    assert_equal People::AUTOMATED_REASON, PeopleEvent.where(kind: "dismissed").sole.summary
+
+    assert_empty People.automate_by_handle!(by: @me), "running twice is running once"
+    assert_equal [ ana_loop.id ], People.automate!(ana, by: @me), "a person can be named by hand"
+    assert ana.reload.automated
+  end
+
   test "an unknown argument is refused, never ignored" do
     error = assert_raises(People::Invalid) { People.list("circles" => "family") }
     assert_match(/unknown filter: circles/, error.message)

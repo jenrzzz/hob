@@ -2297,3 +2297,33 @@ namespace :hob do
     end
   end
 end
+
+namespace :hob do
+  namespace :intentions do
+    desc "Have an agent judge last week's intentions every Monday (INTENTIONS.md). " \
+         "bin/rails \"hob:intentions:watch[skipsy]\" CRON='0 8 * * 1' TZ_NAME=America/Los_Angeles REALM=household"
+    task :watch, [ :judge ] => :environment do |_task, args|
+      abort "usage: bin/rails \"hob:intentions:watch[judge]\"" if args[:judge].blank?
+
+      Clearance.with("intimate") do
+        options = { cron: ENV["CRON"].presence, time_zone: ENV["TZ_NAME"].presence, realm: ENV["REALM"].presence }.compact
+        schedule = Intentions.watch!(judge: Principal.find_by!(name: args[:judge]), **options)
+        puts "#{schedule.name}: #{schedule.cron} (#{schedule.time_zone}) → #{schedule.assignee.name}, next #{schedule.next_fire_at&.utc&.iso8601}"
+      end
+    end
+
+    desc "Every intention: its terms this week, what is waiting, and the latest verdicts"
+    task list: :environment do
+      Clearance.with("intimate") do
+        listed = Intentions.list("ended" => ENV["ENDED"] == "1")
+        puts "no intentions" if listed["intentions"].empty?
+        listed["intentions"].each do |i|
+          line = "#{i['direction'].tr('_', ' ')} #{i['threshold']} #{i['unit']}, stake #{i['stake']} #{i['currency']}"
+          puts "#{i['name'].ljust(20)} #{i['whose'].ljust(10)} #{line}  witnesses: #{i['witnesses'].join(', ')}#{'  DUE' if i['due']}\n    #{i['title']}"
+          Array(i["pending"]).each { |p| puts "    from #{p['in_force_from']}: #{p.except('in_force_from').to_json}" }
+          i["verdicts"].each { |v| puts "    #{v['week']}  #{v['outcome'].ljust(10)} #{v['value'] || '-'}  owed #{v['stake_owed']} (#{v['stake_state']})  by #{v['judged_by']}" }
+        end
+      end
+    end
+  end
+end

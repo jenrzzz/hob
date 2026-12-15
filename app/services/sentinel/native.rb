@@ -114,7 +114,10 @@ module Sentinel
       "irc_say" => "Sentinel::Native::IrcSay",
       "irc_read" => "Sentinel::Native::IrcRead",
       "irc_topic" => "Sentinel::Native::IrcTopic",
-      "cast_segment_submit" => "Sentinel::Native::CastSegmentSubmit"
+      "cast_segment_submit" => "Sentinel::Native::CastSegmentSubmit",
+      "intentions_list" => "Sentinel::Native::IntentionsList",
+      "intentions_set" => "Sentinel::Native::IntentionsSet",
+      "intentions_verdict" => "Sentinel::Native::IntentionsVerdict"
     }.freeze
 
     # Images a handler hands back (KVM.md: a console's screen) ride under

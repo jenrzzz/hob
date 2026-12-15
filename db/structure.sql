@@ -677,6 +677,59 @@ CREATE TABLE public.herald_key_changes (
 
 
 --
+-- Name: intention_verdicts; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.intention_verdicts (
+    id character varying NOT NULL,
+    intention_id character varying NOT NULL,
+    week date NOT NULL,
+    value numeric,
+    outcome character varying NOT NULL,
+    terms jsonb NOT NULL,
+    stake_owed numeric DEFAULT 0.0 NOT NULL,
+    stake_state character varying DEFAULT 'none'::character varying NOT NULL,
+    evidence text NOT NULL,
+    judged_by_id bigint NOT NULL,
+    surface character varying,
+    sentinel_request_id character varying,
+    realm character varying NOT NULL,
+    created_at timestamp(6) without time zone NOT NULL
+);
+
+ALTER TABLE ONLY public.intention_verdicts FORCE ROW LEVEL SECURITY;
+
+
+--
+-- Name: intentions; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.intentions (
+    id character varying NOT NULL,
+    principal_id bigint NOT NULL,
+    name character varying NOT NULL,
+    title character varying NOT NULL,
+    direction character varying NOT NULL,
+    threshold numeric NOT NULL,
+    unit character varying NOT NULL,
+    measure text NOT NULL,
+    stake numeric DEFAULT 0.0 NOT NULL,
+    currency character varying DEFAULT 'USD'::character varying NOT NULL,
+    reward text,
+    witnesses character varying[] DEFAULT '{}'::character varying[] NOT NULL,
+    starts_on date NOT NULL,
+    ends_on date,
+    amendments jsonb DEFAULT '[]'::jsonb NOT NULL,
+    realm character varying NOT NULL,
+    created_by_id bigint,
+    created_at timestamp(6) without time zone NOT NULL,
+    updated_at timestamp(6) without time zone NOT NULL
+);
+
+ALTER TABLE ONLY public.intentions FORCE ROW LEVEL SECURITY;
+
+
+--
 -- Name: irc_channels; Type: TABLE; Schema: public; Owner: -
 --
 
@@ -2455,6 +2508,22 @@ ALTER TABLE ONLY public.herald_key_changes
 
 
 --
+-- Name: intention_verdicts intention_verdicts_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.intention_verdicts
+    ADD CONSTRAINT intention_verdicts_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: intentions intentions_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.intentions
+    ADD CONSTRAINT intentions_pkey PRIMARY KEY (id);
+
+
+--
 -- Name: irc_channels irc_channels_pkey; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -3335,6 +3404,34 @@ CREATE INDEX index_herald_key_changes_on_decider_id ON public.herald_key_changes
 --
 
 CREATE INDEX index_herald_key_changes_on_text_backend_id ON public.herald_key_changes USING btree (text_backend_id);
+
+
+--
+-- Name: index_intention_verdicts_on_intention_id_and_week; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX index_intention_verdicts_on_intention_id_and_week ON public.intention_verdicts USING btree (intention_id, week);
+
+
+--
+-- Name: index_intention_verdicts_on_judged_by_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_intention_verdicts_on_judged_by_id ON public.intention_verdicts USING btree (judged_by_id);
+
+
+--
+-- Name: index_intentions_on_created_by_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_intentions_on_created_by_id ON public.intentions USING btree (created_by_id);
+
+
+--
+-- Name: index_intentions_on_principal_id_and_name; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX index_intentions_on_principal_id_and_name ON public.intentions USING btree (principal_id, name);
 
 
 --
@@ -4442,6 +4539,14 @@ ALTER TABLE ONLY public.code_repos
 
 
 --
+-- Name: intention_verdicts fk_rails_2f6b6b2b4d; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.intention_verdicts
+    ADD CONSTRAINT fk_rails_2f6b6b2b4d FOREIGN KEY (judged_by_id) REFERENCES public.principals(id);
+
+
+--
 -- Name: sign_in_grants fk_rails_2fe08944e5; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -4826,6 +4931,14 @@ ALTER TABLE ONLY public.guidance_changes
 
 
 --
+-- Name: intention_verdicts fk_rails_a9dc4be61c; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.intention_verdicts
+    ADD CONSTRAINT fk_rails_a9dc4be61c FOREIGN KEY (intention_id) REFERENCES public.intentions(id) ON DELETE CASCADE;
+
+
+--
 -- Name: group_memberships fk_rails_aa20139368; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -5026,6 +5139,14 @@ ALTER TABLE ONLY public.ward_threats
 
 
 --
+-- Name: intentions fk_rails_d80f0abf21; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.intentions
+    ADD CONSTRAINT fk_rails_d80f0abf21 FOREIGN KEY (created_by_id) REFERENCES public.principals(id);
+
+
+--
 -- Name: text_backends fk_rails_d8aac112e3; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -5055,6 +5176,14 @@ ALTER TABLE ONLY public.irc_lines
 
 ALTER TABLE ONLY public.authorization_claims
     ADD CONSTRAINT fk_rails_dadeefcd8a FOREIGN KEY (principal_id) REFERENCES public.principals(id);
+
+
+--
+-- Name: intentions fk_rails_dbdc5ec7a3; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.intentions
+    ADD CONSTRAINT fk_rails_dbdc5ec7a3 FOREIGN KEY (principal_id) REFERENCES public.principals(id);
 
 
 --
@@ -5272,6 +5401,18 @@ ALTER TABLE public.conversations ENABLE ROW LEVEL SECURITY;
 --
 
 ALTER TABLE public.group_memberships ENABLE ROW LEVEL SECURITY;
+
+--
+-- Name: intention_verdicts; Type: ROW SECURITY; Schema: public; Owner: -
+--
+
+ALTER TABLE public.intention_verdicts ENABLE ROW LEVEL SECURITY;
+
+--
+-- Name: intentions; Type: ROW SECURITY; Schema: public; Owner: -
+--
+
+ALTER TABLE public.intentions ENABLE ROW LEVEL SECURITY;
 
 --
 -- Name: irc_channels; Type: ROW SECURITY; Schema: public; Owner: -
@@ -5529,6 +5670,24 @@ CREATE POLICY realm_visibility ON public.conversations USING ((( SELECT realms.r
 CREATE POLICY realm_visibility ON public.group_memberships USING ((( SELECT realms.rank
    FROM public.realms
   WHERE ((realms.slug)::text = (group_memberships.realm)::text)) <= public.app_clearance_rank()));
+
+
+--
+-- Name: intention_verdicts realm_visibility; Type: POLICY; Schema: public; Owner: -
+--
+
+CREATE POLICY realm_visibility ON public.intention_verdicts USING ((( SELECT realms.rank
+   FROM public.realms
+  WHERE ((realms.slug)::text = (intention_verdicts.realm)::text)) <= public.app_clearance_rank()));
+
+
+--
+-- Name: intentions realm_visibility; Type: POLICY; Schema: public; Owner: -
+--
+
+CREATE POLICY realm_visibility ON public.intentions USING ((( SELECT realms.rank
+   FROM public.realms
+  WHERE ((realms.slug)::text = (intentions.realm)::text)) <= public.app_clearance_rank()));
 
 
 --
@@ -5859,6 +6018,7 @@ ALTER TABLE public.usage_payloads ENABLE ROW LEVEL SECURITY;
 SET search_path TO "$user", public;
 
 INSERT INTO "schema_migrations" (version) VALUES
+('20261214000002'),
 ('20261214000001'),
 ('20261213000001'),
 ('20261206000001'),

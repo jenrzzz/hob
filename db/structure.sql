@@ -229,7 +229,9 @@ CREATE TABLE public.browse_sessions (
     last_step_at timestamp(6) without time zone,
     closed_at timestamp(6) without time zone,
     created_at timestamp(6) without time zone NOT NULL,
-    updated_at timestamp(6) without time zone NOT NULL
+    updated_at timestamp(6) without time zone NOT NULL,
+    secret_fields character varying[] DEFAULT '{}'::character varying[] NOT NULL,
+    purpose character varying
 );
 
 ALTER TABLE ONLY public.browse_sessions FORCE ROW LEVEL SECURITY;
@@ -694,7 +696,18 @@ CREATE TABLE public.intention_verdicts (
     surface character varying,
     sentinel_request_id character varying,
     realm character varying NOT NULL,
-    created_at timestamp(6) without time zone NOT NULL
+    created_at timestamp(6) without time zone NOT NULL,
+    stake_due_at timestamp(6) without time zone,
+    disputed_at timestamp(6) without time zone,
+    dispute text,
+    ruling character varying,
+    ruling_reason text,
+    ruled_by character varying,
+    stake_recipient character varying,
+    stake_receipt jsonb,
+    stake_attempts jsonb DEFAULT '[]'::jsonb NOT NULL,
+    stake_mission_id character varying,
+    stake_settled_at timestamp(6) without time zone
 );
 
 ALTER TABLE ONLY public.intention_verdicts FORCE ROW LEVEL SECURITY;
@@ -723,7 +736,9 @@ CREATE TABLE public.intentions (
     realm character varying NOT NULL,
     created_by_id bigint,
     created_at timestamp(6) without time zone NOT NULL,
-    updated_at timestamp(6) without time zone NOT NULL
+    updated_at timestamp(6) without time zone NOT NULL,
+    forfeit_to character varying[] DEFAULT '{}'::character varying[] NOT NULL,
+    arbiter character varying
 );
 
 ALTER TABLE ONLY public.intentions FORCE ROW LEVEL SECURITY;
@@ -1854,6 +1869,28 @@ ALTER SEQUENCE public.situation_observations_seq_seq OWNED BY public.situation_o
 
 
 --
+-- Name: stake_recipients; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.stake_recipients (
+    id character varying NOT NULL,
+    name character varying NOT NULL,
+    title character varying NOT NULL,
+    url character varying NOT NULL,
+    domains character varying[] DEFAULT '{}'::character varying[] NOT NULL,
+    note text,
+    yearly_cap numeric,
+    enabled boolean DEFAULT true NOT NULL,
+    realm character varying NOT NULL,
+    created_by_id bigint,
+    created_at timestamp(6) without time zone NOT NULL,
+    updated_at timestamp(6) without time zone NOT NULL
+);
+
+ALTER TABLE ONLY public.stake_recipients FORCE ROW LEVEL SECURITY;
+
+
+--
 -- Name: text_backends; Type: TABLE; Schema: public; Owner: -
 --
 
@@ -2828,6 +2865,14 @@ ALTER TABLE ONLY public.situation_observations
 
 
 --
+-- Name: stake_recipients stake_recipients_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.stake_recipients
+    ADD CONSTRAINT stake_recipients_pkey PRIMARY KEY (id);
+
+
+--
 -- Name: text_backends text_backends_pkey; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -3418,6 +3463,13 @@ CREATE UNIQUE INDEX index_intention_verdicts_on_intention_id_and_week ON public.
 --
 
 CREATE INDEX index_intention_verdicts_on_judged_by_id ON public.intention_verdicts USING btree (judged_by_id);
+
+
+--
+-- Name: index_intention_verdicts_on_stake_state; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_intention_verdicts_on_stake_state ON public.intention_verdicts USING btree (stake_state);
 
 
 --
@@ -4198,6 +4250,20 @@ CREATE INDEX index_situation_observations_on_observed_at ON public.situation_obs
 
 
 --
+-- Name: index_stake_recipients_on_created_by_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_stake_recipients_on_created_by_id ON public.stake_recipients USING btree (created_by_id);
+
+
+--
+-- Name: index_stake_recipients_on_name; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX index_stake_recipients_on_name ON public.stake_recipients USING btree (name);
+
+
+--
 -- Name: index_text_backends_on_name; Type: INDEX; Schema: public; Owner: -
 --
 
@@ -4504,6 +4570,14 @@ ALTER TABLE ONLY public.shell_hosts
 
 ALTER TABLE ONLY public.code_repos
     ADD CONSTRAINT fk_rails_297bb386ec FOREIGN KEY (principal_id) REFERENCES public.principals(id);
+
+
+--
+-- Name: stake_recipients fk_rails_2ad4df09e6; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.stake_recipients
+    ADD CONSTRAINT fk_rails_2ad4df09e6 FOREIGN KEY (created_by_id) REFERENCES public.principals(id);
 
 
 --
@@ -5925,6 +5999,15 @@ CREATE POLICY realm_visibility ON public.situation_observations USING ((( SELECT
 
 
 --
+-- Name: stake_recipients realm_visibility; Type: POLICY; Schema: public; Owner: -
+--
+
+CREATE POLICY realm_visibility ON public.stake_recipients USING ((( SELECT realms.rank
+   FROM public.realms
+  WHERE ((realms.slug)::text = (stake_recipients.realm)::text)) <= public.app_clearance_rank()));
+
+
+--
 -- Name: text_backends realm_visibility; Type: POLICY; Schema: public; Owner: -
 --
 
@@ -5994,6 +6077,12 @@ ALTER TABLE public.shell_hosts ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.situation_observations ENABLE ROW LEVEL SECURITY;
 
 --
+-- Name: stake_recipients; Type: ROW SECURITY; Schema: public; Owner: -
+--
+
+ALTER TABLE public.stake_recipients ENABLE ROW LEVEL SECURITY;
+
+--
 -- Name: text_backends; Type: ROW SECURITY; Schema: public; Owner: -
 --
 
@@ -6018,6 +6107,7 @@ ALTER TABLE public.usage_payloads ENABLE ROW LEVEL SECURITY;
 SET search_path TO "$user", public;
 
 INSERT INTO "schema_migrations" (version) VALUES
+('20261215000001'),
 ('20261214000002'),
 ('20261214000001'),
 ('20261213000001'),

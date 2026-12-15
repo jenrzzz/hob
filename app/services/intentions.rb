@@ -15,7 +15,7 @@ module Intentions
 
   # How long a loosening waits before the first week it covers.
   DELAY_DAYS = 7
-  SET_ATTRIBUTES = %w[name title direction threshold unit measure stake currency reward witnesses starts_on ends_on realm].freeze
+  SET_ATTRIBUTES = %w[name title direction threshold unit measure stake currency reward witnesses forfeit_to arbiter starts_on ends_on realm].freeze
   CREATE_REQUIRED = %w[title direction threshold unit measure witnesses].freeze
   LIST_FILTERS = %w[whose ended verdicts].freeze
   VERDICT_ATTRIBUTES = %w[intention whose week value evidence].freeze
@@ -122,9 +122,11 @@ module Intentions
     value = attrs["value"].nil? ? nil : number!(attrs["value"], "value")
     outcome = outcome_of(value, terms)
     owed = outcome == "broken" ? terms["stake"] : 0.to_d
+    payable = owed.positive? && terms["forfeit_to"].present? && Stakes.armed?
     made = intention.verdicts.create!(
       week: week, value: value, outcome: outcome, terms: terms.except("witnesses", "measure"),
-      stake_owed: owed, stake_state: owed.positive? ? "logged" : "none", evidence: evidence,
+      stake_owed: owed, stake_state: payable ? "owed" : (owed.positive? ? "logged" : "none"),
+      stake_due_at: (Time.current + Stakes::GRACE if payable), evidence: evidence,
       judged_by: by, surface: surface, sentinel_request_id: request_id, realm: intention.realm
     )
     announce(intention, made, terms)
@@ -149,7 +151,14 @@ module Intentions
     when "kept" then "#{intention.title}: kept. #{number(verdict.value)} #{terms['unit']} (#{line})." \
                      "#{" Reward: #{intention.reward}" if intention.reward.present?}"
     else
-      owed = verdict.stake_owed.positive? ? " #{number(verdict.stake_owed)} #{terms['currency']} is owed (logged, not paid)." : ""
+      owed = if verdict.owed?
+        " #{number(verdict.stake_owed)} #{terms['currency']} is owed, and is paid after #{verdict.stake_due_at.in_time_zone(zone).strftime('%A %H:%M')}" \
+          "#{terms['arbiter'].present? ? " unless #{terms['arbiter']} waives it" : ''}."
+      elsif verdict.stake_owed.positive?
+        " #{number(verdict.stake_owed)} #{terms['currency']} is owed (logged, not paid)."
+      else
+        ""
+      end
       "#{intention.title}: broken. #{number(verdict.value)} #{terms['unit']} (#{line}).#{owed}"
     end
   end
@@ -173,7 +182,10 @@ module Intentions
       direction: attrs["direction"], threshold: number!(attrs["threshold"], "threshold"), unit: attrs["unit"].to_s.strip,
       measure: attrs["measure"].to_s.strip, stake: attrs.key?("stake") ? number!(attrs["stake"], "stake") : 0,
       currency: attrs["currency"].presence || "USD", reward: attrs["reward"].presence,
-      witnesses: witnesses!(attrs["witnesses"], by: by, realm: realm), starts_on: starts, ends_on: ends, realm: realm
+      witnesses: witnesses!(attrs["witnesses"], by: by, realm: realm),
+      forfeit_to: attrs.key?("forfeit_to") ? recipients!(attrs["forfeit_to"]) : [],
+      arbiter: attrs["arbiter"].present? ? arbiter!(attrs["arbiter"], by: by, realm: realm) : nil,
+      starts_on: starts, ends_on: ends, realm: realm
     )
     raise Invalid, intention.errors.full_messages.to_sentence unless intention.save
 
@@ -230,6 +242,8 @@ module Intentions
     case term
     when "threshold", "stake" then number!(value, term)
     when "witnesses" then witnesses!(value, by: by, realm: intention.realm)
+    when "forfeit_to" then recipients!(value)
+    when "arbiter" then value.present? ? arbiter!(value, by: by, realm: intention.realm) : nil
     when "direction"
       raise Invalid, "direction is one of #{Intention::DIRECTIONS.join(', ')}" unless Intention::DIRECTIONS.include?(value)
 
@@ -250,6 +264,11 @@ module Intentions
     case term
     when "stake" then wanted < now["stake"]
     when "witnesses" then (now["witnesses"] - wanted).any?
+    # Naming where a stake goes for the first time arms it. After that any
+    # other list is a way to a friendlier cause.
+    when "forfeit_to" then now["forfeit_to"].present?
+    # An arbiter is someone who can let the person off: gaining one waits.
+    when "arbiter" then wanted.present?
     when "threshold"
       turning || (now["direction"] == "at_most" ? wanted > now["threshold"] : wanted < now["threshold"])
     else true
@@ -269,6 +288,27 @@ module Intentions
                      "set it at #{witness.max_clearance}, or choose another witness"
     end
     names
+  end
+
+  def recipients!(value)
+    names = Array(value).map { |n| n.to_s.strip.downcase }.reject(&:blank?).uniq.sort
+    names.each do |name|
+      recipient = StakeRecipient.find_by(name: name) or raise Invalid, "no stake recipient #{name}"
+      raise Invalid, "#{name} is disabled" unless recipient.enabled?
+    end
+    names
+  end
+
+  def arbiter!(value, by:, realm:)
+    name = value.to_s.strip.downcase
+    raise Invalid, "#{by.name} cannot be their own arbiter" if name == by.name
+
+    arbiter = Principal.find_by(name: name) or raise Invalid, "no principal #{name}"
+    if Realm.rank_of(arbiter.max_clearance) < Realm.rank_of(realm)
+      raise Invalid, "#{name} is cleared for #{arbiter.max_clearance} and could not see a #{realm} intention"
+    end
+
+    name
   end
 
   def find!(ref, whose: nil)
@@ -295,7 +335,7 @@ module Intentions
   def announce(intention, verdict, terms)
     title = "hob: #{intention.principal.name}, #{verdict.outcome}"
     body = sentence(intention, verdict)
-    heard = [ intention.principal.name ] + terms["witnesses"] - [ verdict.judged_by.name ]
+    heard = [ intention.principal.name, terms["arbiter"] ].compact + terms["witnesses"] - [ verdict.judged_by.name ]
     Principal.where(name: heard).find_each do |principal|
       Notify.principal(principal, title: title, body: body, tags: verdict.outcome == "kept" ? "white_check_mark" : "rotating_light")
     end

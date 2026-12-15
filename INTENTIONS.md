@@ -5,9 +5,13 @@ hob who decides what happens to the butter.*
 
 **Status.** Built 2026-12-14: the two tables, the `Intentions` module, the
 three `intentions.*` capabilities (and MCP tools), the weekly schedule, and
-`hob:intentions:*`. **No stake is paid yet.** A broken week's stake is
-written down (`stake_state: "logged"`) and nothing moves. The rail is the
-last section, and is not built.
+`hob:intentions:*`. The stake's rail was built 2026-12-15 (the last
+section): recipients, the grace and its dispute, payment by donation form
+with a card the paying agent never sees. **Nothing is paid until hob is
+armed** with a card and a weekly cap, and until an intention names where
+its stake goes; until then a broken week's stake is only written down
+(`stake_state: "logged"`). No payment has been made against a real form
+yet.
 
 A person trying to change a habit has used every habits app there is. What
 they have not had is someone else holding the count, and something real
@@ -68,12 +72,13 @@ refuses rather than choosing for them.
 
 ```
 intention  { id, name, whose, title, direction, threshold, unit, measure, stake, currency, reward,
-             witnesses, starts_on, ends_on, judged_this_week,
+             witnesses, forfeit_to, arbiter, starts_on, ends_on, judged_this_week,
              pending: [{ <the terms that change>, in_force_from }], realm }
 
 verdict    { id, intention, week, week_ends, value, outcome: kept | broken | unmeasured,
              threshold, direction, unit, stake_owed, currency,
-             stake_state: none | logged | paid | burned,
+             stake_state: none | logged | owed | paid | waived | defaulted,
+             stake_due_at, dispute, ruling: { ruling, by, reason }, paid_to, receipt, failed_attempts,
              evidence, judged_by, judged_at, realm }
 ```
 
@@ -82,6 +87,11 @@ verdict    { id, intention, week, week_ends, value, outcome: kept | broken | unm
 | `intentions.list` | read | every intention in sight with its terms this week, what is waiting, the latest verdicts, and `due` when last week has none |
 | `intentions.set` | act, **a person confirms** | make one, or change one by name; it belongs to whoever confirms |
 | `intentions.verdict` | act | a witness reports last week's number and its evidence; hob decides and tells everyone |
+| `intentions.recipients` | read | where a stake can go, and whether hob is armed |
+| `intentions.recipient.set` | act, **a person confirms** | add a recipient, or enable, disable, or re-cap one |
+| `intentions.stake.dispute` | act, **a person confirms** | the person says the count was wrong, in the grace |
+| `intentions.stake.rule` | act | the arbiter waives a stake or upholds a disputed one |
+| `intentions.stake.begin`, `.fill`, `.settle` | read, act, act | the payer's three steps ("Paying it") |
 
 A new intention is first judged for the next full week unless `starts_on`
 says this one. Only the week just ended can be judged. `value: null` is
@@ -112,34 +122,141 @@ The Monday mission (`Intentions::WATCH_BRIEF`) tells the judge to list
 what is due, measure each exactly as its `measure` says, report it, post
 the verdicts to the board's `intentions` thread, and tell the person.
 
-## The stake (not built)
+## The stake
 
-What is decided, 2026-12-14:
+Money a person can talk their way out of owing is not on the line. So a
+broken week's stake goes somewhere the person would hate to fund, without
+anyone being asked, and the only way out is somebody else's to give.
 
-- **Escrow.** The stake is put up ahead of time, in a wallet hob can only
-  forfeit from, so a broken week costs money already gone from the
-  person's hands. Its balance is the most that can ever be lost.
-- **Where it goes.** Political committees the person would hate to fund,
-  through their donation forms, driven with the browser
-  ([BROWSE.md](BROWSE.md)). A committee cannot be sent coins at an
-  address: a contribution carries the contributor's name, address,
-  employer, and a declaration the money is theirs, and above 200 USD to
-  one committee it is public record.
-- **If the form fails, the stake is burned.** A page that changed must
-  never be what lets the person off.
+### Where it goes
 
-What is not decided: which committees; which chain and coin; whether the
-wallet is a contract (hob's key can only forfeit, the person withdraws
-only after an end date or with a second signature) or a plain wallet the
-person promises not to touch; and whether a verdict has a day of grace for
-the person to dispute the measurement before the stake moves.
+A **recipient** is a `stake_recipients` row: a committee, its donation
+form, and the `domains` a payment visit may touch (the form's own host,
+and its payment processor's when that is elsewhere). A person adds one
+(`intentions.recipient.set`, a person confirms; or
+`hob:intentions:recipient`). What it is never changes: a name cannot be
+pointed at a friendlier cause, only disabled.
 
-What must be true when it is built:
+An intention pays only the recipients its own `forfeit_to` names, and may
+name an `arbiter`. Both are terms, so the delay holds them too:
 
-- It pays only for a `broken` verdict, once, and writes `paid` or
-  `burned` on that verdict. Never for `unmeasured`.
-- The paying capability is not `confirm`: the point is that nobody is
-  asked. It is `allow` with a hard cap a week, and the cap is the rule's,
-  not the agent's.
-- Until then every verdict says `logged`, and the Monday message says
-  "logged, not paid" so nobody mistakes the rehearsal for the thing.
+| change | in force from |
+|---|---|
+| naming recipients for the first time | the week in progress: it arms the stake |
+| any other change to `forfeit_to` | the first Monday at least 7 days out |
+| gaining or changing an arbiter | the same |
+| removing the arbiter | at once |
+
+A committee cannot be sent coins at an address: a contribution carries the
+contributor's name, address, employer, and a declaration that the money is
+theirs, and above 200 USD to one committee in a cycle it is public record.
+`yearly_cap` on a recipient keeps hob under whatever line the person
+picks, and stakes are spread: the recipient least tried for this stake,
+then least paid this year, goes first.
+
+### The grace
+
+```
+broken verdict ──▶ owed ──(24 h)──▶ payable ──▶ paid
+                    │                   │
+                    │ dispute           └──(3 days of failed forms)──▶ defaulted
+                    ▼
+              held for the arbiter, at most 72 h from the verdict
+                    │
+        waive ──▶ waived          uphold, or no ruling ──▶ payable
+```
+
+- A stake is **owed** the moment the week is judged broken and **payable**
+  24 hours later. The Monday message says when.
+- In those 24 hours the person may **dispute** the count, once
+  (`intentions.stake.dispute`; a person confirms, and it must be theirs).
+  That holds the payment for the arbiter, until 72 hours after the
+  verdict. With no ruling it is paid: an arbiter who does not answer is
+  not a way out.
+- Only the **arbiter** named in that week's terms can **waive** a stake
+  (`intentions.stake.rule`), disputed or not. With no arbiter there is
+  nobody to dispute to and nothing waives it.
+
+The arbiter may be an agent acting for a person (Marley, for Tessa). Its
+rule's guidance should say whose word it rules on, and that the person who
+owes the stake is not that person.
+
+### Paying it
+
+`StakeSweepJob` runs every 15 minutes. For each stake past due it queues
+one mission for the **payer**: the agent that judges on Mondays
+(`hob:intentions:watch`). The payer:
+
+1. asks `intentions.stake.begin`: the amount, the recipient, its domains,
+   and the contributor's details (`HOB_STAKE_CONTRIBUTOR`);
+2. opens the form with `browse.open`, shut in to exactly those domains
+   ([BROWSE.md](BROWSE.md));
+3. fills in the amount and the contributor itself;
+4. asks `intentions.stake.fill` for each card field, by the field's ref;
+5. submits once and reports `intentions.stake.settle`: `paid` with the
+   confirmation the page gave, or `failed` with what happened.
+
+**The payer never sees the card.** `intentions.stake.fill` names a field
+(`card_number`, `card_expiry`, `card_cvc`, ...) and hob types the value
+(`Browse.type_secret`). It is typed only when the tab is on one of the
+verdict's recipients' own domains, in a session the payer opened with
+those domains and no others, for a stake that is due. From then on the
+session remembers which fields hold a secret, every page it returns has
+those values taken out however the page spaces them, and it takes no
+screenshots. If the value can no longer be looked up, the page is not
+shown at all.
+
+A `failed` report is written on the verdict and the sweep tries again six
+hours later, at the next recipient when there is one. Three days past due
+with no form taking it, the stake is **defaulted**: the person, the
+witnesses and the arbiter are told it is still owed and to collect it by
+hand. A page that changed is never what lets the person off.
+
+### Arming it
+
+```
+HOB_STAKE_CARD='{"number":"...","exp_month":7,"exp_year":2029,"cvc":"...","zip":"...","name":"..."}'
+HOB_STAKE_CONTRIBUTOR='{"first_name":"...","last_name":"...","email":"...","phone":"...","address":"...",
+                        "city":"...","state":"..","zip":"...","employer":"...","occupation":"..."}'
+HOB_STAKE_WEEKLY_CAP=100
+```
+
+On the **web** app only (it is where capabilities run), as runtime
+secrets. The card should be one made for this and nothing else, with its
+own hard limit: that limit is the real fence, and `HOB_STAKE_WEEKLY_CAP`
+(the most paid in any 7 days) is the second. Without both a card and a
+cap, hob is not armed and every stake is `logged`.
+
+```
+bin/rails "hob:intentions:recipient[badpac,https://secure.example.org/donate]" TITLE='Bad PAC' DOMAINS=pay.example.com YEARLY_CAP=200
+bin/rails "hob:sentinel:policy[skipsy,intentions.recipients,allow]"
+bin/rails "hob:sentinel:policy[skipsy,intentions.stake.begin,allow]"
+bin/rails "hob:sentinel:policy[skipsy,intentions.stake.fill,allow]" LIMITS='{"per_day":30}'
+bin/rails "hob:sentinel:policy[skipsy,intentions.stake.settle,allow]"
+bin/rails "hob:sentinel:policy[marley,intentions.stake.rule,allow]" GUIDANCE="Marley rules for Tessa, on Tessa's word and nobody else's."
+bin/rails hob:intentions:stakes          # armed? who pays? what is owed?
+```
+
+The payer also needs `browse.open` and `browse.act` in a browser whose
+domains include the recipients'. These are `allow`, not `confirm`: the
+point is that nobody is asked.
+
+### What it does not do
+
+- **It takes the payer's word that a form confirmed.** `paid` is the
+  agent's report of a confirmation page. The card's own statement is the
+  check, and nothing reconciles the two yet.
+- **It does not hold against the person who runs the house.** They can
+  unset the card. The delay is for a change of heart, not a determined
+  one; the card's separate account is what makes the money already spent.
+- **The amount is the payer's to type.** hob checks the stake against the
+  weekly cap before the visit, not what the form was told to charge. The
+  card's own limit is what bounds a mistyped amount.
+- **Forms differ.** A captcha, a card field inside a frame the snapshot
+  cannot reach, or a processor on a domain nobody listed ends in `failed`,
+  and after three days in `defaulted`. Try each recipient's form by hand
+  before trusting it with a stake.
+- **The declarations are the person's.** A contribution form asks the
+  giver to affirm things (citizenship, own funds, not a federal
+  contractor). The payer ticks them on the person's standing instruction,
+  so they must be true of the person.

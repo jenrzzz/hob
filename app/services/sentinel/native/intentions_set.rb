@@ -10,7 +10,7 @@ module Sentinel
                          "unit, measure and witnesses, and is first judged for the next full week. Making one harder (a " \
                          "stricter threshold, a larger stake, another witness) is in force from the week in progress. " \
                          "Making one easier (a looser threshold, a smaller stake, a witness gone, another measure, unit " \
-                         "or direction) or ending it waits at least #{Intentions::DELAY_DAYS} days, to the Monday after. " \
+                         "or direction, other recipients, an arbiter) or ending it waits at least #{Intentions::DELAY_DAYS} days, to the Monday after. " \
                          "Returns { intention: #{INTENTION_JSON}, created, in_force: { term: the Monday it applies from } }.",
         "kind" => "act",
         "realm" => "household",
@@ -29,6 +29,13 @@ module Sentinel
             "reward" => { "type" => "string", "description" => "What a kept week earns; the person gives it to themselves" },
             "witnesses" => { "type" => "array", "items" => { "type" => "string" }, "minItems" => 1,
                              "description" => "Principal names, the whole set: who may report the week's number, and who hears the verdict" },
+            "forfeit_to" => { "type" => "array", "items" => { "type" => "string" },
+                              "description" => "Recipient names (intentions.recipients), the whole set: where a broken week's stake is " \
+                                               "paid. Without any, a stake is only written down. Naming them for the first time is in " \
+                                               "force at once; any later change waits" },
+            "arbiter" => { "type" => %w[string null],
+                           "description" => "A principal who may waive a stake, and rules when the person disputes one. Gaining or " \
+                                            "changing one waits; null removes it at once" },
             "starts_on" => { "type" => "string", "description" => "The Monday of the first week judged (default: the next full week)" },
             "ends_on" => { "type" => [ "string", "null" ], "description" => "The Monday it stops from; null: it runs until ended" },
             "realm" => { "type" => "string", "description" => "household, personal, or intimate (default: your clearance); every witness must be cleared for it" }

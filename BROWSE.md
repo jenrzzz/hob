@@ -85,6 +85,16 @@ with a fresh goal. `Browse.state(id)` is the page without a step;
 `Browse.close(id)` ends the tab; `Browse.sessions` lists the caller's open
 ones (a person sees every visible one).
 
+**Something typed that must not be read back.** `Browse.type_secret(id,
+ref:, field:, value:, purpose:)` is not an action and no agent can ask for
+it: code that holds a secret calls it after its own checks (a stake's card,
+[INTENTIONS.md](INTENTIONS.md)). The value goes to the tab and nowhere
+else. The session keeps the field's name and what the visit is bound to
+(`secret_fields`, `purpose`); from then on every snapshot, text and title
+it returns has the value taken out, however the page spaces it, and a
+screenshot is refused. If the value can no longer be looked up, the page
+is withheld whole.
+
 ```
 GET    /v1/browse_sessions                             → { sessions }
 POST   /v1/browse_sessions { goal, url, browser?, domains?, ttl?, screenshot?, max_chars? }   → 201 state

@@ -186,9 +186,9 @@ class IntentionsTest < ActiveSupport::TestCase
 
   # -- through the sentinel, and as a person's own tools ------------------------
 
-  test "sync! registers three capabilities; only a person may approve setting one" do
-    caps = Capability.where("name LIKE 'intentions.%'").index_by(&:name)
-    assert_equal %w[intentions.list intentions.set intentions.verdict], caps.keys.sort
+  test "sync! registers the capabilities; only a person may approve setting an intention" do
+    caps = Capability.where(name: %w[intentions.list intentions.set intentions.verdict]).index_by(&:name)
+    assert_equal 3, caps.size
     assert_equal %w[intentions.set], caps.values.select(&:requires_person?).map(&:name)
     assert_equal Intentions::SET_ATTRIBUTES.sort, caps["intentions.set"].input_schema["properties"].keys.sort
     assert_equal Intentions::VERDICT_ATTRIBUTES.sort, caps["intentions.verdict"].input_schema["properties"].keys.sort

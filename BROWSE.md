@@ -253,6 +253,41 @@ bin/rails hob:browse:sessions                                 # what is open rig
 
 Then an agent at `personal` (the browser's realm), with the policy above.
 
+## Logins
+
+A browser is worth what it is logged into, and a login expires without
+telling anyone. Then everything that browses there quietly sees what a
+stranger sees: feedcurator's article fetches come back as paywall teasers
+(its hobcast hosts end up wishing they knew more), and an agent reading
+order history meets a sign-in page.
+
+**gofer judges, hob tells.** On the mini, each login is registered with a
+page only a signed-in visitor sees and words on it that say so
+(`bin/gofer login add nytimes https://myaccount.nytimes.com/seg/
+--signed-in "Log out"`; gofer's README). `POST /v1/logins/check` loads
+each page in the profile, calls it `signed_in` or `signed_out`, and keeps
+each login's status, since when, and the one before, so an answer's
+`changed` marks a change once, whoever ran the check. A key sees only the
+logins its domains reach.
+
+`BrowseLoginsJob` (config/recurring.yml, 00:20 and 12:20 UTC, forty
+minutes before feedcurator's refreshes) calls it for every enabled
+browser, through `Browse::Logins`:
+
+| gofer says | hob does |
+|---|---|
+| a login `changed` to `signed_out` | `Notify.person` (title "mini-chrome: signed out of nytimes.com", how to sign back in) and a todo for the browser's owner, made as them at the browser's realm, in their primary todo backend or `HOB_BROWSE_TODO_BACKEND` |
+| unchanged, or signed back in | nothing |
+| unreachable, full, or refusing hob's key | one `Notify.person` per outage (remembered in `Rails.cache` for a week, forgotten when it answers) |
+| `404`: a gofer from before logins | nothing; logged |
+
+```sh
+bin/rails "hob:browse:logins[mini-chrome]"     # check now, and send what the job would
+```
+
+Not built: closing the todo when the login comes back (the owner closes
+it), and a sentinel capability for agents to ask.
+
 ## Schema
 
 ```

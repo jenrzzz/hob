@@ -19,6 +19,7 @@ module Browse
 
       OPEN_TIMEOUT = 5
       READ_TIMEOUT = 60 # a step waits for the page to settle; Amazon can take a while
+      LOGINS_TIMEOUT = 600 # a login check loads every login's page, one after another
       CONFIG_KEYS = %w[url key key_env addr domains].freeze
 
       def self.config_errors(config)
@@ -61,6 +62,14 @@ module Browse
           "limits" => status["limits"], "gofer_key" => status["key"] }.compact
       end
 
+      # POST /v1/logins/check: gofer loads each login's page in the profile,
+      # judges it signed in or out, and says which changed since the check
+      # before, whoever ran that one. The answer is only the logins this
+      # browser's key reaches.
+      def check_logins
+        Array(post("/v1/logins/check", {})["logins"])
+      end
+
       # PATCH /v1/keys/:name (BROWSE.md's admin path, not a browsing
       # session): widens or narrows a key's domains without rotating its
       # token. Authenticated with GOFER_ADMIN_TOKEN, a household-admin
@@ -88,6 +97,10 @@ module Browse
 
       def post(path, body)
         request("POST", path, body)
+      end
+
+      def read_timeout_for(path)
+        path.start_with?("/v1/logins") ? LOGINS_TIMEOUT : READ_TIMEOUT
       end
 
       def delete(path)
@@ -131,7 +144,7 @@ module Browse
           http.ipaddr = browser.addr if browser.addr
           http.use_ssl = uri.scheme == "https"
           http.open_timeout = OPEN_TIMEOUT
-          http.read_timeout = READ_TIMEOUT
+          http.read_timeout = read_timeout_for(uri.path)
         end
       end
 

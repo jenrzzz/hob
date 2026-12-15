@@ -18,6 +18,11 @@ production:
   upkeep_checks:
     class: UpkeepChecksJob
     schedule: every 15 minutes
+  # 00:20 and 12:20 UTC: forty minutes before feedcurator's refreshes
+  # (01:00 and 13:00 UTC), so a login found signed out can be fixed first.
+  browse_logins:
+    class: BrowseLoginsJob
+    schedule: "20 0,12 * * *"
   console_sweep:
     class: ConsoleSweepJob
     schedule: every minute

@@ -13,6 +13,9 @@ module Browse
     #   act(remote_id, body)                                → state
     #   close(remote_id)                                    → true
     #   check                                               → { "reachable" => true, ... } or raises
+    #   check_logins                                        → [{ "name", "url", "status", "since", "previous",
+    #                                                            "checked_at", "detail", "error", "changed" }]
+    #     (BROWSE.md, "Logins"); a kind without logins answers [] by default
     #
     # An adapter raises Browse::NotFound, Invalid, Forbidden, Unavailable, or
     # Gone and nothing else.
@@ -30,6 +33,10 @@ module Browse
 
       %i[open state act close check].each do |operation|
         define_method(operation) { |*, **| raise NotImplementedError, "#{self.class.name} does not implement #{operation}" }
+      end
+
+      def check_logins
+        []
       end
     end
   end

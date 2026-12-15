@@ -1266,6 +1266,27 @@ namespace :hob do
       end
     end
 
+    desc "Check a browser's logins now (or every browser's), and send what BrowseLoginsJob would: " \
+         "bin/rails \"hob:browse:logins[mini-chrome]\""
+    task :logins, [ :name ] => :environment do |_task, args|
+      Clearance.with("intimate") do
+        Current.set(surface: Browse::Logins::SURFACE) do
+          rows = args[:name].present? ? [ Browser.find_by!(name: args[:name]) ] : Browser.enabled.order(:name).to_a
+          rows.each do |row|
+            outcome = Browse::Logins.check!(row)
+            puts "#{row.name}: #{outcome['error'] || "#{outcome['logins'].size} login(s)"}"
+            puts "  none registered: on the mini, bin/gofer login add NAME URL --signed-in WORDS" if outcome["logins"].empty? && !outcome["error"]
+            outcome["logins"].each do |login|
+              line = "  #{login['name'].to_s.ljust(20)} #{(login['status'] || 'unknown').ljust(11)} since #{login['since'] || '-'}"
+              line += "  ← changed" if login["changed"]
+              line += "  (check failed: #{login['error']})" if login["error"].present?
+              puts line
+            end
+          end
+        end
+      end
+    end
+
     desc "Ask one browser how it is: bin/rails \"hob:browse:check[mini-chrome]\""
     task :check, [ :name ] => :environment do |_task, args|
       abort "usage: bin/rails \"hob:browse:check[name]\"" if args[:name].blank?

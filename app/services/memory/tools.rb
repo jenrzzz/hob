@@ -22,7 +22,7 @@ module Memory
     # and the beat's lane draw and rut count it as one.
     # Nor a dream or a night's log: those are written asleep (PersonaLife::Dream),
     # so a note of that kind always came from the sleeping mind.
-    LIFE_KINDS = %w[diary mood chew kept where_things_stand dream sleep].freeze
+    LIFE_KINDS = %w[diary mood chew kept where_things_stand dream sleep errand].freeze
     # All she has of these asleep.
     ASLEEP = %w[recall].freeze
 

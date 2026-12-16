@@ -24,6 +24,10 @@
 #                                        stance and a few lines (PersonaLife::Visit)
 #     "sleep" => { "bedtime" => 6, "pass_out_after" => 3 } }  she sleeps, and dreams (PersonaLife::Sleep)
 #
+# Every life has errands (PersonaLife::Errands): what she said in a
+# conversation she'd go and do, kept with `later`, and brought to her by
+# her next beat of her own.
+#
 # Her life is observations she authors about herself, at the life's realm:
 # `diary` (one per beat), `mood` (superseded each beat), `chew` (the one
 # thing she sits with: superseded as it moves, retired when put down). A
@@ -337,6 +341,11 @@ class PersonaLife
     Sleep.of(persona)
   end
 
+  # What she said she'd go and do (PersonaLife::Errands).
+  def errands
+    Errands.new(self)
+  end
+
   # Her life as she carries it, for kat or a bridge to show (GET life).
   def as_json(*)
     now = Time.current
@@ -356,6 +365,7 @@ class PersonaLife
         "manifestation" => current_mood.source&.dig("manifestation")
       }.compact,
       "chew" => current_chew && chew_json(current_chew, now),
+      "errands" => errands.as_json(now).presence,
       "sleep" => (sleep.as_json if Sleep.offered?(persona))
     }.compact
   end
@@ -396,6 +406,7 @@ class PersonaLife
       parts << "- What you've been chewing on: #{source['subject']}"
       parts << "  The take as it stands:\n#{current.body.to_s.lines.map { |l| "    #{l}" }.join}" if current.body.present?
     end
+    parts.concat(errands.render_lines)
     return nil if parts.empty?
 
     "## Your own life lately\n\n(Your life between conversations, kept by hob.)\n\n#{parts.join("\n")}"
@@ -550,7 +561,10 @@ class PersonaLife
     wakes = Wake.new(self)
     return false if wakes.last_woken_at && wakes.last_woken_at > now - wakes.gap
 
-    rng.rand < chance_at(now.in_time_zone(zone).hour)
+    chance = chance_at(now.in_time_zone(zone).hour)
+    # Something she said she'd go and do shouldn't wait on a quiet hour.
+    chance = [ chance, Errands::ODDS ].max if errands.waiting?(now)
+    rng.rand < chance
   end
 
   def chance_at(hour)

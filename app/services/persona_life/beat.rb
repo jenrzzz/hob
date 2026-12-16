@@ -51,8 +51,9 @@ class PersonaLife
     # Run at the beat's realm (PersonaLife#beat! sets the clearance).
     def run!
       @dealt = deal_seed!
+      @life.errands.sent!(beat[:errand]) if beat[:errand]
       tools = Tools.new(@life, rut: rut, lane: beat[:lane], now: @now, realm: realm, wake: @wake.present?,
-                        seeds: tray_channel)
+                        seeds: tray_channel, errand: beat[:errand])
       completion = Completion.new(
         role: @life.config["role"].presence || @persona.model_role || ChatTurn::DEFAULT_ROLE,
         messages: [ { "role" => "user", "content" => prompt } ],
@@ -104,6 +105,8 @@ class PersonaLife
       elsif morning
         parts << "THIS BEAT - you have just woken up. It is the first while of being awake, with whatever the night " \
                  "left. Nothing is asked of the dream: it can go in the diary, or stay where it is."
+      elsif beat[:errand]
+        parts << errand_section
       elsif beat[:direction]
         parts << "#{no_paper_line}THIS BEAT (drawn at random - go here, not back to where the last entries " \
                  "were): #{beat[:direction]}"
@@ -138,6 +141,7 @@ class PersonaLife
         return "hosting #{@wake.dig(:pulse, :where)}: what the room has been talking about, what to bring it"
       end
       return "morning: waking up, the night just gone" if morning
+      return "#{Errands::LANE}: #{beat[:errand].body}" if beat[:errand]
       return nil if beat[:direction].blank?
 
       "#{beat[:lane]}: #{beat[:direction]}"
@@ -159,11 +163,13 @@ class PersonaLife
       "No paper was brought to you this beat (it comes on some beats; there is nothing to fetch). "
     end
 
-    # Where this beat comes from, decided once: the paper on a reading beat,
-    # otherwise a random lane not used lately.
+    # Where this beat comes from, decided once: the morning, then anything
+    # she said she'd go and do (PersonaLife::Errands), then the paper on a
+    # reading beat, otherwise a random lane not used lately.
     def beat
       @beat ||= @wake ? {} : begin
         next_beat = { lane: "morning" } if morning
+        next_beat ||= (errand = @life.errands.due(@now)) && { lane: Errands::LANE, errand: errand }
         news = reads_the_paper? ? paper_items.presence : nil unless next_beat
         next_beat ||
         if news
@@ -252,6 +258,21 @@ class PersonaLife
       end
       lines << "What any of it means is a waking question, and yours."
       lines.join("\n")
+    end
+
+    # What she said she'd go and do, brought to her: the beat is doing it.
+    def errand_section
+      errand = beat[:errand]
+      said = Time.zone.parse(errand.source["said_at"].to_s) rescue errand.observed_at
+      hours = ((@now - said) / 1.hour).round
+      ago = hours < 2 ? "a little while ago" : hours < 36 ? "about #{hours} hours ago" : "#{(hours / 24.0).round} days ago"
+      again = errand.source["tries"].to_i > 1 ? " A beat brought you this once already and it didn't get done; " \
+                                                 "this is its last." : ""
+      "THIS BEAT - something you said you'd go and do, #{ago}: \"#{errand.body}\"\n" \
+        "This beat is you doing it, now and for real, with whatever tools it takes: if it lives on your machine, " \
+        "make it there; if it is words, write them all the way out and put them where they are kept and can be " \
+        "found. Then call errand: done, with where it went, so you can point him to it. If you find you don't " \
+        "want to any more, let_go is allowed and nobody keeps score.#{again}"
     end
 
     # Her dreams were read by someone since her last beat (DreamDoor): the

@@ -77,7 +77,10 @@ class ChatTurn
     # Talking to her wakes her (PersonaLife::Sleep): the rest of the night is lost.
     @personas.each { |persona| PersonaLife::Sleep.of(persona).wake!(reason: "message", by: Current.principal&.name) }
     scope = Memory::Scope.build(personas: @personas, conversation: @conversation, request: @memory_request)
-    native = NativeTools.build(personas: @personas, conversation: @conversation, scope: scope, counterpart: @counterpart)
+    # What she says she'll go and do is kept from a conversation (PersonaLife::Errands).
+    errands = PersonaLife::Errands::Tools.build(personas: @personas)
+    native = NativeTools.build(personas: @personas, conversation: @conversation, scope: scope, counterpart: @counterpart,
+                               extra: [ errands ].compact)
     tools = native ? native.declare(@tools).presence : @tools
 
     user_node, anchor = resolve_anchor

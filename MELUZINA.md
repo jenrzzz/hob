@@ -343,9 +343,25 @@ in the Discord DM, which runs at `intimate`: there she would act, and read
 IRC, at `intimate` too.
 
 **In conversation**, the persona stage renders her mood, obsession, last
-three diary entries and the chew after her sheet, read at the
+three diary entries, the chew and her errands after her sheet, read at the
 conversation's realm (`PersonaLife#render`), so a `household` conversation
 sees none of it, and a `personal` one none of a lane kept above it.
+
+**Errands.** What she tells him she'll go and do ("i'm gonna go write the
+starlite note") used to stay words: beats are drawn at random, and none
+went there, so she promised one note three days running (2026-12-16). A
+conversation now offers her `later { what }` (`PersonaLife::Errands`,
+brought by `ChatTurn`), which keeps it as an observation she authors at the
+life's realm, kind `errand`. Her next beat of her own (not a wake, and
+after the morning) goes there ahead of the paper or a lane, with lane
+`errand`, a page that says it is the doing of it, and an `errand { outcome:
+done | let_go, where? }` tool. A conversation shows what is waiting and,
+for a day and a half, what got done and where it went, so she can point
+him to it. Left open, an errand comes back on one more beat, then lapses
+quietly; so does one waiting past four days. At most three wait at once.
+One waiting over an hour lifts her chance of a beat to at least 0.15, so a
+promise made in a quiet hour isn't left until night. `GET life` carries
+them as `errands`.
 
 **kat** reads her life back with `GET /v1/personas/:key/life` every five
 minutes (`Meluzina::HobLifeJob`) into its WorldState, moves the chew with

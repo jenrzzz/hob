@@ -403,11 +403,11 @@ the hardware checks in 3, the `metrics` board and the rest of the views in
    be too much. salver could learn a partial refresh for a sleep screen
    that is only slightly different, but that is a firmware change, and
    salver's rule is to keep the diff thin.
-3. **Where limner runs.** It is planned for cadance, beside Grafana and
-   Prometheus, joining the monitoring network (`GRAFANA_URL=http://grafana:3000`);
-   see `infra/coolify/limner/`. limner keeps two Chromium processes warm.
-   Whether Grafana takes a service-account token on a `/d-solo` page load
-   behind Pocket ID is untested.
+3. **Grafana panels on 1-bit.** limner runs on cadance and reaches
+   Grafana directly over the `coolify` network with a Viewer service
+   account (`infra/coolify/limner/`), and a live panel renders. Dithered
+   area fills are busy, though: `"mode": "threshold"` on the board, or a
+   `metrics` board drawn for e-ink, may read better.
 4. **2-bit for the Xteinks.** limner writes 2-bit BMPs (`depth: 2`), and
    CrossPoint's BMP reader accepts them according to its source. Nobody has
    yet looked at one as a sleep screen on a real panel.

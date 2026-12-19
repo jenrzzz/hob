@@ -203,7 +203,8 @@ POST /render
 - **Grafana:** `{ grafana: { dashboard, panel, vars, from } }` becomes a
   `d-solo` URL with the light theme, using a Grafana service-account token
   that lives in limner's environment, not hob's. No
-  `grafana-image-renderer` is needed.
+  `grafana-image-renderer` is needed. A Grafana board waits 5 seconds for its panel
+  to draw (Grafana paints a spinner first) unless its config sets `wait`.
 - **The kit:** limner serves `/kit/eink.css` (Atkinson Hyperlegible,
   JetBrains Mono, and classes `.bar`, `.big`, `.stat`, `.list`, `.split`)
   to the pages it renders. HTML pages are loaded at

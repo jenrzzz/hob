@@ -155,6 +155,20 @@ class DisplaysTest < ActiveSupport::TestCase
     assert_equal "dither", @limner.last["mode"]
   end
 
+  test "a Grafana board waits for its panel to draw unless it says how long" do
+    waits = board!("fleet", kind: "grafana", config: { "dashboard" => "fleet", "panel" => 3 })
+    Displays::Render.ensure!(@desk, "board:#{waits.id}")
+    assert_equal({ "ms" => 5000 }, @limner.last["wait"])
+
+    quick = board!("quick", kind: "grafana", config: { "dashboard" => "fleet", "panel" => 4, "wait" => { "ms" => 1000 } })
+    Displays::Render.ensure!(@desk, "board:#{quick.id}")
+    assert_equal({ "ms" => 1000 }, @limner.last["wait"])
+
+    clock = board!("clock")
+    Displays::Render.ensure!(@desk, "board:#{clock.id}")
+    assert_nil @limner.last["wait"]
+  end
+
   test "the sweep draws what each screen shows now and next" do
     calendar = board!("calendar")
     todos = board!("todos-board", config: { "view" => "clock" })

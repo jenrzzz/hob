@@ -11,6 +11,10 @@ module Displays
   # household screen shows household todos, whoever owns it.
   module Render
     CLOCK_STALE = 60
+    # How long a Grafana panel gets to draw before limner photographs it, when
+    # the board does not say: Grafana paints a spinner first, and a panel
+    # caught straight after load is that spinner.
+    GRAFANA_WAIT = { "ms" => 5000 }.freeze
 
     Request = Struct.new(:body, :realm, :title, :volatile, keyword_init: true)
 
@@ -75,6 +79,7 @@ module Displays
         { "grafana" => board.config.slice("dashboard", "panel", "vars", "from", "to") }
       end
       extra = board.config.slice("css", "wait")
+      extra["wait"] ||= GRAFANA_WAIT if board.kind == "grafana"
       Request.new(body: body(display, source, mode: mode || "threshold").merge(extra), realm: board.realm,
                   title: board.name, volatile: board.volatile?)
     end

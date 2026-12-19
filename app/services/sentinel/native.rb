@@ -118,7 +118,12 @@ module Sentinel
       "cast_segment_submit" => "Sentinel::Native::CastSegmentSubmit",
       "intentions_list" => "Sentinel::Native::IntentionsList",
       "intentions_set" => "Sentinel::Native::IntentionsSet",
-      "intentions_verdict" => "Sentinel::Native::IntentionsVerdict"
+      "intentions_verdict" => "Sentinel::Native::IntentionsVerdict",
+      "display_list" => "Sentinel::Native::DisplayList",
+      "display_show" => "Sentinel::Native::DisplayShow",
+      "display_send" => "Sentinel::Native::DisplaySend",
+      "display_clear" => "Sentinel::Native::DisplayClear",
+      "display_preview" => "Sentinel::Native::DisplayPreview"
     }.freeze
 
     # Images a handler hands back (KVM.md: a console's screen) ride under

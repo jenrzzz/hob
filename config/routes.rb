@@ -53,6 +53,18 @@ Rails.application.routes.draw do
   get "casts/:token/feed.xml", to: "cast_feeds#show", as: :cast_feed, format: false
   get "casts/:token/episodes/:id.mp3", to: "cast_feeds#audio", as: :cast_audio, format: false
 
+  # The household's e-ink displays (DISPLAY.md, "Devices"): a TRMNL's own
+  # API, at the paths its firmware knows, and a salver reader's. The token
+  # is the key.
+  get "api/setup", to: "trmnl#setup", format: false
+  get "api/display", to: "trmnl#current", format: false
+  post "api/log", to: "trmnl#log", format: false
+  get "displays/:token/frames/:name.:ext", to: "display_frames#show", as: :display_frame, format: false,
+      constraints: { name: /blank|[0-9a-f]{64}/, ext: /bmp|png/ }
+  get "salver/:token/editions/latest.epub", to: "salver#edition", format: false
+  get "salver/:token/editions/latest.bmp", to: "salver#frame", format: false
+  get "salver/:token/opds", to: "salver#opds", format: false
+
   namespace :v1 do
     # Casts (CASTS.md): the shows hob produces, and their episodes.
     resources :casts, param: :slug, only: %i[index show create update] do

@@ -26,6 +26,7 @@ module ActiveSupport
     teardown do
       Gateway.transport = nil
       Voice::ElevenLabs.transport = nil
+      Displays::Limner.transport = nil
       Current.reset
     end
   end

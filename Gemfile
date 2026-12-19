@@ -69,3 +69,6 @@ gem "json_schemer", "~> 2.5"
 gem "icalendar", "~> 2.12"
 
 gem "rrule", "~> 0.8"
+
+# Markdown for display posts and readers' EPUBs (DISPLAY.md)
+gem "kramdown", "~> 2.5"

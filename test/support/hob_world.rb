@@ -153,6 +153,28 @@ module HobWorld
     Console.create!(name: name, kind: kind, realm: realm, principal: owner, **attrs)
   end
 
+  # A display row (DISPLAY.md), active and owned by the test person.
+  def display!(name = "desk-trmnl", model: "trmnl_og", realm: "personal", status: "active", **attrs)
+    Display.create!(name: name, model: model, realm: realm, status: status, owner: @principal,
+                    mac: (model.start_with?("trmnl") ? "AA:BB:CC:00:00:#{format('%02X', Display.count)}" : nil), **attrs)
+  end
+
+  def board!(name = "calendar", kind: "view", realm: "household", config: { "view" => "clock" }, **attrs)
+    DisplayBoard.create!(name: name, kind: kind, realm: realm, owner: @principal, config: config, **attrs)
+  end
+
+  # limner, faked: every request it is sent, and a distinct BMP for each
+  # distinct request. -> the list of requests, which grows.
+  def limner!
+    calls = []
+    Displays::Limner.transport = lambda do |body|
+      calls << body
+      bytes = Displays::Bmp.blank(body["width"], body["height"]) + Digest::SHA256.digest(JSON.generate(body))
+      [ 200, bytes, {} ]
+    end
+    calls
+  end
+
   def as(principal, realm:, surface: principal.name)
     Clearance.with(realm) do
       Current.set(principal: principal, surface: surface, clearance: realm) { yield }

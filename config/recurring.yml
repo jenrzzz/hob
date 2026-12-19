@@ -26,6 +26,10 @@ production:
   console_sweep:
     class: ConsoleSweepJob
     schedule: every minute
+  # Draw each screen's next frame ahead of the wake that asks for it (DISPLAY.md).
+  display_sweep:
+    class: DisplaySweepJob
+    schedule: every minute
   situation_sweep:
     class: SituationSweepJob
     schedule: every day at 3:17am

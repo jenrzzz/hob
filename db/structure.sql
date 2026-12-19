@@ -588,6 +588,105 @@ ALTER SEQUENCE public.devices_id_seq OWNED BY public.devices.id;
 
 
 --
+-- Name: display_boards; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.display_boards (
+    id character varying NOT NULL,
+    name character varying NOT NULL,
+    kind character varying NOT NULL,
+    owner_id bigint NOT NULL,
+    realm character varying NOT NULL,
+    config jsonb DEFAULT '{}'::jsonb NOT NULL,
+    stale_after integer DEFAULT 600 NOT NULL,
+    created_at timestamp(6) without time zone NOT NULL,
+    updated_at timestamp(6) without time zone NOT NULL
+);
+
+ALTER TABLE ONLY public.display_boards FORCE ROW LEVEL SECURITY;
+
+
+--
+-- Name: display_frames; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.display_frames (
+    id character varying NOT NULL,
+    display_id character varying NOT NULL,
+    source character varying NOT NULL,
+    source_digest character varying NOT NULL,
+    digest character varying NOT NULL,
+    media_type character varying NOT NULL,
+    bytes bytea NOT NULL,
+    title character varying,
+    realm character varying NOT NULL,
+    rendered_at timestamp(6) without time zone NOT NULL,
+    served_at timestamp(6) without time zone,
+    created_at timestamp(6) without time zone NOT NULL,
+    updated_at timestamp(6) without time zone NOT NULL
+);
+
+ALTER TABLE ONLY public.display_frames FORCE ROW LEVEL SECURITY;
+
+
+--
+-- Name: display_posts; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.display_posts (
+    id character varying NOT NULL,
+    display_id character varying NOT NULL,
+    author_id bigint NOT NULL,
+    realm character varying NOT NULL,
+    role character varying NOT NULL,
+    title character varying NOT NULL,
+    content jsonb NOT NULL,
+    priority character varying DEFAULT 'interrupt'::character varying NOT NULL,
+    until timestamp(6) without time zone NOT NULL,
+    cleared_at timestamp(6) without time zone,
+    sentinel_request_id character varying,
+    created_at timestamp(6) without time zone NOT NULL,
+    updated_at timestamp(6) without time zone NOT NULL
+);
+
+ALTER TABLE ONLY public.display_posts FORCE ROW LEVEL SECURITY;
+
+
+--
+-- Name: displays; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.displays (
+    id character varying NOT NULL,
+    name character varying,
+    kind character varying NOT NULL,
+    model character varying NOT NULL,
+    roles character varying[] DEFAULT '{}'::character varying[] NOT NULL,
+    width integer NOT NULL,
+    height integer NOT NULL,
+    rotate integer DEFAULT 0 NOT NULL,
+    depth integer DEFAULT 1 NOT NULL,
+    realm character varying DEFAULT 'household'::character varying NOT NULL,
+    owner_id bigint,
+    token character varying NOT NULL,
+    mac character varying,
+    friendly_id character varying,
+    status character varying DEFAULT 'pending'::character varying NOT NULL,
+    max_sleep integer DEFAULT 300 NOT NULL,
+    rotation jsonb DEFAULT '[]'::jsonb NOT NULL,
+    battery_mv integer,
+    rssi integer,
+    firmware character varying,
+    last_seen_at timestamp(6) without time zone,
+    last_sleep integer,
+    log jsonb DEFAULT '[]'::jsonb NOT NULL,
+    config jsonb DEFAULT '{}'::jsonb NOT NULL,
+    created_at timestamp(6) without time zone NOT NULL,
+    updated_at timestamp(6) without time zone NOT NULL
+);
+
+
+--
 -- Name: entities; Type: TABLE; Schema: public; Owner: -
 --
 
@@ -2468,6 +2567,38 @@ ALTER TABLE ONLY public.devices
 
 
 --
+-- Name: display_boards display_boards_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.display_boards
+    ADD CONSTRAINT display_boards_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: display_frames display_frames_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.display_frames
+    ADD CONSTRAINT display_frames_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: display_posts display_posts_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.display_posts
+    ADD CONSTRAINT display_posts_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: displays displays_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.displays
+    ADD CONSTRAINT displays_pkey PRIMARY KEY (id);
+
+
+--
 -- Name: entities entities_pkey; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -3316,6 +3447,90 @@ CREATE UNIQUE INDEX index_devices_on_token ON public.devices USING btree (token)
 
 
 --
+-- Name: index_display_boards_on_name; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX index_display_boards_on_name ON public.display_boards USING btree (name);
+
+
+--
+-- Name: index_display_boards_on_owner_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_display_boards_on_owner_id ON public.display_boards USING btree (owner_id);
+
+
+--
+-- Name: index_display_frames_on_display_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_display_frames_on_display_id ON public.display_frames USING btree (display_id);
+
+
+--
+-- Name: index_display_frames_on_display_id_and_source; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX index_display_frames_on_display_id_and_source ON public.display_frames USING btree (display_id, source);
+
+
+--
+-- Name: index_display_posts_on_author_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_display_posts_on_author_id ON public.display_posts USING btree (author_id);
+
+
+--
+-- Name: index_display_posts_on_display_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_display_posts_on_display_id ON public.display_posts USING btree (display_id);
+
+
+--
+-- Name: index_display_posts_on_display_id_and_role_and_until; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_display_posts_on_display_id_and_role_and_until ON public.display_posts USING btree (display_id, role, until);
+
+
+--
+-- Name: index_displays_on_friendly_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX index_displays_on_friendly_id ON public.displays USING btree (friendly_id);
+
+
+--
+-- Name: index_displays_on_mac; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX index_displays_on_mac ON public.displays USING btree (mac);
+
+
+--
+-- Name: index_displays_on_name; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX index_displays_on_name ON public.displays USING btree (name);
+
+
+--
+-- Name: index_displays_on_owner_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_displays_on_owner_id ON public.displays USING btree (owner_id);
+
+
+--
+-- Name: index_displays_on_token; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX index_displays_on_token ON public.displays USING btree (token);
+
+
+--
 -- Name: index_entities_on_aliases; Type: INDEX; Schema: public; Owner: -
 --
 
@@ -3704,7 +3919,7 @@ CREATE INDEX index_people_events_on_recorded_by_id ON public.people_events USING
 -- Name: index_people_events_on_source_kind_and_source_ref; Type: INDEX; Schema: public; Owner: -
 --
 
-CREATE UNIQUE INDEX index_people_events_on_source_kind_and_source_ref ON public.people_events USING btree (source_kind, source_ref) WHERE ((source_ref IS NOT NULL) AND ((source_kind)::text = ANY ((ARRAY['text'::character varying, 'mail'::character varying, 'calendar'::character varying])::text[])));
+CREATE UNIQUE INDEX index_people_events_on_source_kind_and_source_ref ON public.people_events USING btree (source_kind, source_ref) WHERE ((source_ref IS NOT NULL) AND ((source_kind)::text = ANY (ARRAY[('text'::character varying)::text, ('mail'::character varying)::text, ('calendar'::character varying)::text])));
 
 
 --
@@ -4395,6 +4610,14 @@ ALTER TABLE ONLY public.people_loops
 
 
 --
+-- Name: display_posts fk_rails_01fa885066; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.display_posts
+    ADD CONSTRAINT fk_rails_01fa885066 FOREIGN KEY (author_id) REFERENCES public.principals(id);
+
+
+--
 -- Name: sentinel_policies fk_rails_038859ac35; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -4443,6 +4666,14 @@ ALTER TABLE ONLY public.browsers
 
 
 --
+-- Name: displays fk_rails_13de01a631; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.displays
+    ADD CONSTRAINT fk_rails_13de01a631 FOREIGN KEY (owner_id) REFERENCES public.principals(id);
+
+
+--
 -- Name: note_backends fk_rails_165e6280d2; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -4467,6 +4698,14 @@ ALTER TABLE ONLY public.situation_observations
 
 
 --
+-- Name: display_posts fk_rails_1a7ef50980; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.display_posts
+    ADD CONSTRAINT fk_rails_1a7ef50980 FOREIGN KEY (display_id) REFERENCES public.displays(id);
+
+
+--
 -- Name: schedules fk_rails_1b0dc14136; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -4480,6 +4719,14 @@ ALTER TABLE ONLY public.schedules
 
 ALTER TABLE ONLY public.irc_seeds
     ADD CONSTRAINT fk_rails_23e84ce464 FOREIGN KEY (meant_for_id) REFERENCES public.principals(id);
+
+
+--
+-- Name: display_frames fk_rails_286338f42c; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.display_frames
+    ADD CONSTRAINT fk_rails_286338f42c FOREIGN KEY (display_id) REFERENCES public.displays(id);
 
 
 --
@@ -5115,6 +5362,14 @@ ALTER TABLE ONLY public.group_memberships
 
 
 --
+-- Name: display_boards fk_rails_d160259cac; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.display_boards
+    ADD CONSTRAINT fk_rails_d160259cac FOREIGN KEY (owner_id) REFERENCES public.principals(id);
+
+
+--
 -- Name: observations fk_rails_d1bb0fc601; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -5397,6 +5652,24 @@ ALTER TABLE public.consoles ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.conversations ENABLE ROW LEVEL SECURITY;
 
 --
+-- Name: display_boards; Type: ROW SECURITY; Schema: public; Owner: -
+--
+
+ALTER TABLE public.display_boards ENABLE ROW LEVEL SECURITY;
+
+--
+-- Name: display_frames; Type: ROW SECURITY; Schema: public; Owner: -
+--
+
+ALTER TABLE public.display_frames ENABLE ROW LEVEL SECURITY;
+
+--
+-- Name: display_posts; Type: ROW SECURITY; Schema: public; Owner: -
+--
+
+ALTER TABLE public.display_posts ENABLE ROW LEVEL SECURITY;
+
+--
 -- Name: group_memberships; Type: ROW SECURITY; Schema: public; Owner: -
 --
 
@@ -5661,6 +5934,33 @@ CREATE POLICY realm_visibility ON public.consoles USING ((( SELECT realms.rank
 CREATE POLICY realm_visibility ON public.conversations USING ((( SELECT realms.rank
    FROM public.realms
   WHERE ((realms.slug)::text = (conversations.realm)::text)) <= public.app_clearance_rank()));
+
+
+--
+-- Name: display_boards realm_visibility; Type: POLICY; Schema: public; Owner: -
+--
+
+CREATE POLICY realm_visibility ON public.display_boards USING ((( SELECT realms.rank
+   FROM public.realms
+  WHERE ((realms.slug)::text = (display_boards.realm)::text)) <= public.app_clearance_rank()));
+
+
+--
+-- Name: display_frames realm_visibility; Type: POLICY; Schema: public; Owner: -
+--
+
+CREATE POLICY realm_visibility ON public.display_frames USING ((( SELECT realms.rank
+   FROM public.realms
+  WHERE ((realms.slug)::text = (display_frames.realm)::text)) <= public.app_clearance_rank()));
+
+
+--
+-- Name: display_posts realm_visibility; Type: POLICY; Schema: public; Owner: -
+--
+
+CREATE POLICY realm_visibility ON public.display_posts USING ((( SELECT realms.rank
+   FROM public.realms
+  WHERE ((realms.slug)::text = (display_posts.realm)::text)) <= public.app_clearance_rank()));
 
 
 --
@@ -6018,6 +6318,7 @@ ALTER TABLE public.usage_payloads ENABLE ROW LEVEL SECURITY;
 SET search_path TO "$user", public;
 
 INSERT INTO "schema_migrations" (version) VALUES
+('20261219000001'),
 ('20261214000002'),
 ('20261214000001'),
 ('20261213000001'),

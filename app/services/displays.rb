@@ -1,0 +1,214 @@
+# Displays (DISPLAY.md): the household's e-ink screens and readers. A screen
+# shows one frame at a time, from its rotation unless a post interrupts it;
+# a reader receives the post, an EPUB. Every device pulls; hob answers each
+# wake with what to show and how long to sleep, and never pushes.
+#
+#   Displays.now(display)          → what a screen shows now, and for how long
+#   Displays.wake(display)         → the frame to serve this wake, and the sleep after it
+#   Displays.post!(...)            → a post on some displays, at the poster's clearance
+#   Displays.adopt!(...)           → a pending TRMNL becomes a household display
+#
+# Device routes look a display up by its token at the top clearance and do
+# everything after at the display's own realm (Displays.as_device), the way
+# a cast's feed does.
+module Displays
+  class Error < StandardError; end
+  class NotFound < Error; end     # no such display, board or post (or not visible at this clearance)
+  class Invalid < Error; end      # the caller's mistake
+  class Forbidden < Error; end    # above the display's realm, or over the limit
+  class Unavailable < Error; end  # limner could not draw it
+
+  Showing = Struct.new(:source, :title, :remaining, keyword_init: true)
+  Wake = Struct.new(:frame, :sleep, :source, keyword_init: true)
+
+  SCREEN_TTL = 2.hours
+  READER_TTL = 7.days
+  MAX_TTL = 30.days
+  ROTATE_SECONDS = 300       # a `rotate` post's slot
+  POSTS_PER_HOUR = 20        # per author: a looping agent is not a strobe
+  NOTICE = "A post goes up at the display's next wake, not now: `appears_by` says when. Anyone in the room can read a " \
+           "screen, so nothing above a display's realm may go on it.".freeze
+
+  module_function
+
+  def zone
+    ActiveSupport::TimeZone[ENV["HOB_TIME_ZONE"].to_s] || ActiveSupport::TimeZone["UTC"]
+  end
+
+  def top_realm
+    Realm.order(rank: :desc).pick(:slug)
+  end
+
+  # Find a device by its token at the top clearance, then run the block at
+  # the display's realm. Yields nil for no such token.
+  def as_device(token)
+    display = Clearance.with(top_realm) { Display.by_token(token) }
+    return yield(nil) if display.nil?
+
+    Clearance.with(display.realm) { yield display }
+  end
+
+  # What a screen shows at `at`. A pending display shows its setup screen;
+  # the newest live interrupt post comes first; then the rotation, with any
+  # `rotate` posts as slots at its end; an empty rotation is the clock.
+  def now(display, at: Time.current)
+    return Showing.new(source: "setup", title: "setup", remaining: display.max_sleep) if display.pending?
+
+    posts = display.posts.screen.live(at).order(created_at: :desc).to_a
+    if (post = posts.find { |p| p.priority == "interrupt" })
+      return Showing.new(source: post.source, title: post.title, remaining: (post.until - at).ceil)
+    end
+
+    boards = DisplayBoard.where(name: display.rotation.map { |slot| slot["board"] }).index_by(&:name)
+    rotation = display.rotation.select { |slot| boards[slot["board"]] && display.allows?(boards[slot["board"]].realm) }
+    rotation += posts.select { |p| p.priority == "rotate" }.map { |p| { "board" => p.source, "seconds" => ROTATE_SECONDS } }
+    slot = Rotation.at(rotation, at)
+    return Showing.new(source: "clock", title: "clock", remaining: Rotation.until_edge(display.rotation, at.in_time_zone(zone))) unless slot
+
+    if slot.board.start_with?("post:")
+      post = posts.find { |p| p.source == slot.board }
+      remaining = [ slot.remaining, (post.until - at).ceil ].min
+      return Showing.new(source: slot.board, title: post.title, remaining: remaining)
+    end
+
+    board = boards[slot.board]
+    Showing.new(source: "board:#{board.id}", title: board.name, remaining: slot.remaining)
+  end
+
+  # The frame to serve a waking screen, and how long it should sleep after.
+  # The sleep ends when what it shows should change, or sooner for a post
+  # that might arrive (max_sleep), never under a minute. When the frame for
+  # now is not drawn yet, the newest frame there is stands in, and the
+  # device comes back in a minute.
+  def wake(display, at: Time.current)
+    showing = now(display, at: at)
+    frame = display.frames.find_by(source: showing.source)
+    sleep = showing.remaining
+    unless frame
+      DisplayRenderJob.perform_later(display.id, showing.source)
+      frame = display.frames.order(rendered_at: :desc).first
+      sleep = Display::MIN_SLEEP
+    end
+    sleep = sleep.to_i.clamp(Display::MIN_SLEEP, display.max_sleep)
+    frame&.update_columns(served_at: at)
+    display.update_columns(last_sleep: sleep)
+    Wake.new(frame: frame, sleep: sleep, source: showing.source)
+  end
+
+  # When a screen will next ask: its last sleep from when it was last seen,
+  # or max_sleep from now when that is unknown.
+  def next_wake_at(display, at: Time.current)
+    return at + display.max_sleep unless display.last_seen_at
+
+    expected = display.last_seen_at + (display.last_sleep || display.max_sleep)
+    expected > at ? expected : at + Display::MIN_SLEEP
+  end
+
+  # The sources a screen will want soon: now, and what comes after it. The
+  # sweep renders these ahead of the wake that asks for them.
+  def upcoming(display, at: Time.current)
+    first = now(display, at: at)
+    after = now(display, at: at + first.remaining)
+    [ first.source, after.source ].uniq
+  end
+
+  # Put something on displays. Each display gets its own row; a display
+  # above the poster's clearance is fine, one below it is refused (anyone
+  # in front of it could read what the poster has seen).
+  def post!(displays:, author:, clearance:, role:, title:, content:, priority: "interrupt", ttl: nil, request_id: nil)
+    raise Invalid, "name at least one display" if displays.empty?
+    raise Invalid, "title is required" if title.blank?
+
+    ttl = (ttl.presence || (role == "reader" ? READER_TTL : SCREEN_TTL)).to_i
+    raise Invalid, "ttl is between 60 seconds and #{MAX_TTL.to_i / 86_400} days" unless ttl.between?(60, MAX_TTL.to_i)
+
+    recent = Clearance.with(top_realm) { DisplayPost.where(author: author).where("created_at > ?", 1.hour.ago).count }
+    raise Forbidden, "#{author.name} has posted #{recent} times this hour; the limit is #{POSTS_PER_HOUR}" if recent + displays.size > POSTS_PER_HOUR
+
+    displays.each do |display|
+      raise Invalid, "#{display.label} is not active" unless display.active?
+      raise Invalid, "#{display.label} is not a #{role}" unless display.roles.include?(role)
+      unless display.allows?(clearance)
+        raise Forbidden, "#{display.label} is a #{display.realm} display and this request is at #{clearance}: " \
+                         "anyone in front of it could read what was posted. A person can post it, or raise the display's realm."
+      end
+    end
+
+    content = content.deep_stringify_keys
+    content = extract(content) if content["url"]
+    DisplayPost.transaction do
+      displays.map do |display|
+        display.posts.create!(author: author, realm: clearance, role: role, title: title, content: content,
+                              priority: priority, until: Time.current + ttl, sentinel_request_id: request_id)
+      end
+    end.each { |post| DisplayRenderJob.perform_later(post.display_id, post.source) if role == "screen" }
+  end
+
+  # A page for a reader: fetched the way http.get fetches (HTTP.md: the
+  # public internet only), and cut to its readable part.
+  def extract(content)
+    answer = Web.get("url" => content["url"], "raw" => true, "max_chars" => Web::MAX_CHARS)
+    raise Unavailable, "#{content['url']} answered #{answer['status']}" unless answer["ok"]
+    raise Invalid, "#{content['url']} is not a page (#{answer['content_type']})" unless answer["body"]
+
+    content.slice("url").merge("extracted" => Epub.readable(answer["body"]))
+  rescue Web::Error => e
+    raise Invalid, e.message
+  end
+
+  # A TRMNL a person matched by the code on its screen becomes theirs.
+  def adopt!(friendly_id:, name:, owner:, realm: "household", rotation: nil)
+    display = Display.find_by(friendly_id: friendly_id.to_s.upcase, status: "pending") or
+      raise NotFound, "no pending display shows #{friendly_id}"
+    display.update!(name: name, owner: owner, realm: realm, status: "active", rotation: rotation || display.rotation)
+    display
+  end
+
+  # A salver device, registered by hand: there is nothing to adopt, it only
+  # needs the URL its card will hold.
+  def register_salver!(name:, model:, owner:, realm: "household", roles: nil, rotate: nil, max_sleep: nil)
+    spec = Display::MODELS[model] or raise Invalid, "unknown model #{model}"
+    raise Invalid, "#{model} is not a salver device" unless spec["kind"] == "salver"
+
+    attrs = { name: name, model: model, owner: owner, realm: realm, status: "active" }
+    attrs[:roles] = roles if roles
+    attrs[:max_sleep] = max_sleep if max_sleep
+    if rotate
+      attrs[:rotate] = rotate
+      attrs[:width], attrs[:height] = spec["height"], spec["width"] if rotate % 180 != 0
+    end
+    Display.create!(attrs)
+  end
+
+  def set_rotation!(display, rotation)
+    rotation = rotation.map { |slot| slot.to_h.deep_stringify_keys }
+    problems = Rotation.errors(rotation)
+    raise Invalid, problems.join("; ") if problems.any?
+
+    boards = DisplayBoard.where(name: rotation.map { |slot| slot["board"] }).index_by(&:name)
+    rotation.each do |slot|
+      board = boards[slot["board"]] or raise NotFound, "no board #{slot['board']}"
+      raise Forbidden, "#{board.name} is #{board.realm}, above #{display.label}'s realm (#{display.realm})" unless display.allows?(board.realm)
+    end
+    display.update!(rotation: rotation)
+    display
+  end
+
+  # DisplaySweepJob's work, display by display at each one's realm. One that
+  # limner cannot draw is logged and the rest go on.
+  def sweep!(at: Time.current)
+    return unless Limner.configured?
+
+    Display.live.where("'screen' = ANY(roles) OR status = 'pending'").find_each do |display|
+      Clearance.with(display.realm) do
+        sources = upcoming(display, at: at)
+        sources.each do |source|
+          Render.ensure!(display, source, now: at)
+        rescue Unavailable, NotFound, Invalid, Calendars::Error, Todos::Error => e
+          Rails.logger.warn("[displays] #{display.label}: #{source}: #{e.message}")
+        end
+        display.frames.where("updated_at < ?", at - 1.day).where.not(source: sources).delete_all
+      end
+    end
+  end
+end

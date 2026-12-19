@@ -1,0 +1,15 @@
+<%= render "displays/header", title: "Calendar", meta: @now.strftime("%a %b %-d · %-H:%M") %>
+<main>
+  <% if @days.all? { |_, events| events.empty? } %>
+    <p class="empty">Nothing on the calendar<%= @unavailable.any? ? " (#{@unavailable.join(', ')} unavailable)" : "" %>.</p>
+  <% end %>
+  <% @days.each do |label, events| %>
+    <% next if events.empty? %>
+    <h2><%= label %></h2>
+    <ul class="items">
+      <% events.each do |event| %>
+        <li><span class="when"><%= event[:when] %></span><span class="what"><%= event[:title] %><%= " · #{event[:location]}" if event[:location].present? %></span></li>
+      <% end %>
+    </ul>
+  <% end %>
+</main>

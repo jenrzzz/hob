@@ -1,0 +1,43 @@
+<!doctype html>
+<%# Every frame hob draws (DISPLAY.md): rendered by limner with no network and
+    no JavaScript, so everything it needs is inline, apart from the kit,
+    which limner serves to its own pages. Black on white, solid rules, big
+    type: whatever is grey is lost to the threshold. %>
+<html>
+<head>
+<meta charset="utf-8">
+<link rel="stylesheet" href="<%= Displays::Limner.kit_url %>">
+<style>
+  :root { --w: <%= @display_width %>px; --h: <%= @display_height %>px; --u: <%= [@display_width, @display_height].min / 30.0 %>px; }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { width: var(--w); height: var(--h); overflow: hidden; background: #fff; color: #000; }
+  body { font-family: var(--kit-font, "Atkinson Hyperlegible", "Inter", "DejaVu Sans", sans-serif); font-size: calc(var(--u) * 1.15);
+         line-height: 1.25; padding: calc(var(--u) * 1.2); display: flex; flex-direction: column; gap: calc(var(--u) * 0.8); }
+  header { display: flex; justify-content: space-between; align-items: baseline; border-bottom: 3px solid #000; padding-bottom: calc(var(--u) * 0.4); }
+  header h1 { font-size: calc(var(--u) * 1.6); font-weight: 800; letter-spacing: -0.01em; }
+  header .meta { font-size: calc(var(--u) * 1.0); font-weight: 600; }
+  main { flex: 1; overflow: hidden; }
+  footer { font-size: calc(var(--u) * 0.8); border-top: 2px solid #000; padding-top: calc(var(--u) * 0.3); display: flex; justify-content: space-between; }
+  h2 { font-size: calc(var(--u) * 1.2); font-weight: 800; margin: calc(var(--u) * 0.6) 0 calc(var(--u) * 0.3); }
+  ul.items { list-style: none; }
+  ul.items li { display: flex; gap: calc(var(--u) * 0.6); padding: calc(var(--u) * 0.25) 0; border-bottom: 1px solid #000; }
+  ul.items li:last-child { border-bottom: none; }
+  ul.items .when { flex: 0 0 auto; min-width: calc(var(--u) * 4.5); font-weight: 700; font-variant-numeric: tabular-nums; }
+  ul.items .what { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .flag { font-weight: 800; }
+  .empty { font-size: calc(var(--u) * 1.2); font-weight: 600; padding-top: calc(var(--u) * 1); }
+  .big { font-family: inherit; font-size: calc(var(--u) * 6); font-weight: 800; line-height: 1; font-variant-numeric: tabular-nums; }
+  .center { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; gap: calc(var(--u) * 0.8); }
+  .prose p, .prose ul, .prose ol, .prose blockquote, .prose pre { margin-bottom: calc(var(--u) * 0.6); }
+  .prose ul, .prose ol { padding-left: calc(var(--u) * 1.4); }
+  .prose blockquote { border-left: 4px solid #000; padding-left: calc(var(--u) * 0.8); }
+  .prose pre, .prose code { font-family: "DejaVu Sans Mono", monospace; font-size: 0.9em; }
+  .prose h1 { font-size: calc(var(--u) * 1.6); margin-bottom: calc(var(--u) * 0.5); }
+  .prose img, img.whole { max-width: 100%; max-height: 100%; }
+  .portrait ul.items .when { min-width: calc(var(--u) * 5.5); }
+</style>
+</head>
+<body class="<%= @display_width >= @display_height ? 'landscape' : 'portrait' %>">
+<%= yield %>
+</body>
+</html>

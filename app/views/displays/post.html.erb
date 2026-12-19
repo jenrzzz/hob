@@ -1,0 +1,6 @@
+<% if @image %>
+  <div class="center"><img class="whole" src="<%= @image %>" alt=""></div>
+<% else %>
+  <%= render "displays/header", title: @title, meta: @meta %>
+  <main class="prose"><%= @body %></main>
+<% end %>

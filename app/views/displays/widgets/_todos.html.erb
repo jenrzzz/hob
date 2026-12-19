@@ -4,7 +4,7 @@
   <% else %>
     <ul class="items">
       <% c[:data][:todos].each do |todo| %>
-        <li><span class="when"><%= todo[:when] %></span><span class="what"><%= "⚑ " if todo[:flagged] %><%= todo[:title] %></span></li>
+        <li><% if c[:data][:todos].any? { |t| t[:when].present? } %><span class="when"><%= todo[:when] %></span><% end %><span class="what"><%= "⚑ " if todo[:flagged] %><%= todo[:title] %></span></li>
       <% end %>
     </ul>
   <% end %>

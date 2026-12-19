@@ -145,7 +145,7 @@ module Displays
 
     # The pixels a picture widget has: its cell, less its title's label.
     def picture_size(cell, u)
-      label = cell.widget["title"].present? ? (1.6 * u + 2).round : 0
+      label = cell.widget["title"].present? ? (1.6 * u + 2).round : 0 # pictures are labelled only by their title
       [ cell.w, [ cell.h - label, 1 ].max ]
     end
 

@@ -64,6 +64,8 @@ class DisplaysWidgetsTest < ActiveSupport::TestCase
     assert_includes html, "passport"
     assert_includes html, "<strong>Leave by 7</strong>"
     assert_includes html, "Take the bins out"
+    assert_includes html, ">Flagged<"
+    assert_not_includes html, %(<span class="when"></span>)
     assert_equal "threshold", @limner.last["mode"]
   end
 

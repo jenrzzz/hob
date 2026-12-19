@@ -33,7 +33,7 @@
 <% @cells.each do |c| %>
   <% cell, w = c[:cell], c[:widget] %>
   <div class="cell <%= c[:type] %>" style="left: <%= cell.x %>px; top: <%= cell.y %>px; width: <%= cell.w %>px; height: <%= cell.h %>px;">
-    <% label = w["title"].presence || (c[:type] == "stat" ? w["label"] : nil) %>
+    <% label = w["title"].presence || { "stat" => w["label"], "calendar" => "Calendar", "todos" => (w["flagged"] ? "Flagged" : "Due soon") }[c[:type]] %>
     <% if label && c[:type] != "stat" %><div class="label"><%= label %></div><% end %>
     <%= render "displays/widgets/#{c[:type]}", w: w, c: c, cell: cell, u: u, label: label %>
   </div>

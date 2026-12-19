@@ -65,4 +65,29 @@ class SentinelPolicyTest < ActiveSupport::TestCase
     @rule.update_guidance!("changed", source: "admin", decided_by: "human")
     assert_raises(ActiveRecord::DeleteRestrictionError) { @rule.destroy! }
   end
+
+  test "a list argument is judged item by item: every item in the list, every item matching, max counting items" do
+    rule = SentinelPolicy.new(constraints: { "displays" => { "in" => %w[desk-trmnl kitchen], "max" => 2 } })
+    assert_nil rule.violation({ "displays" => %w[desk-trmnl] })
+    assert_nil rule.violation({ "displays" => %w[desk-trmnl kitchen] })
+    assert_equal %(displays must each be one of desk-trmnl, kitchen, got ["fridge"]), rule.violation({ "displays" => %w[desk-trmnl fridge] })
+    assert_equal "displays exceeds 2", rule.violation({ "displays" => %w[desk-trmnl kitchen desk-trmnl] })
+
+    pattern = SentinelPolicy.new(constraints: { "to" => { "pattern" => "@jfave\\.com\\z" } })
+    assert_nil pattern.violation({ "to" => %w[a@jfave.com b@jfave.com] })
+    assert_equal %(to must each match @jfave\\.com\\z, got ["x@example.com"]), pattern.violation({ "to" => %w[a@jfave.com x@example.com] })
+  end
+
+  test "a single value is judged as it always was" do
+    rule = SentinelPolicy.new(constraints: { "backend" => %w[jenner-omnifocus], "id" => { "pattern" => "^jenner-omnifocus:" } })
+    assert_nil rule.violation({ "backend" => "jenner-omnifocus", "id" => "jenner-omnifocus:t1" })
+    assert_equal %(backend must be one of jenner-omnifocus, got "house"), rule.violation({ "backend" => "house", "id" => "jenner-omnifocus:t1" })
+    assert_equal %(id does not match ^jenner-omnifocus:, got "house:t1"), rule.violation({ "backend" => "jenner-omnifocus", "id" => "house:t1" })
+    assert_equal %(backend must be one of jenner-omnifocus, got nil), rule.violation({ "id" => "jenner-omnifocus:t1" })
+  end
+
+  test "a list allowed whole is still allowed" do
+    rule = SentinelPolicy.new(constraints: { "pair" => { "in" => [ %w[a b] ] } })
+    assert_nil rule.violation({ "pair" => %w[a b] })
+  end
 end

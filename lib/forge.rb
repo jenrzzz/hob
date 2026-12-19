@@ -727,11 +727,20 @@ module Forge
       @runner.call([ "coder", *argv ], chdir: Dir.pwd, stdin: stdin)
     end
 
+    # `coder create` streams the build's log (terraform's own error among
+    # it) to stdout and prints only "terraform apply: exit status 1" on
+    # stderr, so a failure reports the end of both.
     def coder!(*argv, stdin: nil)
       status, out, err = coder(*argv, stdin: stdin)
-      raise Error, "coder #{argv.first} failed: #{tail(err.to_s.strip.empty? ? out : err, 1000)}" unless status.zero?
+      raise Error, "coder #{argv.first} failed: #{failure(out, err)}" unless status.zero?
 
       out
+    end
+
+    def failure(out, err)
+      out = tail(out, 2000)
+      err = tail(err, 1000)
+      [ err, out ].reject(&:empty?).join("\n--- stdout:\n")
     end
 
     def ssh(command, stdin: nil, wait: false)

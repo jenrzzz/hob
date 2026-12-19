@@ -106,6 +106,10 @@ class SentinelPolicy < ApplicationRecord
   # agent (e.g. hob.board.post for skipsy) without touching the capability's
   # own minimum-realm check, which only ever raises the bar, never lowers it.
   #
+  # A list argument (display.show's `displays`) is judged element by
+  # element: `in` and `pattern` must hold for every item, so a grant can say
+  # which displays or recipients, and `max` counts the items.
+  #
   # `given_only` judges only the constrained arguments that are present: for
   # a petition's example arguments, which need not be a whole call.
   def violation(arguments, realm: nil, given_only: false)
@@ -115,14 +119,23 @@ class SentinelPolicy < ApplicationRecord
 
       spec = { "in" => spec } if spec.is_a?(Array)
       value = arg.to_s == "realm" ? realm : arguments[arg.to_s]
-      if spec.key?("in") && !spec["in"].any? { |allowed| allowed == value || allowed.to_s == value.to_s }
-        return "#{arg} must be one of #{spec['in'].join(', ')}, got #{value.inspect}"
+      list = value.is_a?(Array)
+      items = list ? value : [ value ] # a missing argument is one nil item, and fails `in`
+
+      if spec.key?("in") && !allowed?(spec["in"], value)
+        outside = items.reject { |item| allowed?(spec["in"], item) }
+        unless outside.empty?
+          return list ? "#{arg} must each be one of #{spec['in'].join(', ')}, got #{outside.inspect}" : "#{arg} must be one of #{spec['in'].join(', ')}, got #{value.inspect}"
+        end
       end
       if spec.key?("max") && !value.nil? && measure(value) > spec["max"]
         return "#{arg} exceeds #{spec['max']}"
       end
-      if spec.key?("pattern") && !value.to_s.match?(Regexp.new(spec["pattern"]))
-        return "#{arg} does not match #{spec['pattern']}, got #{value.inspect}"
+      if spec.key?("pattern")
+        unmatched = items.reject { |item| item.to_s.match?(Regexp.new(spec["pattern"])) }
+        unless unmatched.empty?
+          return list ? "#{arg} must each match #{spec['pattern']}, got #{unmatched.inspect}" : "#{arg} does not match #{spec['pattern']}, got #{value.inspect}"
+        end
       end
     end
     nil
@@ -144,6 +157,10 @@ class SentinelPolicy < ApplicationRecord
   end
 
   private
+
+  def allowed?(list, value)
+    list.any? { |allowed| allowed == value || allowed.to_s == value.to_s }
+  end
 
   def measure(value)
     case value

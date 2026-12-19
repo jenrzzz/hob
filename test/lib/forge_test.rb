@@ -463,6 +463,11 @@ class ForgeTest < ActiveSupport::TestCase
     assert_equal %w[coder delete], @commands.last[0].take(2), "even a failed create is cleaned up"
 
     @commands.clear
+    build_log = "Terraform 1.9\nError: Error getting remote image digest for ghcr.io/x: 401 Unauthorized"
+    error = assert_raises(Forge::Error) { workspace({}, runner: coder_runner({}, create: [ 1, build_log, "error: watch build: terraform apply: exit status 1" ])).call }
+    assert_match(/terraform apply: exit status 1\n--- stdout:\n.*401 Unauthorized/m, error.message, "the build's log says why")
+
+    @commands.clear
     ws = workspace({ "ok" => true, "pull_request" => "u" }, runner: coder_runner({ "ok" => true, "pull_request" => "u" }, pending: 0, ssh_failures: 3))
     assert_equal({ "pull_request" => "u" }, ws.call, "a few unreachable polls are retried")
 

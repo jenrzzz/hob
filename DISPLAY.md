@@ -320,6 +320,16 @@ bin/rails "hob:sentinel:policy[skipsy,display.show,review]" \
   GUIDANCE="Skipsy may put short reminders and status on the desk screens. Nothing that needs to stay up more than a day."
 ```
 
+A grant can name the displays an agent may use. Constraints on a list
+argument apply to each item (SENTINEL.md, *Constraints*):
+
+```sh
+bin/rails "hob:sentinel:policy[skipsy,display.show,allow]" CONSTRAINTS='{"displays":{"in":["desk-trmnl"]}}'
+```
+
+Realm already keeps an agent off any display below its clearance. A
+constraint narrows further, among the displays its clearance allows.
+
 A post costs a render and nothing else, so `allow` is a reasonable
 default. There is a limit per agent (20 posts an hour, by default) so
 that a looping agent cannot turn the desk into a strobe.

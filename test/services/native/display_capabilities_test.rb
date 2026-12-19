@@ -87,4 +87,15 @@ class DisplayCapabilitiesTest < ActiveSupport::TestCase
     assert_includes @limner.last["source"]["html"], "<h1>Hello</h1>"
     assert_equal 0, DisplayPost.count
   end
+
+  test "a grant can name which displays an agent may post to" do
+    skipsy, _ = agent("skipsy", clearance: "personal")
+    policy!(skipsy, "display.show", "allow", constraints: { "displays" => { "in" => %w[desk-trmnl] } })
+
+    ask!("display.show", { "displays" => %w[desk-trmnl], "title" => "Yours", "markdown" => "x" }, agent: skipsy, realm: "personal")
+    refused = ask("display.show", { "displays" => %w[desk-trmnl pocket], "title" => "Both", "markdown" => "x" }, agent: skipsy, realm: "personal")
+    assert_equal "denied", refused.status
+    assert_equal "constraint", refused.decided_by
+    assert_equal 1, DisplayPost.where(author: skipsy).count
+  end
 end

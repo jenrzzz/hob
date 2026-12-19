@@ -236,6 +236,7 @@ size:
 | `url` | any page on limner's allowlist | limner |
 | `html` | a stored document (HTML or markdown) a person or an agent wrote | nothing; it is its own data |
 | `image` | a fixed image | nothing |
+| `widgets` | a grid of widgets an agent or a person composed (*Widget boards*) | live widgets: the board's owner, capped at the display's realm |
 
 A board has an owner, a realm, a `stale_after` (how long a render stays
 good: a minute for `clock`, ten for `metrics`, an hour for `mise.plan`),
@@ -252,6 +253,40 @@ are skipped. A display with an empty rotation shows `clock`.
 desk-trmnl   calendar 300 · todos 300 · metrics:fleet 300 (when 09:00–18:00) · clock 120 (when 22:00–07:00)
 desk-x4pro   situation 600 · grafana:cadance-cpu 600
 ```
+
+## Widget boards
+
+A `widgets` board is how agents make boards of their own: a heading and
+up to 8 widgets in 1 to 3 columns (a portrait screen takes at most 2).
+Widgets flow left to right, and the last one in a row widens to fill it.
+hob computes the grid in pixels (`Displays::Widgets.geometry`) instead of
+leaving it to CSS, so a picture is drawn at exactly the size it is shown.
+
+| widget | takes | what it shows |
+|---|---|---|
+| `text` | `markdown` | what it says |
+| `stat` | `label`, `value`, `unit?`, `note?` | a big number, as large as its cell allows |
+| `list` | `title?`, `items` | up to 12 lines |
+| `calendar` | `title?`, `days?` | live, from hob's calendars |
+| `todos` | `title?`, `flagged?`, `due_days?`, `list?`, `tag?` | live, from hob's todos |
+| `clock` | | the time and date |
+| `grafana` | `title?`, `dashboard`, `panel`, `from?`, `to?`, `vars?` | a panel |
+| `image` | `title?`, `data`, `media_type` | an image |
+
+Any widget can take `span`, the number of columns it covers.
+
+`text`, `stat` and `list` show what the board says until it is put
+again; that is how an agent updates a number. `calendar`, `todos` and
+`clock` are read each time the board is drawn, at the owner's clearance
+capped by the display's realm. `grafana` and `image` are **pictures**:
+limner draws each one first, alone, at its cell's size and dithered, and
+the board's own HTML embeds the result as a `data:` URI. So the board
+still renders with no network. A picture limner cannot draw leaves its
+cell saying "unavailable", and the rest of the board is drawn.
+
+A widget board belongs to whoever made it, agent or person, and is
+stamped with the clearance it was made at, as a post is. An agent may keep
+20.
 
 ## Posts: what agents put up
 
@@ -312,7 +347,17 @@ way a browser is in BROWSE.md, but here the gate is actually enforced:
 | `display.show` | act | puts a post on one or more screens. Returns the post id, its preview, and when it will appear on each screen. |
 | `display.send` | act | adds a post to one or more readers: markdown, HTML, or a URL to extract. Returns when each reader next wakes. |
 | `display.clear` | act | takes down a post the agent made. A person's key can take down any post. |
-| `display.preview` | read | renders content at a display's size and returns the image without posting it, so an agent can check its layout first |
+| `display.preview` | read | renders content, widgets or a board at a display's size and returns the image without posting it, so an agent can check its layout first |
+| `display.boards` | read | the boards at or below the request's clearance, which rotations each is in, and which are the agent's |
+| `display.board.put` | act | makes or replaces a widget board the agent owns |
+| `display.board.delete` | act | deletes a board the agent owns, and takes it out of every rotation |
+| `display.rotation.add` | act | puts a board (the agent's or anyone's, within the display's realm) into a screen's rotation, with optional `when` and `until`; or changes a slot the agent added |
+| `display.rotation.remove` | act | takes out a slot the agent added |
+
+**Rotations stay people's.** Each slot an agent adds records `by: <agent>`.
+An agent can change or remove only its own slots, never one a person set,
+and can't touch a display below its clearance. It may hold 10 slots per
+display. A slot's `until` takes it out at that time on its own.
 
 ```sh
 bin/rails "hob:sentinel:policy[muse,display.*,allow]"

@@ -1,0 +1,5 @@
+<% now = c[:data][:now] %>
+<div class="clock">
+  <div style="font-size: <%= [cell.h * 0.55, cell.w / 3.2].min.floor %>px; font-weight: 800; line-height: 1; font-variant-numeric: tabular-nums;"><%= now.strftime("%-H:%M") %></div>
+  <div style="font-size: <%= [cell.h * 0.12, u * 1.1].min.floor %>px; font-weight: 700;"><%= now.strftime("%A, %B %-d") %></div>
+</div>

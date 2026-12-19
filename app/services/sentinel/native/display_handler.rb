@@ -14,6 +14,33 @@ module Sentinel
                      "required" => %w[data media_type], "additionalProperties" => false }
       }.freeze
       POST_JSON = "{ id, display, role, title, priority, realm, author, content, until, cleared_at, created_at }".freeze
+      BOARD_JSON = "{ id, name, kind, realm, owner, stale_after, config, in_rotations: [display names] }".freeze
+      WIDGET = {
+        "type" => "object",
+        "description" => "One widget. text { markdown }; stat { label, value, unit?, note? }; list { title?, items: [strings] }; " \
+                         "calendar { title?, days? (1-7, default 1) }; todos { title?, flagged?, due_days?, list?, tag? }; clock {}; " \
+                         "grafana { title?, dashboard (uid), panel (id), from?, to?, vars? }; image { title?, data (base64), media_type }. " \
+                         "Any widget may take span (columns it covers). calendar, todos and clock are read live each time the board " \
+                         "is drawn; text, stat and list show what you put, until you put the board again.",
+        "properties" => {
+          "type" => { "enum" => Displays::Widgets::TYPES }, "span" => { "type" => "integer", "minimum" => 1, "maximum" => Displays::Widgets::MAX_COLUMNS },
+          "title" => { "type" => "string" }, "markdown" => { "type" => "string" }, "label" => { "type" => "string" },
+          "value" => { "type" => [ "string", "number" ] }, "unit" => { "type" => "string" }, "note" => { "type" => "string" },
+          "items" => { "type" => "array", "items" => { "type" => "string" } }, "days" => { "type" => "integer" },
+          "flagged" => { "type" => "boolean" }, "due_days" => { "type" => "integer" }, "list" => { "type" => "string" },
+          "tag" => { "type" => "string" }, "dashboard" => { "type" => "string" }, "panel" => { "type" => "integer" },
+          "from" => { "type" => "string" }, "to" => { "type" => "string" }, "vars" => { "type" => "object" },
+          "data" => { "type" => "string" }, "media_type" => { "enum" => DisplayBoard::IMAGE_TYPES }
+        },
+        "required" => %w[type],
+        "additionalProperties" => false
+      }.freeze
+      LAYOUT = {
+        "title" => { "type" => "string", "description" => "A heading across the top (optional)" },
+        "columns" => { "type" => "integer", "minimum" => 1, "maximum" => Displays::Widgets::MAX_COLUMNS,
+                       "description" => "How many columns the widgets flow into, left to right (default 1; a portrait screen takes at most 2)" },
+        "widgets" => { "type" => "array", "items" => WIDGET, "minItems" => 1, "maxItems" => Displays::Widgets::MAX_WIDGETS }
+      }.freeze
 
       private
 
@@ -26,6 +53,22 @@ module Sentinel
         raise Displays::NotFound, "no display #{missing.join(', ')} (display.list has them)" if missing.any?
 
         names.map { |name| found[name] }
+      end
+
+      def display!(name)
+        displays!([ name ]).first
+      end
+
+      def board!(name)
+        DisplayBoard.find_by(name: name.to_s) or raise Displays::NotFound, "no board #{name} (display.boards has them)"
+      end
+
+      def board_json(board)
+        board.as_json.merge("in_rotations" => Displays.rotations_with(board))
+      end
+
+      def layout
+        arguments.slice("title", "columns", "widgets").compact
       end
 
       def content

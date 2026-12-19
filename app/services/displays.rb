@@ -26,6 +26,8 @@ module Displays
   MAX_TTL = 30.days
   ROTATE_SECONDS = 300       # a `rotate` post's slot
   POSTS_PER_HOUR = 20        # per author: a looping agent is not a strobe
+  MAX_AGENT_BOARDS = 20      # widget boards an agent may keep
+  MAX_AGENT_SLOTS = 10       # rotation slots an agent may hold on one display
   NOTICE = "A post goes up at the display's next wake, not now: `appears_by` says when. Anyone in the room can read a " \
            "screen, so nothing above a display's realm may go on it.".freeze
 
@@ -192,6 +194,93 @@ module Displays
     end
     display.update!(rotation: rotation)
     display
+  end
+
+  # A widget board an agent (or a person) makes or changes. It is the
+  # author's, stamped with the clearance it was made at; a board someone
+  # else owns is refused, and so is a board of another kind.
+  def put_board!(name:, author:, clearance:, config:, stale_after: nil)
+    board = Clearance.with(top_realm) { DisplayBoard.find_by(name: name) }
+    if board
+      raise Forbidden, "#{name} belongs to #{board.owner.name}; choose another name" unless board.owned_by?(author) || (author.kind == "human" && board.kind == "widgets")
+      raise Invalid, "#{name} is a #{board.kind} board, not a widget board" unless board.kind == "widgets"
+      raise Forbidden, "#{name} is #{board.realm}; change it at that clearance or above" unless Display.rank(clearance) >= Display.rank(board.realm)
+    else
+      mine = Clearance.with(top_realm) { DisplayBoard.where(owner: author).count }
+      raise Forbidden, "#{author.name} has #{mine} boards; the limit is #{MAX_AGENT_BOARDS}. Delete one first." if author.kind == "agent" && mine >= MAX_AGENT_BOARDS
+
+      board = DisplayBoard.new(name: name, kind: "widgets", owner: author)
+    end
+    board.assign_attributes(config: config, realm: clearance)
+    board.stale_after = stale_after if stale_after
+    board.save!
+    board
+  rescue ActiveRecord::RecordInvalid => e
+    raise Invalid, e.record.errors.full_messages.join("; ")
+  end
+
+  # A board gone, and out of every rotation it was in. Its owner's to delete,
+  # or a person's.
+  def delete_board!(board, by:)
+    raise Forbidden, "#{board.name} belongs to #{board.owner.name}" unless board.owned_by?(by) || by.kind == "human"
+
+    Clearance.with(top_realm) do
+      Display.where("rotation @> ?", [ { board: board.name } ].to_json).find_each do |display|
+        display.update!(rotation: display.rotation.reject { |slot| slot["board"] == board.name })
+      end
+      board.destroy!
+    end
+    board
+  end
+
+  # The displays a board is in, by name.
+  def rotations_with(board)
+    Clearance.with(top_realm) { Display.where("rotation @> ?", [ { board: board.name } ].to_json).pluck(:name) }
+  end
+
+  # A board into a screen's rotation, or a slot the same agent added before
+  # changed. The slot remembers who added it: an agent takes out only its own
+  # slots, and never a person's.
+  def add_slot!(display, board, by:, clearance:, seconds: nil, window: nil, ends: nil)
+    raise Invalid, "#{display.label} is not an active screen" unless display.active? && display.screen?
+    unless display.allows?(clearance)
+      raise Forbidden, "#{display.label} is a #{display.realm} display and this request is at #{clearance}: an agent changes only displays it may post to"
+    end
+    raise Forbidden, "#{board.name} is #{board.realm}, above #{display.label}'s realm (#{display.realm})" unless display.allows?(board.realm)
+
+    slot = { "board" => board.name, "seconds" => (seconds || ROTATE_SECONDS).to_i, "by" => by.name }
+    slot["when"] = window.to_h.stringify_keys if window.present?
+    slot["until"] = ends.to_s if ends.present?
+    rotation = display.rotation.map(&:dup)
+    if (at = rotation.index { |s| s["board"] == board.name })
+      existing = rotation[at]
+      unless existing["by"] == by.name || by.kind == "human"
+        raise Forbidden, "#{board.name} is already in #{display.label}'s rotation, put there by #{existing['by'] || 'a person'}"
+      end
+      rotation[at] = slot
+    else
+      mine = rotation.count { |s| s["by"] == by.name }
+      raise Forbidden, "#{by.name} already has #{mine} slots on #{display.label}; the limit is #{MAX_AGENT_SLOTS}" if by.kind == "agent" && mine >= MAX_AGENT_SLOTS
+
+      rotation << slot
+    end
+    problems = Rotation.errors(rotation)
+    raise Invalid, problems.join("; ") if problems.any?
+
+    display.update!(rotation: rotation)
+    DisplayRenderJob.perform_later(display.id, "board:#{board.id}")
+    slot
+  end
+
+  # A slot out of a screen's rotation: the agent's own, or any, for a person.
+  def remove_slot!(display, board_name, by:)
+    slot = display.rotation.find { |s| s["board"] == board_name } or raise NotFound, "#{board_name} is not in #{display.label}'s rotation"
+    unless slot["by"] == by.name || by.kind == "human"
+      raise Forbidden, "#{board_name} was put in #{display.label}'s rotation by #{slot['by'] || 'a person'}; only they can take it out"
+    end
+
+    display.update!(rotation: display.rotation.reject { |s| s["board"] == board_name })
+    slot
   end
 
   # DisplaySweepJob's work, display by display at each one's realm. One that

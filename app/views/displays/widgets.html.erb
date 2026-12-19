@@ -1,0 +1,40 @@
+<%# A widget board (Displays::Widgets): every cell at the pixel place
+    Widgets.geometry gave it, so pictures limner drew for a cell fit it exactly. %>
+<% u = @geometry.u %>
+<style>
+  body { padding: 0; display: block; }
+  .board-title { position: absolute; left: <%= (1.2 * u).round %>px; right: <%= (1.2 * u).round %>px; top: <%= (1.2 * u).round %>px;
+                 height: <%= @geometry.header %>px; display: flex; justify-content: space-between; align-items: flex-end;
+                 border-bottom: 3px solid #000; padding-bottom: <%= (0.3 * u).round %>px; }
+  .board-title h1 { font-size: <%= (1.6 * u).round %>px; font-weight: 800; line-height: 1; }
+  .board-title .meta { font-size: <%= (0.95 * u).round %>px; font-weight: 600; }
+  .cell { position: absolute; overflow: hidden; display: flex; flex-direction: column; }
+  .cell .label { font-size: <%= (0.85 * u).round %>px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.04em;
+                 border-bottom: 2px solid #000; padding-bottom: <%= (0.2 * u).round %>px; margin-bottom: <%= (0.35 * u).round %>px; flex: 0 0 auto; }
+  .cell .fill { flex: 1; overflow: hidden; position: relative; }
+  .cell .stat { flex: 1; display: flex; flex-direction: column; justify-content: center; }
+  .cell .stat .value { font-weight: 800; line-height: 1; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .cell .stat .unit { font-weight: 700; margin-left: 0.15em; }
+  .cell .stat .note { font-size: <%= (0.9 * u).round %>px; font-weight: 600; margin-top: <%= (0.3 * u).round %>px; }
+  .cell ul.items li { padding: <%= (0.15 * u).round %>px 0; font-size: <%= (1.0 * u).round %>px; }
+  .cell ul.items .when { min-width: <%= (3.6 * u).round %>px; }
+  .cell ul.bullets { list-style: none; }
+  .cell ul.bullets li { font-size: <%= (1.05 * u).round %>px; padding: <%= (0.12 * u).round %>px 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .cell ul.bullets li::before { content: "▪ "; }
+  .cell h3 { font-size: <%= (0.95 * u).round %>px; font-weight: 800; margin: <%= (0.25 * u).round %>px 0 <%= (0.1 * u).round %>px; }
+  .cell .prose { font-size: <%= (1.05 * u).round %>px; }
+  .cell .picture { position: absolute; inset: 0; }
+  .cell .picture img { display: block; }
+  .cell .clock { flex: 1; display: flex; flex-direction: column; justify-content: center; align-items: center; }
+</style>
+<% if @geometry.header.positive? %>
+  <div class="board-title"><h1><%= @title %></h1><span class="meta"><%= @now.strftime("%a %b %-d · %-H:%M") %></span></div>
+<% end %>
+<% @cells.each do |c| %>
+  <% cell, w = c[:cell], c[:widget] %>
+  <div class="cell <%= c[:type] %>" style="left: <%= cell.x %>px; top: <%= cell.y %>px; width: <%= cell.w %>px; height: <%= cell.h %>px;">
+    <% label = w["title"].presence || (c[:type] == "stat" ? w["label"] : nil) %>
+    <% if label && c[:type] != "stat" %><div class="label"><%= label %></div><% end %>
+    <%= render "displays/widgets/#{c[:type]}", w: w, c: c, cell: cell, u: u, label: label %>
+  </div>
+<% end %>

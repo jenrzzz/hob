@@ -24,9 +24,10 @@ class DisplayCapabilitiesTest < ActiveSupport::TestCase
   end
 
   test "sync! registers them at household, list and preview to read, the rest to act" do
-    kinds = Capability.where(name: %w[display.list display.show display.send display.clear display.preview]).pluck(:name, :kind).to_h
+    kinds = Capability.where("name LIKE 'display.%'").pluck(:name, :kind).to_h
     assert_equal({ "display.list" => "read", "display.show" => "act", "display.send" => "act", "display.clear" => "act",
-                   "display.preview" => "read" }, kinds)
+                   "display.preview" => "read", "display.boards" => "read", "display.board.put" => "act",
+                   "display.board.delete" => "act", "display.rotation.add" => "act", "display.rotation.remove" => "act" }, kinds)
   end
 
   test "display.list says which displays this clearance may post to, and only those say what they show" do
@@ -97,5 +98,48 @@ class DisplayCapabilitiesTest < ActiveSupport::TestCase
     assert_equal "denied", refused.status
     assert_equal "constraint", refused.decided_by
     assert_equal 1, DisplayPost.where(author: skipsy).count
+  end
+
+  WIDGETS = [ { "type" => "stat", "label" => "Inbox", "value" => 12 }, { "type" => "list", "title" => "Pack", "items" => %w[passport] } ].freeze
+
+  test "an agent makes a widget board, puts it in a rotation, and takes it out again" do
+    board = ask!("display.board.put", { "name" => "trip", "title" => "Trip", "columns" => 2, "widgets" => WIDGETS }, realm: "personal").result["board"]
+    assert_equal [ "trip", "widgets", "personal", "muse", [] ], board.values_at("name", "kind", "realm", "owner", "in_rotations")
+
+    added = ask!("display.rotation.add", { "display" => "desk-trmnl", "board" => "trip", "seconds" => 120,
+                                          "when" => { "from" => "07:00", "to" => "09:00" } }, realm: "personal").result
+    assert_equal({ "board" => "trip", "seconds" => 120, "by" => "muse", "when" => { "from" => "07:00", "to" => "09:00" } }, added["slot"])
+
+    listed = ask!("display.boards", { "mine" => true }, realm: "personal").result["boards"]
+    assert_equal [ [ "trip", true, [ "desk-trmnl" ] ] ], listed.map { |b| b.values_at("name", "yours", "in_rotations") }
+
+    ask!("display.rotation.remove", { "display" => "desk-trmnl", "board" => "trip" }, realm: "personal")
+    assert_equal [], @desk.reload.rotation
+    ask!("display.board.delete", { "name" => "trip" }, realm: "personal")
+    assert_nil DisplayBoard.find_by(name: "trip")
+  end
+
+  test "another agent can neither change nor delete a board it did not make, nor take out a slot it did not add" do
+    ask!("display.board.put", { "name" => "trip", "widgets" => WIDGETS }, realm: "personal")
+    ask!("display.rotation.add", { "display" => "desk-trmnl", "board" => "trip" }, realm: "personal")
+    skipsy, _ = agent("skipsy", clearance: "personal")
+    policy!(skipsy, "display.*", "allow")
+
+    assert_match(/belongs to muse/, ask("display.board.put", { "name" => "trip", "widgets" => WIDGETS }, agent: skipsy, realm: "personal").error)
+    assert_match(/belongs to muse/, ask("display.board.delete", { "name" => "trip" }, agent: skipsy, realm: "personal").error)
+    assert_match(/only they can take it out/, ask("display.rotation.remove", { "display" => "desk-trmnl", "board" => "trip" }, agent: skipsy, realm: "personal").error)
+  end
+
+  test "a bad widget is refused with what is wrong with it" do
+    request = ask("display.board.put", { "name" => "trip", "widgets" => [ { "type" => "stat", "value" => 1 } ] }, realm: "personal")
+    assert_equal "failed", request.status
+    assert_match(/widget 1 needs a label/, request.error)
+  end
+
+  test "display.preview draws widgets without saving a board" do
+    request = ask!("display.preview", { "display" => "desk-trmnl", "title" => "Trip", "widgets" => WIDGETS }, realm: "personal")
+    assert_equal "image/png", request.images.first["mimeType"]
+    assert_includes @limner.last["source"]["html"], "passport"
+    assert_equal 0, DisplayBoard.count
   end
 end

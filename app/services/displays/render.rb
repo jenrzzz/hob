@@ -77,11 +77,39 @@ module Displays
       when "grafana"
         mode ||= "dither"
         { "grafana" => board.config.slice("dashboard", "panel", "vars", "from", "to") }
+      when "widgets"
+        capped(display, board) { { "html" => Pages.widgets(board.config, display, now: now, pictures: pictures(display, board.config)) } }
       end
       extra = board.config.slice("css", "wait")
       extra["wait"] ||= GRAFANA_WAIT if board.kind == "grafana"
       Request.new(body: body(display, source, mode: mode || "threshold").merge(extra), realm: board.realm,
                   title: board.name, volatile: board.volatile?)
+    end
+
+    # Each picture widget drawn by limner at its cell's size, dithered, as a
+    # data: URI the board's own HTML can show with no network. One limner
+    # cannot draw is left out, and its cell says so.
+    def pictures(display, config)
+      geometry = Widgets.geometry(display, config)
+      geometry.cells.each_with_index.each_with_object({}) do |(cell, i), drawn|
+        widget = cell.widget
+        next unless Widgets::PICTURES.include?(widget["type"])
+
+        width, height = Widgets.picture_size(cell, geometry.u)
+        source = if widget["type"] == "grafana"
+          { "grafana" => widget.slice("dashboard", "panel", "vars", "from", "to") }
+        else
+          frame = Struct.new(:width, :height).new(width, height)
+          { "html" => Pages.content({ "image" => widget.slice("data", "media_type") }, frame) }
+        end
+        request = { "source" => source, "width" => width, "height" => height, "rotate" => 0, "depth" => display.depth,
+                    "mode" => "dither", "format" => "png" }
+        request["wait"] = GRAFANA_WAIT if widget["type"] == "grafana"
+        bytes = Limner.render(request)
+        drawn[i] = { uri: "data:image/png;base64,#{Base64.strict_encode64(bytes)}", width: width, height: height }
+      rescue Displays::Unavailable => e
+        Rails.logger.warn("[displays] #{display.label}: widget #{i + 1}: #{e.message}")
+      end
     end
 
     def body(display, source, mode: "threshold")

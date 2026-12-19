@@ -1,0 +1,11 @@
+<div class="fill">
+  <% if c[:data][:todos].empty? %>
+    <p class="empty">Nothing due.</p>
+  <% else %>
+    <ul class="items">
+      <% c[:data][:todos].each do |todo| %>
+        <li><span class="when"><%= todo[:when] %></span><span class="what"><%= "⚑ " if todo[:flagged] %><%= todo[:title] %></span></li>
+      <% end %>
+    </ul>
+  <% end %>
+</div>

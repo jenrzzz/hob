@@ -1,0 +1,7 @@
+<% value = w["value"].to_s %>
+<% size = [ cell.h * 0.5, cell.w / ([ value.length + (w["unit"].to_s.length * 0.6), 1 ].max * 0.62) ].min.floor %>
+<div class="label"><%= w["label"] %></div>
+<div class="stat">
+  <div><span class="value" style="font-size: <%= size %>px"><%= value %></span><% if w["unit"].present? %><span class="unit" style="font-size: <%= (size * 0.4).round %>px"><%= w["unit"] %></span><% end %></div>
+  <% if w["note"].present? %><div class="note"><%= w["note"] %></div><% end %>
+</div>

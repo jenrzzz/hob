@@ -123,7 +123,12 @@ module Sentinel
       "display_show" => "Sentinel::Native::DisplayShow",
       "display_send" => "Sentinel::Native::DisplaySend",
       "display_clear" => "Sentinel::Native::DisplayClear",
-      "display_preview" => "Sentinel::Native::DisplayPreview"
+      "display_preview" => "Sentinel::Native::DisplayPreview",
+      "display_boards" => "Sentinel::Native::DisplayBoards",
+      "display_board_put" => "Sentinel::Native::DisplayBoardPut",
+      "display_board_delete" => "Sentinel::Native::DisplayBoardDelete",
+      "display_rotation_add" => "Sentinel::Native::DisplayRotationAdd",
+      "display_rotation_remove" => "Sentinel::Native::DisplayRotationRemove"
     }.freeze
 
     # Images a handler hands back (KVM.md: a console's screen) ride under

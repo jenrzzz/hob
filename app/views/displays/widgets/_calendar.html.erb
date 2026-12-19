@@ -1,0 +1,15 @@
+<% data = c[:data] %>
+<div class="fill">
+  <% if data[:days].all? { |_, events| events.empty? } %>
+    <p class="empty">Nothing on the calendar.</p>
+  <% end %>
+  <% data[:days].each do |day, events| %>
+    <% next if events.empty? %>
+    <% if data[:days].size > 1 %><h3><%= day %></h3><% end %>
+    <ul class="items">
+      <% events.each do |event| %>
+        <li><span class="when"><%= event[:when] %></span><span class="what"><%= event[:title] %></span></li>
+      <% end %>
+    </ul>
+  <% end %>
+</div>

@@ -43,10 +43,34 @@ module Displays
     end
 
     def calendar(board, display, now)
-      days = (board.config["days"] || CALENDAR_DAYS).to_i.clamp(1, 7)
+      page(display, "calendar", now: now, **calendar_days(board.config, now))
+    end
+
+    def todos(board, display, now)
+      page(display, "todos", now: now, title: board.config["title"].presence || "To do", **todo_items(board.config, now))
+    end
+
+    # A widget board (Displays::Widgets): each cell at its pixel place, live
+    # widgets' data read now, pictures already drawn by limner (data: URIs
+    # keyed by cell index).
+    def widgets(config, display, now: Time.current, pictures: {})
+      now = now.in_time_zone(Displays.zone)
+      geometry = Widgets.geometry(display, config)
+      cells = geometry.cells.each_with_index.map do |cell, i|
+        widget = cell.widget
+        { cell: cell, type: widget["type"], widget: widget, picture: pictures[i],
+          data: Widgets::LIVE.include?(widget["type"]) ? Widgets.data(widget, now) : nil,
+          body: widget["type"] == "text" ? body_html("markdown" => widget["markdown"]) : nil }
+      end
+      page(display, "widgets", title: config["title"], now: now, cells: cells, geometry: geometry)
+    end
+
+    # { days: [[label, [{ when, title, location }]]], unavailable: [...] }
+    def calendar_days(config, now)
+      days = (config["days"] || CALENDAR_DAYS).to_i.clamp(1, 7)
       from = now.beginning_of_day
       answer = Calendars.events("from" => from.to_date.iso8601, "to" => (from + days.days).to_date.iso8601,
-                                **board.config.slice("calendar", "backend").transform_keys(&:to_s))
+                                **config.slice("calendar", "backend").transform_keys(&:to_s))
       grouped = answer["events"].group_by { |event| event_day(event) }
       labels = (0...days).map do |i|
         date = from.to_date + i
@@ -54,14 +78,15 @@ module Displays
         events = (grouped[date] || []).reject { |event| ended?(event, now) && i.zero? }
         [ label, events.map { |event| { when: event_when(event), title: event["title"].presence || "Busy", location: event["location"] } } ]
       end
-      page(display, "calendar", now: now, days: labels, unavailable: unavailable(answer))
+      { days: labels, unavailable: unavailable(answer) }
     end
 
-    def todos(board, display, now)
-      filters = { "status" => "open", "sort" => "due", "limit" => TODO_LIMIT }
-      filters["flagged"] = true if board.config["flagged"]
-      filters["due_before"] = (now + (board.config["due_days"] || 2).to_i.days).iso8601 unless board.config["flagged"]
-      filters.merge!(board.config.slice("list", "tag", "backend"))
+    # { todos: [{ title, flagged, when }], unavailable: [...] }
+    def todo_items(config, now, limit: TODO_LIMIT)
+      filters = { "status" => "open", "sort" => "due", "limit" => limit }
+      filters["flagged"] = true if config["flagged"]
+      filters["due_before"] = (now + (config["due_days"] || 2).to_i.days).iso8601 unless config["flagged"]
+      filters.merge!(config.slice("list", "tag", "backend"))
       answer = Todos.list(filters)
       todos = answer["todos"].map do |todo|
         due = todo["due_at"] && Time.zone.parse(todo["due_at"]).in_time_zone(Displays.zone)
@@ -72,7 +97,7 @@ module Displays
         end
         { title: todo["title"], flagged: todo["flagged"], when: when_text }
       end
-      page(display, "todos", now: now, todos: todos, title: board.config["title"].presence || "To do", unavailable: unavailable(answer))
+      { todos: todos, unavailable: unavailable(answer) }
     end
 
     def page(display, template, assigns)

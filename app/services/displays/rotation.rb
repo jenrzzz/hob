@@ -10,7 +10,9 @@ module Displays
   #    { "board" => "clock", "seconds" => 120, "when" => { "from" => "22:00", "to" => "07:00" } }]
   #
   # A window whose `from` is after its `to` runs overnight. Days are the day
-  # the window opens on.
+  # the window opens on. A slot may also say `until` (an ISO 8601 time; it
+  # drops out after) and `by` (the agent that added it, which alone may take
+  # it out again; a slot without `by` is a person's).
   module Rotation
     DAYS = %w[sun mon tue wed thu fri sat].freeze
     SECONDS = 30..86_400
@@ -30,11 +32,13 @@ module Displays
         next [ "#{at} must be { board, seconds, when }" ] unless slot.is_a?(Hash)
 
         problems = []
-        unknown = slot.keys.map(&:to_s) - %w[board seconds when]
+        unknown = slot.keys.map(&:to_s) - %w[board seconds when until by]
         problems << "#{at} has unknown keys #{unknown.join(', ')}" if unknown.any?
         problems << "#{at} needs a board (a name)" unless slot["board"].is_a?(String) && slot["board"].present?
         problems << "#{at} seconds must be a whole number from #{SECONDS.min} to #{SECONDS.max}" unless slot["seconds"].is_a?(Integer) && SECONDS.cover?(slot["seconds"])
         problems.concat(window_errors(slot["when"], at)) if slot.key?("when")
+        problems << "#{at} until must be an ISO 8601 time" if slot.key?("until") && time(slot["until"]).nil?
+        problems << "#{at} by must be a principal's name" if slot.key?("by") && !(slot["by"].is_a?(String) && slot["by"].present?)
         problems
       end
     end
@@ -58,8 +62,11 @@ module Displays
       problems
     end
 
-    # Whether a slot's window is open at `at` (a time in the household's zone).
+    # Whether a slot's window is open at `at` (a time in the household's zone),
+    # and it has not run out.
     def open?(slot, at)
+      return false if slot["until"] && (ends = time(slot["until"])) && ends <= at
+
       window = slot["when"] or return true
       days = window["days"]
       return days.nil? || days.include?(DAYS[at.wday]) unless window["from"]
@@ -102,7 +109,15 @@ module Displays
       edges = rotation.filter_map { |slot| slot["when"] }.flat_map { |w| [ w["from"], w["to"] ] }.compact.map { |t| minutes(t) }
       edges << 0
       now = at.hour * 3600 + at.min * 60 + at.sec
-      edges.map { |m| (m * 60 - now) % 86_400 }.reject(&:zero?).min || 86_400
+      edge = edges.map { |m| (m * 60 - now) % 86_400 }.reject(&:zero?).min || 86_400
+      ends = rotation.filter_map { |slot| time(slot["until"]) if slot["until"] }.map { |t| (t - at).ceil }.select(&:positive?)
+      ([ edge ] + ends).min
+    end
+
+    def time(value)
+      Time.iso8601(value.to_s)
+    rescue ArgumentError
+      nil
     end
 
     def minutes(hhmm)

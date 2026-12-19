@@ -9,9 +9,12 @@
 #   url      { url, css, wait: { selector, ms } }        limner holds the allowlist
 #   html     { html } or { markdown }                    rendered with no network
 #   image    { data: base64, media_type }
+#   widgets  { title, columns, widgets: [...] }              Displays::Widgets; what agents make
+#
+# The owner is a person, or the agent that made the board (display.board.put).
 class DisplayBoard < ApplicationRecord
   NAME_FORMAT = Display::NAME_FORMAT
-  KINDS = %w[view grafana url html image].freeze
+  KINDS = %w[view grafana url html image widgets].freeze
   VIEWS = %w[clock calendar todos].freeze
   # Kinds whose picture can change without anything in hob changing: when
   # stale, they are rendered again whatever hob would send.
@@ -33,12 +36,28 @@ class DisplayBoard < ApplicationRecord
   before_create { self.id ||= ULID.generate }
 
   def volatile?
-    VOLATILE.include?(kind)
+    VOLATILE.include?(kind) || (kind == "widgets" && Displays::Widgets.volatile?(config))
+  end
+
+  def owned_by?(principal)
+    owner_id == principal&.id
   end
 
   def as_json(*)
     { id: id, name: name, kind: kind, realm: realm, owner: owner&.name, stale_after: stale_after,
-      config: kind == "image" ? config.except("data").merge("bytes" => config["data"].to_s.bytesize) : config }
+      config: shown_config }
+  end
+
+  # The config without image bytes, which are only noise to whoever reads it.
+  def shown_config
+    case kind
+    when "image" then config.except("data").merge("bytes" => config["data"].to_s.bytesize)
+    when "widgets"
+      config.merge("widgets" => Array(config["widgets"]).map do |widget|
+        widget["type"] == "image" ? widget.except("data").merge("bytes" => widget["data"].to_s.bytesize) : widget
+      end)
+    else config
+    end
   end
 
   # What a board's or a post's content must look like; [] when it is fine.
@@ -79,7 +98,7 @@ class DisplayBoard < ApplicationRecord
   end
 
   def owned_by_a_person
-    errors.add(:owner, "must be a person") if owner && owner.kind != "human"
+    errors.add(:owner, "must be a person or an agent") if owner && !%w[human agent].include?(owner.kind)
   end
 
   def config_shape
@@ -96,6 +115,8 @@ class DisplayBoard < ApplicationRecord
       self.class.content_errors(config.slice("html", "markdown"))
     when "image"
       self.class.image_errors(config)
+    when "widgets"
+      Displays::Widgets.errors(config)
     else
       []
     end

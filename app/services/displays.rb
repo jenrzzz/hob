@@ -57,13 +57,18 @@ module Displays
     return Showing.new(source: "setup", title: "setup", remaining: display.max_sleep) if display.pending?
 
     posts = display.posts.screen.live(at).order(created_at: :desc).to_a
+    boards = DisplayBoard.where(name: display.rotation.map { |slot| slot["board"] } + posts.filter_map(&:board_name)).index_by(&:name)
+    shown = ->(name) { (board = boards[name]) && display.allows?(board.realm) ? board : nil }
+    # A board post whose board is gone, or now above the display, stands down.
+    posts.reject! { |p| p.board_name && !shown.(p.board_name) }
+
     if (post = posts.find { |p| p.priority == "interrupt" })
-      return Showing.new(source: post.source, title: post.title, remaining: (post.until - at).ceil)
+      source = post.board_name ? "board:#{boards[post.board_name].id}" : post.source
+      return Showing.new(source: source, title: post.title, remaining: (post.until - at).ceil)
     end
 
-    boards = DisplayBoard.where(name: display.rotation.map { |slot| slot["board"] }).index_by(&:name)
-    rotation = display.rotation.select { |slot| boards[slot["board"]] && display.allows?(boards[slot["board"]].realm) }
-    rotation += posts.select { |p| p.priority == "rotate" }.map { |p| { "board" => p.source, "seconds" => ROTATE_SECONDS } }
+    rotation = display.rotation.select { |slot| shown.(slot["board"]) }
+    rotation += posts.select { |p| p.priority == "rotate" }.map { |p| { "board" => p.board_name || p.source, "seconds" => ROTATE_SECONDS } }
     slot = Rotation.at(rotation, at)
     return Showing.new(source: "clock", title: "clock", remaining: Rotation.until_edge(display.rotation, at.in_time_zone(zone))) unless slot
 
@@ -138,12 +143,32 @@ module Displays
 
     content = content.deep_stringify_keys
     content = extract(content) if content["url"]
+    board = board_for_post!(content["board"], displays, clearance) if content["board"]
     DisplayPost.transaction do
       displays.map do |display|
         display.posts.create!(author: author, realm: clearance, role: role, title: title, content: content,
                               priority: priority, until: Time.current + ttl, sentinel_request_id: request_id)
       end
-    end.each { |post| DisplayRenderJob.perform_later(post.display_id, post.source) if role == "screen" }
+    end.each { |post| DisplayRenderJob.perform_later(post.display_id, board ? "board:#{board.id}" : post.source) if role == "screen" }
+  end
+
+  # The board a post puts up: one the request may see, and every display may show.
+  def board_for_post!(name, displays, clearance)
+    board = DisplayBoard.find_by(name: name.to_s) or raise NotFound, "no board #{name} (display.boards has them)"
+    raise Forbidden, "#{name} is #{board.realm}, above this request's clearance (#{clearance})" if Display.rank(board.realm) > Display.rank(clearance)
+
+    displays.each do |display|
+      raise Forbidden, "#{name} is #{board.realm}, above #{display.label}'s realm (#{display.realm})" unless display.allows?(board.realm)
+    end
+    board
+  end
+
+  # Live posts on a display taken down: the author's own, or all of them for
+  # a person.
+  def clear_posts!(display, by:)
+    posts = display.posts.live.to_a
+    posts.select! { |post| post.author_id == by.id } unless by.kind == "human"
+    posts.each(&:clear!)
   end
 
   # A page for a reader: fetched the way http.get fetches (HTTP.md: the

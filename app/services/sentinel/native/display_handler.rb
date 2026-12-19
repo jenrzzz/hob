@@ -72,7 +72,7 @@ module Sentinel
       end
 
       def content
-        given = arguments.slice("markdown", "html", "image", "url").compact
+        given = arguments.slice(*given_options, "url").compact
         raise Displays::Invalid, "give exactly one of #{given_options.join(', ')}" unless given.size == 1
 
         given

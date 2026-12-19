@@ -6,7 +6,9 @@
 # above its display's realm: Displays.post! refuses one.
 #
 # content: { markdown } | { html } | { image: { data, media_type } }, and for
-# a reader, also { url, extracted: html } from a page hob fetched.
+# a reader, also { url, extracted: html } from a page hob fetched. On a
+# screen it may instead be { board: name }: that board, live, put up for a
+# while (its frame is the board's own, drawn as the rotation draws it).
 class DisplayPost < ApplicationRecord
   PRIORITIES = %w[interrupt rotate].freeze
   ROLES = Display::ROLES
@@ -31,6 +33,10 @@ class DisplayPost < ApplicationRecord
     "post:#{id}"
   end
 
+  def board_name
+    content["board"] if content.is_a?(Hash)
+  end
+
   def clear!
     update!(cleared_at: Time.current)
   end
@@ -40,7 +46,7 @@ class DisplayPost < ApplicationRecord
   end
 
   def as_json(*)
-    kind = (content.keys & %w[markdown html image url]).first
+    kind = (content.keys & %w[markdown html image url board]).first
     { id: id, display: display.name, role: role, title: title, priority: priority, realm: realm,
       author: author&.name, content: kind, until: self.until.iso8601, cleared_at: cleared_at&.iso8601,
       created_at: created_at&.iso8601 }
@@ -49,6 +55,11 @@ class DisplayPost < ApplicationRecord
   private
 
   def content_shape
+    if board_name
+      errors.add(:content, "board is only for a screen") unless role == "screen"
+      errors.add(:content, "a board post names the board and nothing else") unless content.keys == [ "board" ] && board_name.is_a?(String)
+      return
+    end
     if content.is_a?(Hash) && content.key?("url")
       errors.add(:content, "needs the page's extracted html") unless content["extracted"].is_a?(String)
       return

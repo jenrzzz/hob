@@ -343,10 +343,11 @@ way a browser is in BROWSE.md, but here the gate is actually enforced:
 
 | capability | kind | does |
 |---|---|---|
-| `display.list` | read | the displays the agent may post to: role, size, realm, `max_sleep`, next wake, what is showing (if cleared) |
+| `display.list` | read | the displays the agent may post to: role, size, realm, `max_sleep`, next wake, what is showing (if cleared); with the live posts on each display it may post to, their ids, and which are the agent's |
 | `display.show` | act | puts a post on one or more screens. Returns the post id, its preview, and when it will appear on each screen. |
 | `display.send` | act | adds a post to one or more readers: markdown, HTML, or a URL to extract. Returns when each reader next wakes. |
-| `display.clear` | act | takes down a post the agent made. A person's key can take down any post. |
+| `display.clear` | act | takes down posts by id, or every live post of the agent's on a display (a person's: every post) |
+| `display.show` with `board` | act | puts an existing board up live, as an interrupt for the post's ttl (e.g. the calendar for ten minutes); refused for a board the request can't see or above the display's realm, and it stands down if the board goes |
 | `display.preview` | read | renders content, widgets or a board at a display's size and returns the image without posting it, so an agent can check its layout first |
 | `display.boards` | read | the boards at or below the request's clearance, which rotations each is in, and which are the agent's |
 | `display.board.put` | act | makes or replaces a widget board the agent owns |

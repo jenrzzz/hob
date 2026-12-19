@@ -142,4 +142,42 @@ class DisplayCapabilitiesTest < ActiveSupport::TestCase
     assert_includes @limner.last["source"]["html"], "passport"
     assert_equal 0, DisplayBoard.count
   end
+
+  test "display.show puts a board up live for a while, then the rotation comes back" do
+    calendar = board!("calendar")
+    Displays.set_rotation!(@desk, [ { "board" => "calendar", "seconds" => 300 } ])
+    trip = ask!("display.board.put", { "name" => "trip", "widgets" => WIDGETS }, realm: "personal").result["board"]
+    post = ask!("display.show", { "displays" => [ "desk-trmnl" ], "board" => "trip", "ttl" => 600 }, realm: "personal").result["posts"].first
+    assert_equal [ "trip", "board" ], post.values_at("title", "content")
+
+    showing = Displays.now(@desk)
+    assert_equal "board:#{trip['id']}", showing.source
+    assert showing.remaining <= 600
+    assert_equal "board:#{calendar.id}", Displays.now(@desk, at: 11.minutes.from_now).source
+  end
+
+  test "a board post is refused for a board the request cannot see, and stands down if its board goes" do
+    board!("diary", realm: "intimate")
+    assert_match(/no board diary/, ask("display.show", { "displays" => [ "desk-trmnl" ], "board" => "diary" }, realm: "personal").error)
+
+    ask!("display.board.put", { "name" => "trip", "widgets" => WIDGETS }, realm: "personal")
+    ask!("display.show", { "displays" => [ "desk-trmnl" ], "board" => "trip" }, realm: "personal")
+    ask!("display.board.delete", { "name" => "trip" }, realm: "personal")
+    assert_equal "clock", Displays.now(@desk).source
+  end
+
+  test "display.clear with a display takes down only your own live posts there, and display.list shows their ids" do
+    mine = ask!("display.show", { "displays" => [ "desk-trmnl" ], "title" => "Hi", "markdown" => "hi" }, realm: "personal").result["posts"].first
+    skipsy, _ = agent("skipsy", clearance: "personal")
+    policy!(skipsy, "display.*", "allow")
+    theirs = ask!("display.show", { "displays" => [ "desk-trmnl" ], "title" => "Yo", "markdown" => "yo" }, agent: skipsy, realm: "personal").result["posts"].first
+
+    listed = ask!("display.list", {}, realm: "personal").result["displays"].find { |d| d["name"] == "desk-trmnl" }["posts"]
+    assert_equal [ [ mine["id"], true ], [ theirs["id"], false ] ], listed.map { |p| p.values_at("id", "yours") }
+
+    cleared = ask!("display.clear", { "display" => "desk-trmnl" }, realm: "personal").result["cleared"]
+    assert_equal [ mine["id"] ], cleared.map { |p| p["id"] }
+    assert DisplayPost.find(theirs["id"]).live?
+    assert_match(/give posts or a display/, ask("display.clear", {}, realm: "personal").error)
+  end
 end

@@ -8,8 +8,9 @@ module Sentinel
                          "unless a post interrupts) and readers (which receive documents as an EPUB at their next wake). " \
                          "`can_post` is whether this request's clearance may put something on it: anyone in the room can " \
                          "read a screen, so nothing above a display's realm goes on it. `showing` is what is up now, " \
-                         "when you may see it. Returns { displays: [{ name, model, roles, width, height, realm, max_sleep, " \
-                         "can_post, next_wake_at, last_seen_at, showing?, rotation? }], notice }.",
+                         "when you may see it, and `posts` the live posts on it (ids for display.clear; `yours` marks your own). " \
+                         "Returns { displays: [{ name, model, roles, width, height, realm, max_sleep, can_post, " \
+                         "next_wake_at, last_seen_at, showing?, rotation?, posts?: [{ id, title, priority, author, until, yours }] }], notice }.",
         "kind" => "read",
         "realm" => "household",
         "input_schema" => { "type" => "object", "properties" => {}, "additionalProperties" => false }
@@ -24,6 +25,10 @@ module Sentinel
           if display.allows?(request.realm)
             entry["rotation"] = display.rotation
             entry["showing"] = Displays.now(display).title if display.screen?
+            entry["posts"] = display.posts.live.includes(:author).order(:created_at).map do |post|
+              { "id" => post.id, "title" => post.title, "role" => post.role, "priority" => post.priority, "author" => post.author&.name,
+                "until" => post.until.iso8601, "yours" => post.author_id == request.principal.id }
+            end
           end
           entry
         end

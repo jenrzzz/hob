@@ -5,19 +5,26 @@ module Sentinel
       CAPABILITY = {
         "name" => "display.clear",
         "description" => "Take down posts before they expire: on a screen, the rotation comes back at its next wake; in a " \
-                         "reader, the document leaves its next delivery. Only posts you made, unless you are a person. " \
-                         "Returns { cleared: [#{POST_JSON}] }.",
+                         "reader, the document leaves its next delivery. Name the posts (ids from display.show, " \
+                         "display.send or display.list), or a display to take down every live post of yours on it. " \
+                         "Only posts you made, unless you are a person. Returns { cleared: [#{POST_JSON}] }.",
         "kind" => "act",
         "realm" => "household",
         "input_schema" => {
           "type" => "object",
-          "properties" => { "posts" => { "type" => "array", "items" => { "type" => "string" }, "minItems" => 1, "description" => "Post ids, from display.show or display.send" } },
-          "required" => %w[posts],
+          "properties" => {
+            "posts" => { "type" => "array", "items" => { "type" => "string" }, "minItems" => 1, "description" => "Post ids, from display.show, display.send or display.list" },
+            "display" => { "type" => "string", "description" => "Or a display: all your live posts on it" }
+          },
           "additionalProperties" => false
         }
       }.freeze
 
       def call
+        given = arguments.slice("posts", "display").compact
+        raise Displays::Invalid, "give posts or a display" unless given.size == 1
+        return { "cleared" => Displays.clear_posts!(display!(arguments["display"]), by: request.principal).map(&:as_json) } if arguments["display"]
+
         ids = Array(arguments["posts"]).map(&:to_s)
         posts = DisplayPost.where(id: ids).to_a
         missing = ids - posts.map(&:id)

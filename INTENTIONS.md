@@ -77,8 +77,8 @@ intention  { id, name, whose, title, direction, threshold, unit, measure, stake,
 
 verdict    { id, intention, week, week_ends, value, outcome: kept | broken | unmeasured,
              threshold, direction, unit, stake_owed, currency,
-             stake_state: none | logged | owed | paid | waived | defaulted,
-             stake_due_at, dispute, ruling: { ruling, by, reason }, paid_to, receipt, failed_attempts,
+             stake_state: none | logged | owed | paid | waived | burning | burned | defaulted,
+             stake_due_at, dispute, ruling: { ruling, by, reason }, paid_to, receipt, burn_tx, failed_attempts,
              evidence, judged_by, judged_at, realm }
 ```
 
@@ -159,9 +159,9 @@ then least paid this year, goes first.
 ```
 broken verdict ──▶ owed ──(24 h)──▶ payable ──▶ paid
                     │                   │
-                    │ dispute           └──(3 days of failed forms)──▶ defaulted
-                    ▼
-              held for the arbiter, at most 72 h from the verdict
+                    │ dispute           └──(3 days of failed forms)──▶ burning ──▶ burned
+                    ▼                                                   │
+              held for the arbiter, at most 72 h from the verdict      └─ could not burn ──▶ defaulted
                     │
         waive ──▶ waived          uphold, or no ruling ──▶ payable
 ```
@@ -208,9 +208,37 @@ shown at all.
 
 A `failed` report is written on the verdict and the sweep tries again six
 hours later, at the next recipient when there is one. Three days past due
-with no form taking it, the stake is **defaulted**: the person, the
-witnesses and the arbiter are told it is still owed and to collect it by
+with no form taking it, the stake is **burned** (below). Only when it
+cannot be burned either is it **defaulted**: the person, the witnesses and
+the arbiter are told why, that it is still owed, and to collect it by
 hand. A page that changed is never what lets the person off.
+
+### Burning it
+
+When the forms run out, hob sends the stake as USDC on Base from a
+**burn wallet** to `0x000000000000000000000000000000000000dEaD`, an
+address nobody holds the key to. Nobody gets it. No agent and no page is
+involved: the sweep (`Intentions::Burn`) signs and sends one ERC-20
+transfer itself.
+
+- **Written before it is sent.** The signed transaction, its hash and its
+  nonce go on the verdict (`burning`) before it is broadcast. From then on
+  it is only ever sent again as it is, never signed afresh, so it can land
+  once at most. Each sweep reads the chain: when it lands the stake is
+  `burned` and everyone watching gets the transaction's link.
+- **Not while a payment may be going through.** If the payer still holds
+  the payment mission, or a session it typed the card into is still open,
+  the burn waits. If that lasts a day past the deadline the stake is
+  `defaulted` instead, because spending twice is worse than waiting.
+- **What makes it default:** no `HOB_STAKE_BURN_KEY`; a stake not in USD;
+  the weekly cap (burns count against it like payments); a wallet short of
+  USDC or of ETH for gas; a node on the wrong chain; the chain rejecting
+  the transfer; another transaction from the wallet taking its nonce; or
+  the node not answering for a day.
+
+The signing is hob's own (`app/services/evm`: Keccak-256, RLP, secp256k1
+through OpenSSL, EIP-1559). Its tests hold vectors checked against
+ethers.js.
 
 ### Arming it
 
@@ -219,13 +247,27 @@ HOB_STAKE_CARD='{"number":"...","exp_month":7,"exp_year":2029,"cvc":"...","zip":
 HOB_STAKE_CONTRIBUTOR='{"first_name":"...","last_name":"...","email":"...","phone":"...","address":"...",
                         "city":"...","state":"..","zip":"...","employer":"...","occupation":"..."}'
 HOB_STAKE_WEEKLY_CAP=100
+HOB_STAKE_BURN_KEY=<64 hex digits>        # optional: burn what no form takes
+HOB_STAKE_BURN_RPC=https://mainnet.base.org   # optional: the node, this by default
 ```
 
-On the **web** app only (it is where capabilities run), as runtime
-secrets. The card should be one made for this and nothing else, with its
-own hard limit: that limit is the real fence, and `HOB_STAKE_WEEKLY_CAP`
-(the most paid in any 7 days) is the second. Without both a card and a
+As runtime secrets, on the app that uses each. The card and contributor
+go on the **web** app only: capabilities run there, so it is where the
+card is typed. The weekly cap goes on **both** web and **jobs**: the sweep
+runs in jobs and reads it. The burn key (and its RPC) goes on **jobs**
+only, where the sweep burns.
+
+The card should be one made for this and nothing else, with its own hard
+limit: that limit is the real fence, and `HOB_STAKE_WEEKLY_CAP` (the most
+paid or burned in any 7 days) is the second. Without both a card and a
 cap, hob is not armed and every stake is `logged`.
+
+The burn wallet is the same idea in USDC: make a key for it and nothing
+else (`bin/rails hob:intentions:burn_wallet` prints one and its address),
+set the key, and send the address USDC on Base and a little ETH for gas
+(a transfer costs a fraction of a cent). Its balance is its fence: hob
+never burns more than the wallet holds. `hob:intentions:stakes` shows the
+address and what it holds.
 
 ```
 bin/rails "hob:intentions:recipient[badpac,https://secure.example.org/donate]" TITLE='Bad PAC' DOMAINS=pay.example.com YEARLY_CAP=200
@@ -254,8 +296,15 @@ point is that nobody is asked.
   card's own limit is what bounds a mistyped amount.
 - **Forms differ.** A captcha, a card field inside a frame the snapshot
   cannot reach, or a processor on a domain nobody listed ends in `failed`,
-  and after three days in `defaulted`. Try each recipient's form by hand
+  and after three days in a burn (or `defaulted`). Try each recipient's form by hand
   before trusting it with a stake.
+- **A burn is public and permanent.** The transfer is on Base for anyone
+  to see, from the burn wallet's address. Nobody can take it back,
+  including hob.
+- **The burn key sits in the web app's environment**, like the card. Keep
+  in the wallet only what a few weeks of stakes need.
+- **USDC is Circle's.** It can freeze an address. If it ever froze the
+  burn wallet, burns would be rejected and the stakes defaulted.
 - **The declarations are the person's.** A contribution form asks the
   giver to affirm things (citizenship, own funds, not a federal
   contractor). The payer ticks them on the person's standing instruction,

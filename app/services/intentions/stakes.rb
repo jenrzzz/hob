@@ -10,8 +10,9 @@ module Intentions
   # browser and fills it. The card is hob's to type: the payer names the
   # field and never sees the value (Browse.type_secret). A form that fails
   # is tried again, at another recipient when there is one, until DEADLINE
-  # after it fell due; then the stake is `defaulted` and everyone watching
-  # is told to collect it by hand.
+  # after it fell due; then the stake is burned (Intentions::Burn) when hob
+  # holds a burn wallet, and otherwise `defaulted`, with everyone watching
+  # told to collect it by hand.
   #
   # Nothing is paid unless hob is armed: a card (HOB_STAKE_CARD) and a
   # weekly cap (HOB_STAKE_WEEKLY_CAP) are both set. The cap here is a
@@ -167,15 +168,47 @@ module Intentions
 
     # -- paying ----------------------------------------------------------------
 
-    # Run by StakeSweepJob. Queues a payment mission for each stake that has
-    # fallen due, and defaults the ones no form would take.
-    # -> { queued: [verdict ids], defaulted: [verdict ids] }
+    # Run by StakeSweepJob. Watches the burns that are out, queues a payment
+    # mission for each stake that has fallen due, and burns or defaults the
+    # ones no form would take.
+    # -> { queued, burning, burned, defaulted: [verdict ids] }
     def sweep!(now: Time.current)
-      report = { "queued" => [], "defaulted" => [] }
+      report = { "queued" => [], "burning" => [], "burned" => [], "defaulted" => [] }
+      exclusively { sweep_into(report, now) } || report
+    end
+
+    # One sweep at a time, so two never sign a burn for the same stake or the
+    # same nonce: a session advisory lock (as PersonaLife#exclusively). A
+    # sweep that finds one running leaves it to finish. -> the block's value,
+    # or nil when another sweep holds the lock
+    def exclusively
+      connection = ActiveRecord::Base.connection
+      # Never from the query cache: a cached "true" is a lock not taken.
+      return nil unless connection.uncached { connection.select_value("SELECT pg_try_advisory_lock(hashtext('stakes:sweep'))") }
+
+      begin
+        yield
+      ensure
+        connection.uncached { connection.select_value("SELECT pg_advisory_unlock(hashtext('stakes:sweep'))") }
+      end
+    end
+
+    def sweep_into(report, now)
+      IntentionVerdict.where(stake_state: "burning").includes(intention: :principal).find_each do |verdict|
+        case (result = Burn.check!(verdict))
+        when :burned
+          burned!(verdict, now)
+          report["burned"] << verdict.id
+        when :waiting then nil
+        else
+          default!(verdict, "It could not be burned: #{result}.")
+          report["defaulted"] << verdict.id
+        end
+      end
       IntentionVerdict.owed.where(stake_due_at: ..now).includes(intention: :principal).find_each do |verdict|
         if now > verdict.stake_due_at + DEADLINE
-          default!(verdict)
-          report["defaulted"] << verdict.id
+          outcome = give_up!(verdict, now)
+          report[outcome] << verdict.id if report.key?(outcome)
         elsif (mission = queue_payment(verdict, now))
           report["queued"] << verdict.id
           Rails.logger.info("stakes: mission #{mission.id} to pay verdict #{verdict.id}")
@@ -259,7 +292,10 @@ module Intentions
 
       agent = payer
       return Rails.logger.warn("stakes: verdict #{verdict.id} is due and nobody pays (hob:intentions:watch names the payer)") if agent.nil?
-      return Rails.logger.warn("stakes: verdict #{verdict.id} is due and hob is not armed") unless armed?
+      # The sweep runs in the jobs app, which holds no card (the payer's
+      # capabilities, on the web app, type it): the cap, set on both, is what
+      # it can see of being armed.
+      return Rails.logger.warn("stakes: verdict #{verdict.id} is due and HOB_STAKE_WEEKLY_CAP is not set here") unless weekly_cap.positive?
 
       mission = Mission.create!(assignee: agent, title: MISSION_TITLE, brief: MISSION_BRIEF, realm: verdict.realm,
                                 payload: { "kind" => "stake", "verdict" => verdict.id, "intention" => verdict.intention.name })
@@ -267,12 +303,59 @@ module Intentions
       mission
     end
 
-    def default!(verdict)
+    # No form took it in DEADLINE. Burn it, unless a payment may still be
+    # going through (a mission the payer holds, or a session it typed the
+    # card into): spending twice is worse than waiting. -> "burning",
+    # "defaulted", or nil while it waits
+    def give_up!(verdict, now)
+      if paying?(verdict)
+        return nil unless now > verdict.stake_due_at + DEADLINE + Burn::PATIENCE
+
+        default!(verdict, "A payment was still under way after #{(DEADLINE + Burn::PATIENCE).inspect}, so it was not burned in case that payment went through.")
+        return "defaulted"
+      end
+
+      cancel_mission(verdict)
+      case (result = Burn.start!(verdict, spent: spent_this_week, cap: weekly_cap, now: now))
+      when :burning
+        tell(verdict, watchers(verdict), "burning",
+             "#{headline(verdict)}: no form would take it in #{DEADLINE.inspect}, so hob is burning it: " \
+             "#{Intentions.number(verdict.stake_owed)} USDC to an address nobody can spend from. #{Burn.link(verdict)}")
+        "burning"
+      when :waiting
+        return nil unless now > verdict.stake_due_at + DEADLINE + Burn::PATIENCE
+
+        default!(verdict, "It could not be burned: the burn wallet's node did not answer for #{Burn::PATIENCE.inspect}.")
+        "defaulted"
+      else
+        default!(verdict, "It could not be burned: #{result}.")
+        "defaulted"
+      end
+    end
+
+    def paying?(verdict)
+      mission = verdict.stake_mission_id && Mission.find_by(id: verdict.stake_mission_id)
+      mission&.status == "leased" || BrowseSession.open.where(purpose: "#{PURPOSE}:#{verdict.id}").exists?
+    end
+
+    def burned!(verdict, now)
+      verdict.update!(stake_state: "burned", stake_settled_at: now,
+                      stake_receipt: verdict.stake_receipt.merge("text" => "Burned #{Intentions.number(verdict.stake_owed)} USDC: #{Burn.link(verdict)}"))
+      tell(verdict, watchers(verdict), "burned", "#{headline(verdict)} was burned. #{Burn.link(verdict)}")
+    end
+
+    def default!(verdict, why = nil)
       verdict.update!(stake_state: "defaulted", stake_settled_at: Time.current)
       cancel_mission(verdict)
       tell(verdict, watchers(verdict), "defaulted",
-           "#{headline(verdict)} could not be paid: no form would take it in #{DEADLINE.inspect}. " \
-           "#{verdict.intention.principal.name} still owes it. Collect it by hand.")
+           [ "#{headline(verdict)} could not be paid: no form would take it in #{DEADLINE.inspect}.", why,
+             "#{verdict.intention.principal.name} still owes it. Collect it by hand." ].compact.join(" "))
+    end
+
+    # What hob has spent on stakes in the last 7 days, burns included.
+    def spent_this_week
+      IntentionVerdict.where(stake_state: %w[paid burned], stake_settled_at: 7.days.ago..)
+                      .or(IntentionVerdict.where(stake_state: "burning")).sum(:stake_owed)
     end
 
     def cancel_mission(verdict)
@@ -296,7 +379,7 @@ module Intentions
       raise Invalid, "this stake is not due until #{verdict.stake_due_at.utc.iso8601}" unless verdict.payable?
       raise Invalid, "hob is not armed to pay: it needs a card and a weekly cap" unless armed?
 
-      spent = IntentionVerdict.where(stake_state: "paid", stake_settled_at: 7.days.ago..).sum(:stake_owed)
+      spent = spent_this_week
       if cap && spent + verdict.stake_owed > weekly_cap
         raise Invalid, "paying #{Intentions.number(verdict.stake_owed)} would pass the weekly cap of #{Intentions.number(weekly_cap)} " \
                        "(#{Intentions.number(spent)} paid in the last 7 days)"

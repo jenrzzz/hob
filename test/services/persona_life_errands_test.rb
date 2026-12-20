@@ -79,7 +79,7 @@ class PersonaLifeErrandsTest < ActiveSupport::TestCase
     end
 
     @fake.reply("hi")
-    ChatTurn.new(conversation: @home, branch: @home.branch, persona: @mel, content: "hey").call
+    travel_to(NOW) { ChatTurn.new(conversation: @home, branch: @home.branch, persona: @mel, content: "hey").call }
     assert_match(/Done, since you said you would:\n  - write the starlite note \(~\/workshop\/notes\/starlite\.md\)/,
                  @fake.calls.last.system)
 

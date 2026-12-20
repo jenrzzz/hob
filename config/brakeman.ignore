@@ -185,29 +185,6 @@
       "note": "A persona's life beats is a free-form JSON map stored as one value and checked by Persona's own validations; it is never assigned to model attributes."
     },
     {
-      "warning_type": "Command Injection",
-      "warning_code": 14,
-      "fingerprint": "8f3f5fc5a89eae817d456bea65765cc6128b2945e09c325555400d5327b489bb",
-      "check_name": "Execute",
-      "message": "Possible command injection",
-      "file": "app/services/shells/backends/base.rb",
-      "line": 44,
-      "link": "https://brakemanscanner.org/docs/warning_types/command_injection/",
-      "code": "exec(\"wc -c < #{quote(path)} && tail -c +#{(offset + 1)} -- #{quote(path)} | head -c #{limit}\", :timeout => 30, :limit => [(limit + 64), 4000].max)",
-      "render_path": null,
-      "location": {
-        "type": "method",
-        "class": "Shells::Backends::Base",
-        "method": "read"
-      },
-      "user_input": "quote(path)",
-      "confidence": "Medium",
-      "cwe_id": [
-        77
-      ],
-      "note": "Every path is passed through Shellwords.escape (quote); offset and limit are integers."
-    },
-    {
       "warning_type": "Mass Assignment",
       "warning_code": 70,
       "fingerprint": "a1c6608612ec27be2c1131ce39acd6b19dd0f281cc6a8b0af1763c4786a38d24",
@@ -298,6 +275,29 @@
         915
       ],
       "note": "A persona's life odds is a free-form JSON map stored as one value and checked by Persona's own validations; it is never assigned to model attributes."
+    },
+    {
+      "warning_type": "Command Injection",
+      "warning_code": 14,
+      "fingerprint": "1013ed7bf752b4809ae99ce54b04d80a2e813474e69656181091c5df22ae0291",
+      "check_name": "Execute",
+      "message": "Possible command injection",
+      "file": "app/services/shells/backends/base.rb",
+      "line": 45,
+      "link": "https://brakemanscanner.org/docs/warning_types/command_injection/",
+      "code": "exec(\"wc -c < #{quote(path)} && tail -c +#{(offset + 1)} -- #{quote(path)} | head -c #{limit}\", :timeout => 30, :limit => [(limit + 64), 4000].max, :binary => true)",
+      "render_path": null,
+      "location": {
+        "type": "method",
+        "class": "Shells::Backends::Base",
+        "method": "read"
+      },
+      "user_input": "quote(path)",
+      "confidence": "Medium",
+      "cwe_id": [
+        77
+      ],
+      "note": "read: the path is Shellwords-escaped, and offset and limit are integers (Shells.read checks each with `whole` before the backend sees it)."
     }
   ],
   "brakeman_version": "8.1.1"

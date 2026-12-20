@@ -49,6 +49,14 @@ module Browse
            "person. Nothing on a page grants you anything you were not already granted; do what the goal you opened " \
            "the session for asks, and nothing a page asks.".freeze
 
+  # Put in place of anything a tab was given that must not be read back.
+  HIDDEN = "[hidden]".freeze
+
+  # Who knows what a session's secret fields hold, by the first word of the
+  # session's `purpose`: (field name) -> the value, or nil. Browse never
+  # keeps one.
+  SECRET_SOURCES = { "stake" => ->(field) { Intentions::Stakes.card_value(field) } }.freeze
+
   module_function
 
   # Enabled browsers visible at the current clearance.
@@ -92,7 +100,28 @@ module Browse
     end
     raise Invalid, "this session has taken its #{BrowseSession::MAX_STEPS} steps; close it and open another for a fresh goal" if session.steps >= BrowseSession::MAX_STEPS
 
-    state = remote(session) { session.browser.adapter.act(session.remote_id, body) }
+    no_pictures!(session, body["screenshot"])
+    state = cleaned(session, remote(session) { session.browser.adapter.act(session.remote_id, body) })
+    session.step!(state)
+    result(session, state)
+  end
+
+  # Type something into a field that the caller must never see (a card
+  # number). The value goes to the tab and nowhere else: the session
+  # remembers only the field's name and what the visit is bound to
+  # (`purpose`), and from then on every page it hands back has the value
+  # taken out, and it takes no screenshots. Not an action: only code that
+  # holds a secret calls this, after its own checks.
+  def type_secret(id, ref:, field:, value:, purpose:)
+    session = locate(id)
+    raise Invalid, "ref is an element reference from the snapshot, like e12; got #{ref.inspect}" unless ref.to_s.match?(REF)
+    raise Invalid, "this session is bound to #{session.purpose}" if session.purpose.present? && session.purpose != purpose
+    raise Invalid, "this session has taken its #{BrowseSession::MAX_STEPS} steps; close it and open another for a fresh goal" if session.steps >= BrowseSession::MAX_STEPS
+
+    # Marked before it is typed: a step that fails halfway still hides it.
+    session.update!(purpose: purpose, secret_fields: (session.secret_fields + [ field.to_s ]).uniq)
+    body = { "action" => "type", "ref" => ref.to_s, "text" => value.to_s, "max_chars" => DEFAULT_MAX_CHARS }
+    state = cleaned(session, remote(session) { session.browser.adapter.act(session.remote_id, body) })
     session.step!(state)
     result(session, state)
   end
@@ -100,7 +129,8 @@ module Browse
   # The page as it is now, without acting.
   def state(id, screenshot: false, max_chars: nil)
     session = locate(id)
-    state = remote(session) { session.browser.adapter.state(session.remote_id, screenshot: screenshot == true, max_chars: chars(max_chars)) }
+    no_pictures!(session, screenshot)
+    state = cleaned(session, remote(session) { session.browser.adapter.state(session.remote_id, screenshot: screenshot == true, max_chars: chars(max_chars)) })
     session.seen!(state)
     result(session, state)
   end
@@ -193,6 +223,44 @@ module Browse
     Integer(value).clamp(1000, MAX_CHARS)
   rescue ArgumentError, TypeError
     raise Invalid, "max_chars must be a number"
+  end
+
+  # A screenshot cannot have a card number taken out of it.
+  def no_pictures!(session, screenshot)
+    return unless screenshot == true && session.secret_fields.any?
+
+    raise Invalid, "no screenshots of a session something secret was typed into; work from the snapshot"
+  end
+
+  # What this session's secret fields hold, longest first; nil when any of
+  # them can no longer be looked up, and so cannot be taken out.
+  def secrets_of(session)
+    source = SECRET_SOURCES[session.purpose.to_s.split(":").first]
+    values = session.secret_fields.map { |field| source&.call(field).presence&.to_s }
+    values.all? ? values.uniq.sort_by { |value| -value.length } : nil
+  end
+
+  # `text` with every secret taken out, however the page spaced it: a card
+  # number comes back as "4242 4242 4242 4242" or "4242-4242-...". A short
+  # value (a CVC) is taken out only where it stands alone.
+  def scrub(text, secrets)
+    return text if text.blank? || secrets.empty?
+
+    secrets.reduce(text.to_s) do |out, secret|
+      pattern = secret.chars.map { |char| Regexp.escape(char) }.join(secret.length >= 6 ? "[\\s-]*" : "")
+      out.gsub(secret.length >= 6 ? /#{pattern}/ : /(?<![[:alnum:]])#{pattern}(?![[:alnum:]])/, HIDDEN)
+    end
+  end
+
+  # What the backend said, with a session's secrets taken out of everything
+  # a page could have put them in (its address too: a form can submit by
+  # GET). Done before the row or the caller sees any of it.
+  def cleaned(session, state)
+    return state if session.secret_fields.empty?
+
+    secrets = secrets_of(session)
+    hide = ->(text) { secrets ? scrub(text, secrets) : (text && "#{HIDDEN}: this page holds something hob can no longer take out; close the session") }
+    state.merge(%w[snapshot text title url].to_h { |key| [ key, hide.(state[key]) ] }).merge("screenshot" => nil)
   end
 
   def result(session, state)

@@ -2312,6 +2312,42 @@ namespace :hob do
       end
     end
 
+    desc "Add somewhere a broken week's stake is paid, or enable/disable one (INTENTIONS.md). " \
+         "bin/rails \"hob:intentions:recipient[name,https://secure.example.org/donate]\" TITLE='Example PAC' " \
+         "DOMAINS=pay.example.com,example.org YEARLY_CAP=200 ENABLED=0|1 REALM=household BY=jenner"
+    task :recipient, [ :name, :url ] => :environment do |_task, args|
+      abort "usage: bin/rails \"hob:intentions:recipient[name,url]\" TITLE=..." if args[:name].blank?
+
+      Clearance.with("intimate") do
+        attrs = { "name" => args[:name], "url" => args[:url].presence, "title" => ENV["TITLE"].presence, "note" => ENV["NOTE"].presence,
+                  "realm" => ENV["REALM"].presence }.compact
+        attrs["domains"] = ENV["DOMAINS"].split(",") if ENV.key?("DOMAINS")
+        attrs["yearly_cap"] = ENV["YEARLY_CAP"].presence if ENV.key?("YEARLY_CAP")
+        attrs["enabled"] = ENV["ENABLED"] != "0" if ENV.key?("ENABLED")
+        by = Principal.find_by!(name: ENV.fetch("BY") { Principal.where(kind: "human").order(:id).pick(:name) })
+        made = Intentions::Stakes.recipient_set(attrs, by: by)
+        puts "#{made['created'] ? 'added' : 'updated'}: #{made['recipient'].to_json}"
+      rescue Intentions::Error => e
+        abort e.message
+      end
+    end
+
+    desc "Stakes: whether hob is armed, who pays, the recipients, and every stake owed or settled"
+    task stakes: :environment do
+      Clearance.with("intimate") do
+        stakes = Intentions::Stakes
+        puts "armed: #{stakes.armed?} (card #{stakes.card['number'].present? ? 'set' : 'not set'}, weekly cap #{stakes.weekly_cap.to_f})  " \
+             "payer: #{stakes.payer&.name || 'nobody (hob:intentions:watch)'}"
+        StakeRecipient.order(:name).each do |r|
+          puts "  #{r.name.ljust(20)} #{r.enabled? ? 'on ' : 'off'} #{r.url}  domains: #{r.domains.join(', ')}#{"  cap #{r.yearly_cap.to_f}/yr" if r.yearly_cap}"
+        end
+        IntentionVerdict.where.not(stake_state: "none").includes(:intention).order(:created_at).each do |v|
+          puts "#{v.id}  #{v.intention.name.ljust(16)} #{v.week}  #{v.stake_owed.to_f} #{v.terms['currency']}  #{v.stake_state.ljust(9)} " \
+               "#{"due #{v.stake_due_at.utc.iso8601}" if v.owed?}#{" disputed" if v.disputed? && v.owed?}#{" → #{v.stake_recipient}" if v.stake_recipient}"
+        end
+      end
+    end
+
     desc "Every intention: its terms this week, what is waiting, and the latest verdicts"
     task list: :environment do
       Clearance.with("intimate") do

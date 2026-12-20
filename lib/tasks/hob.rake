@@ -2338,6 +2338,12 @@ namespace :hob do
         stakes = Intentions::Stakes
         puts "armed: #{stakes.armed?} (card #{stakes.card['number'].present? ? 'set' : 'not set'}, weekly cap #{stakes.weekly_cap.to_f})  " \
              "payer: #{stakes.payer&.name || 'nobody (hob:intentions:watch)'}"
+        wallet = Intentions::Burn.wallet
+        burn = if wallet.nil? then "not armed (HOB_STAKE_BURN_KEY; a stake no form takes is defaulted)"
+        elsif wallet["error"] then "#{wallet['address']} (#{wallet['error']})"
+        else "#{wallet['address']} holds #{wallet['usdc'].to_f} USDC and #{wallet['eth'].to_f} ETH on Base"
+        end
+        puts "burn: #{burn}"
         StakeRecipient.order(:name).each do |r|
           puts "  #{r.name.ljust(20)} #{r.enabled? ? 'on ' : 'off'} #{r.url}  domains: #{r.domains.join(', ')}#{"  cap #{r.yearly_cap.to_f}/yr" if r.yearly_cap}"
         end
@@ -2346,6 +2352,14 @@ namespace :hob do
                "#{"due #{v.stake_due_at.utc.iso8601}" if v.owed?}#{" disputed" if v.disputed? && v.owed?}#{" → #{v.stake_recipient}" if v.stake_recipient}"
         end
       end
+    end
+
+    desc "A new key for the burn wallet (INTENTIONS.md, \"Burning it\"): set it as HOB_STAKE_BURN_KEY, then fund the address"
+    task burn_wallet: :environment do
+      key = Evm::Key.generate
+      puts "address:            #{key.address}"
+      puts "HOB_STAKE_BURN_KEY: #{key.private_hex}"
+      puts "Fund the address on Base with USDC and a little ETH for gas. Whoever holds the key can spend the wallet."
     end
 
     desc "Every intention: its terms this week, what is waiting, and the latest verdicts"

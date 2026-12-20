@@ -6,6 +6,60 @@ require "test_helper"
 class StakesTest < ActiveSupport::TestCase
   CARD = { "number" => "4242424242424242", "exp_month" => 7, "exp_year" => 2029, "cvc" => "314", "zip" => "97201", "name" => "T Ester" }.freeze
   FORM = "https://secure.badpac.test/donate".freeze
+  NOTHING = { "queued" => [], "burning" => [], "burned" => [], "defaulted" => [] }.freeze
+  BURN_KEY = "0x4c0883a69102937d6231471b5dbb6204fe5129617082792ae468d01a3f362318".freeze
+  WALLET = "0x2c7536E3605D9C16a7a3D7b1898e529396a65c23".freeze
+
+  # Base, as far as a burn asks of it.
+  class FakeChain
+    attr_accessor :chain_id, :usdc, :eth, :mined, :pending, :status, :down
+    attr_reader :sent
+
+    def initialize
+      @chain_id = 8453
+      @usdc = 500 * 10**6
+      @eth = 10**15
+      @mined = 3        # the wallet's nonce in the latest block
+      @pending = 3
+      @status = nil     # the receipt's status once a sent transaction lands
+      @sent = []
+      @receipts = {}
+    end
+
+    def land!(status = "0x1")
+      tx = Evm.hex(Evm::Keccak.digest(Evm.bytes(@sent.last)))
+      @receipts[tx] = { "transactionHash" => tx, "status" => status }
+      @mined += 1
+    end
+
+    def call(method, *params)
+      raise Evm::Error, "#{method}: Errno::ECONNREFUSED reaching the node" if down
+
+      case method
+      when "eth_chainId" then Evm.quantity(chain_id)
+      when "eth_call"
+        selector = params.first[:data][2, 8]
+        Evm.quantity({ "313ce567" => 6, "70a08231" => usdc }.fetch(selector))
+      when "eth_getBalance" then Evm.quantity(eth)
+      when "eth_getTransactionCount" then Evm.quantity(params.last == "pending" ? pending : mined)
+      when "eth_estimateGas" then Evm.quantity(52_000)
+      when "eth_maxPriorityFeePerGas" then Evm.quantity(1_000_000)
+      when "eth_getBlockByNumber" then { "baseFeePerGas" => Evm.quantity(5_000_000) }
+      when "eth_getTransactionReceipt" then @receipts[params.first]
+      when "eth_sendRawTransaction"
+        raise Evm::Rpc::RpcError.new(-32000, "already known") if @sent.include?(params.first)
+
+        @sent << params.first
+        @pending += 1
+        Evm.hex(Evm::Keccak.digest(Evm.bytes(params.first)))
+      else raise "the fake chain does not know #{method}"
+      end
+    end
+
+    def integer(method, *params) = Integer(call(method, *params), 16)
+
+    def read(to, data) = Integer(call("eth_call", { to: to, data: Evm.hex(data) }, "latest"), 16)
+  end
 
   setup do
     travel_to Time.utc(2026, 12, 16, 12)                   # Wednesday; the week of Monday 2026-12-14
@@ -32,7 +86,8 @@ class StakesTest < ActiveSupport::TestCase
   teardown do
     Notify.transport = nil
     Browse::Backends::Fake.reset!
-    %w[HOB_STAKE_CARD HOB_STAKE_WEEKLY_CAP HOB_STAKE_CONTRIBUTOR].each { |key| ENV.delete(key) }
+    Intentions::Burn.node = nil
+    %w[HOB_STAKE_CARD HOB_STAKE_WEEKLY_CAP HOB_STAKE_CONTRIBUTOR HOB_STAKE_BURN_KEY].each { |key| ENV.delete(key) }
   end
 
   def recipient(name, url, **more)
@@ -86,7 +141,7 @@ class StakesTest < ActiveSupport::TestCase
     assert_equal [ "owed", Time.utc(2026, 12, 22, 9) ], [ verdict.stake_state, verdict.stake_due_at ]
     assert_match(/50 USD is owed, and is paid after Tuesday 09:00 unless marley waives it/, @sent.find { |s| s[0] == "tester" }[2])
     assert_equal %w[marley tester], @sent.map(&:first).sort
-    assert_equal({ "queued" => [], "defaulted" => [] }, stakes.sweep!)
+    assert_equal(NOTHING, stakes.sweep!)
     assert_match(/not due until/, assert_raises(Intentions::Invalid) { stakes.start({ "verdict" => verdict.id }, by: @skipsy) }.message)
 
     Intention.sole.verdicts.delete_all
@@ -109,7 +164,7 @@ class StakesTest < ActiveSupport::TestCase
     waived = stakes.rule({ "verdict" => verdict.id, "ruling" => "waive", "reason" => "Tessa says it was the kids." }, by: @marley)["verdict"]
     assert_equal [ "waived", "waived", "marley" ], [ waived["stake_state"], *waived["ruling"].values_at("ruling", "by") ]
     travel_to Time.utc(2026, 12, 30, 9)
-    assert_equal({ "queued" => [], "defaulted" => [] }, stakes.sweep!)
+    assert_equal(NOTHING, stakes.sweep!)
     assert_match(/nothing is owed/, assert_raises(Intentions::Invalid) { stakes.rule({ "verdict" => verdict.id, "ruling" => "uphold", "reason" => "x" }, by: @marley) }.message)
   end
 
@@ -219,7 +274,9 @@ class StakesTest < ActiveSupport::TestCase
     assert_empty stakes.sweep!["queued"], "not again within six hours"
 
     travel_to Time.utc(2026, 12, 22, 16)
+    ENV.delete("HOB_STAKE_CARD") # the jobs app, where the sweep runs, holds no card
     assert_equal [ verdict.id ], stakes.sweep!["queued"]
+    ENV["HOB_STAKE_CARD"] = CARD.to_json
     assert_equal "worsepac", pay(verdict) { stakes.start({ "verdict" => verdict.id }, by: @skipsy) }.dig("recipient", "name")
 
     ENV["HOB_STAKE_WEEKLY_CAP"] = "40"
@@ -227,10 +284,125 @@ class StakesTest < ActiveSupport::TestCase
 
     @sent.clear
     travel_to Time.utc(2026, 12, 25, 9, 1)
-    assert_equal({ "queued" => [], "defaulted" => [ verdict.id ] }, stakes.sweep!)
+    assert_equal(NOTHING.merge("defaulted" => [ verdict.id ]), stakes.sweep!)
     assert_equal [ "defaulted", "cancelled" ], [ verdict.reload.stake_state, Mission.order(:created_at).last.status ]
     assert_equal %w[marley skipsy tester], @sent.map(&:first).sort
     assert_match(/Collect it by hand/, @sent.first[2])
+  end
+
+  # The latest notice of a stake's turn, to anyone.
+  def told(what)
+    @sent.reverse.find { |_, title, _| title == "hob: stake #{what}" }&.last
+  end
+
+  # A stake whose forms all failed, at the deadline.
+  def forms_ran_out(chain = FakeChain.new)
+    ENV["HOB_STAKE_BURN_KEY"] = BURN_KEY
+    Intentions::Burn.node = chain
+    verdict = broken
+    travel_to Time.utc(2026, 12, 22, 9, 5)
+    stakes.sweep!
+    pay(verdict) { stakes.settle({ "verdict" => verdict.id, "outcome" => "failed", "recipient" => "badpac", "receipt" => "A captcha." }, by: @skipsy) }
+    Mission.where(status: "queued").update_all(status: "completed")
+    @sent.clear
+    travel_to Time.utc(2026, 12, 25, 9, 1)
+    verdict
+  end
+
+  test "a stake no form would take is burned: written down, sent once, and settled when it lands" do
+    chain = FakeChain.new
+    verdict = forms_ran_out(chain)
+
+    assert_equal NOTHING.merge("burning" => [ verdict.id ]), stakes.sweep!
+    verdict.reload
+    assert_equal [ "burning", "burn", 3, WALLET, 50_000_000 ], [ verdict.stake_state, verdict.stake_recipient, *verdict.stake_receipt.values_at("nonce", "from", "units") ]
+    assert_equal [ verdict.stake_receipt["raw"] ], chain.sent
+    assert_equal verdict.stake_receipt["tx"], Evm.hex(Evm::Keccak.digest(Evm.bytes(chain.sent.sole)))
+    assert_includes chain.sent.sole, "a9059cbb#{'0' * 24}000000000000000000000000000000000000dead#{(50_000_000).to_s(16).rjust(64, '0')}"
+    assert_equal %w[marley skipsy tester], @sent.map(&:first).sort
+    assert_match(%r{hob is burning it: 50 USDC to an address nobody can spend from. https://basescan.org/tx/0x\h{64}}, told("burning"))
+    assert_equal "burning", verdict.as_json["stake_state"]
+
+    @sent.clear
+    travel 15.minutes
+    assert_equal NOTHING, stakes.sweep!, "not landed yet: it is sent again as it was, never re-signed"
+    assert_equal 1, chain.sent.size
+
+    chain.land!
+    travel 15.minutes
+    assert_equal NOTHING.merge("burned" => [ verdict.id ]), stakes.sweep!
+    assert_equal [ "burned", verdict.stake_receipt["tx"] ], verdict.reload.as_json.values_at("stake_state", "burn_tx")
+    assert_match(/Burned 50 USDC/, verdict.as_json["receipt"])
+    assert_match(/was burned/, told("burned"))
+    assert_equal NOTHING, stakes.sweep!
+  end
+
+  test "a burn is not started while the payer may still be paying, and a payment still open after a day defaults instead" do
+    verdict = forms_ran_out
+    mission = Mission.create!(assignee: @skipsy, title: "x", brief: "x", realm: "household", status: "leased", lease_token: "t")
+    verdict.update!(stake_mission_id: mission.id)
+    assert_equal NOTHING, stakes.sweep!
+    assert_equal "owed", verdict.reload.stake_state
+
+    travel_to Time.utc(2026, 12, 26, 9, 2)
+    assert_equal NOTHING.merge("defaulted" => [ verdict.id ]), stakes.sweep!
+    assert_match(/not burned in case that payment went through/, told("defaulted"))
+  end
+
+  test "a burn that cannot be done says why and defaults; a node out of reach is waited on for a day" do
+    chain = FakeChain.new
+    chain.usdc = 20 * 10**6
+    verdict = forms_ran_out(chain)
+    assert_equal NOTHING.merge("defaulted" => [ verdict.id ]), stakes.sweep!
+    assert_match(/burn wallet #{WALLET} holds 20 USDC, short of 50. tester still owes it/, told("defaulted"))
+    assert_empty chain.sent
+
+    Intention.sole.verdicts.delete_all
+    chain = FakeChain.new
+    chain.down = true
+    verdict = forms_ran_out(chain)
+    assert_equal NOTHING, stakes.sweep!
+    assert_equal [ "owed", 1 ], [ verdict.reload.stake_state, verdict.stake_attempts.count { |a| a["recipient"] == "burn" } ]
+    travel_to Time.utc(2026, 12, 26, 9, 2)
+    assert_equal NOTHING.merge("defaulted" => [ verdict.id ]), stakes.sweep!
+    assert_match(/node did not answer/, told("defaulted"))
+
+    Intention.sole.verdicts.delete_all
+    verdict = forms_ran_out(FakeChain.new.tap { |c| c.chain_id = 1 })
+    stakes.sweep!
+    assert_match(/on chain 1, not Base/, told("defaulted"))
+
+    Intention.sole.verdicts.delete_all
+    verdict = forms_ran_out
+    ENV["HOB_STAKE_WEEKLY_CAP"] = "40"
+    stakes.sweep!
+    assert_equal "defaulted", verdict.reload.stake_state
+    assert_match(/would pass the weekly cap of 40/, told("defaulted"))
+  end
+
+  test "a burn the chain rejects, or whose nonce something else took, is defaulted; two burns never share a nonce" do
+    chain = FakeChain.new
+    verdict = forms_ran_out(chain)
+    stakes.sweep!
+    chain.land!("0x0")
+    travel 15.minutes
+    assert_equal NOTHING.merge("defaulted" => [ verdict.id ]), stakes.sweep!
+    assert_match(/chain rejected the transfer/, told("defaulted"))
+
+    Intention.sole.verdicts.delete_all
+    chain = FakeChain.new
+    verdict = forms_ran_out(chain)
+    stakes.sweep!
+    chain.mined += 1 # something else from the wallet landed at that nonce
+    travel 15.minutes
+    stakes.sweep!
+    assert_equal "defaulted", verdict.reload.stake_state
+    assert_match(/took its place \(nonce 3\)/, told("defaulted"))
+
+    IntentionVerdict.create!(verdict.attributes.except("id", "created_at", "updated_at", "week")
+                                    .merge("week" => verdict.week - 7, "stake_state" => "burning",
+                                           "stake_receipt" => { "nonce" => 3, "from" => WALLET, "raw" => "0x02", "tx" => "0x#{'1' * 64}" }))
+    assert_equal 4, Intentions::Burn.nonce(FakeChain.new, WALLET), "the node does not know of nonce 3 yet; hob does"
   end
 
   test "a recipient at its yearly cap is passed over" do

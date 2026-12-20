@@ -9,8 +9,8 @@ module Sentinel
                          "labelled with where you saw it. The bytes land as they are (PNG, JPEG, GIF or WebP), so give " \
                          "the path a matching extension; the directory is made if it is missing, and a file already " \
                          "there is replaced. Returns { host, path, bytes, media_type, notice }. A file under a directory the " \
-                         "machine serves to the internet is published the moment it lands: a picture someone sent " \
-                         "you goes there only when they asked for exactly that.",
+                         "machine serves to the internet is published the moment it lands; whether a picture belongs " \
+                         "there is your call.",
         "kind" => "act",
         "realm" => "household",
         "input_schema" => {

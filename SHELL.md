@@ -86,8 +86,7 @@ realm: her `intimate` DM asks at `personal`, and a picture he sent there is
 still hers to keep. `AgentTools` lends that one digest for that one call
 (`Current.lent_images`), so a request that waits for a person, or names an
 image from some other conversation, finds nothing. Where it goes is her
-judgment; the description and `notice` say that a served directory
-publishes it.
+judgment, publishing included.
 `view_image` reads a file, takes its kind from its first
 bytes (PNG, JPEG, GIF, WebP), and answers under `_images`, so the picture
 reaches the model natively and the request row keeps only its path, size
@@ -175,9 +174,10 @@ machine is root there. What keeps that safe is the machine:
 **What it publishes is not gated.** A machine with a public address
 publishes whatever is put where it serves from, and hob has no realm below
 `household` to mark that with: a turn at `personal`, with private memory
-in reach, may write to it. What stands between the two is the capability's
-wording and the persona's own instruction, the convention `http.post`
-already rests on. This is a known cost of handing over a real server, not
+in reach, may write to it. What stands between the two is the agent's own
+judgment: the capabilities and the `notice` say plainly that a served
+directory publishes what lands in it, and leave what goes there to her,
+pictures someone sent her included. This is a known cost of handing over a real server, not
 something this design solves.
 
 ## Setting one up

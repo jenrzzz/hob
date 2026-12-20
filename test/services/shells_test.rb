@@ -98,6 +98,48 @@ class ShellsTest < ActiveSupport::TestCase
     assert_equal 0, Shells.write(path: "empty", content: "")["bytes"]
   end
 
+  PNG = "\x89PNG\r\n\x1A\n#{'x' * 32}".b
+
+  test "save_image: an image hob holds lands as its bytes; one above the clearance only when the turn lent it" do
+    blob = Clearance.with("personal") { Blob.store!(bytes: PNG, media_type: "image/png", realm: "personal") }
+    saved = Clearance.with("personal") { Shells.save_image(digest: blob.digest, path: "~/pics/cat.png", mode: "644") }
+    assert_equal({ "host" => "box", "path" => "pics/cat.png", "bytes" => PNG.bytesize, "media_type" => "image/png" }, saved)
+    assert_equal PNG, @machine.files["pics/cat.png"]
+    assert_equal [ :write, "pics/cat.png", { append: false, mode: "644" } ], @machine.calls.last
+
+    assert_raises(Shells::Invalid) { Shells.save_image(digest: "cat.png", path: "a.png") }
+    assert_raises(Shells::NotFound) { Shells.save_image(digest: "sha256:#{'0' * 64}", path: "a.png") }
+    secret = Clearance.with("intimate") { Blob.store!(bytes: "#{PNG}secret".b, media_type: "image/png", realm: "intimate") }
+    assert_raises(Shells::NotFound) { Clearance.with("personal") { Shells.save_image(digest: secret.digest, path: "a.png") } }
+    assert_equal 1, @machine.calls.size
+
+    # Lent by the turn it was sent in (AgentTools): read at that conversation's realm, for that digest only.
+    Current.set(lent_images: { secret.digest => "intimate" }) do
+      Clearance.with("personal") { Shells.save_image(digest: secret.digest, path: "a.png") }
+      assert_raises(Shells::NotFound) { Clearance.with("personal") { Shells.save_image(digest: "sha256:#{'0' * 64}", path: "b.png") } }
+    end
+    assert_equal secret.bytes, @machine.files["a.png"]
+  end
+
+  test "view_image: the kind is read from the bytes; too large, empty, or not an image is refused with what to do" do
+    @machine.files["pics/cat.png"] = PNG
+    @machine.files["pics/photo"] = "\xFF\xD8\xFF\xE0rest".b
+    @machine.files["pics/a.webp"] = "RIFF\x00\x00\x00\x00WEBPVP8 ".b
+    viewed = Shells.view_image(path: "~/pics/cat.png")
+    assert_equal({ "host" => "box", "path" => "pics/cat.png", "bytes" => PNG.bytesize, "media_type" => "image/png",
+                   "data" => Base64.strict_encode64(PNG) }, viewed)
+    assert_equal "image/jpeg", Shells.view_image(path: "pics/photo")["media_type"]
+    assert_equal "image/webp", Shells.view_image(path: "pics/a.webp")["media_type"]
+
+    @machine.files["notes.txt"] = "hello"
+    assert_match(/not a PNG, JPEG, GIF or WebP/, assert_raises(Shells::Invalid) { Shells.view_image(path: "notes.txt") }.message)
+    @machine.files["empty.png"] = ""
+    assert_raises(Shells::Invalid) { Shells.view_image(path: "empty.png") }
+    @machine.files["huge.png"] = PNG + ("x" * Shells::MAX_IMAGE).b
+    assert_match(/make a smaller copy/i, assert_raises(Shells::Invalid) { Shells.view_image(path: "huge.png") }.message)
+    assert_raises(Shells::NotFound) { Shells.view_image(path: "nope.png") }
+  end
+
   test "hosts: named when there are two, unknown and disabled ones are not found" do
     shell_host("other")
     assert_match(/name the host: one of box, other/, assert_raises(Shells::Invalid) { Shells.exec(command: "ls") }.message)

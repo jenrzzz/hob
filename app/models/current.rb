@@ -6,4 +6,8 @@ class Current < ActiveSupport::CurrentAttributes
   attribute :woken
   # A person asked for dreams on this request (DreamDoor): X-Hob-Dreams: open.
   attribute :dreams_open
+  # Images a persona's turn may hand to its agent's tools though they sit
+  # above the agent's clearance: { digest => the conversation's realm },
+  # only ones attached in that conversation (AgentTools, Shells.save_image).
+  attribute :lent_images
 end

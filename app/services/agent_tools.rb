@@ -14,6 +14,12 @@
 # The agent acts at the lowest of the caller's clearance, the conversation's
 # realm, and its own grant: what comes back lands in the conversation's
 # nodes, which anyone cleared for the conversation can read.
+#
+# One thing crosses that floor: a picture attached in the turn's own
+# conversation may be saved to her machine (shell_save_image) even when the
+# conversation is above her clearance, as her intimate DM is. She saw it
+# there; where it goes is her judgment. The image is lent for the one call,
+# in memory, so a request that waits for a person finds nothing lent.
 class AgentTools
   Outcome = Memory::Tools::Outcome
 
@@ -45,13 +51,16 @@ class AgentTools
     tools = Mcp::Agent.tools(agent, realm).reject { |t| taken.include?(t["name"]) }
     return nil if tools.map { |t| t["name"] } == [ Mcp::Agent::REQUEST_TOOL["name"] ]
 
-    new(agent: agent, realm: realm, tools: tools)
+    new(agent: agent, realm: realm, tools: tools, conversation: conversation)
   end
 
-  def initialize(agent:, realm:, tools:)
+  LENDS_IMAGES = %w[shell_save_image].freeze
+
+  def initialize(agent:, realm:, tools:, conversation: nil)
     @agent = agent
     @realm = realm
     @tools = tools.index_by { |t| t["name"] }
+    @conversation = conversation
   end
 
   def names
@@ -79,7 +88,9 @@ class AgentTools
   def execute(call, node: nil)
     args = (call["arguments"] || {}).to_h
     answer, error, images = Clearance.with(@realm) do
-      Current.set(principal: @agent, clearance: @realm) { Mcp::Agent.call(@agent, @realm, call["name"], args) }
+      Current.set(principal: @agent, clearance: @realm, lent_images: lent_images(call["name"], args)) do
+        Mcp::Agent.call(@agent, @realm, call["name"], args)
+      end
     end
     Outcome.new(call: call, content: content(answer, images), error: error)
   rescue Mcp::Agent::UnknownTool, Sentinel::Invalid, ActiveRecord::RecordNotFound, ActiveRecord::RecordInvalid => e
@@ -87,6 +98,21 @@ class AgentTools
   end
 
   private
+
+  # -> { digest => the conversation's realm } when this call names an image
+  # attached somewhere in the turn's conversation; nil otherwise.
+  def lent_images(name, args)
+    return nil unless LENDS_IMAGES.include?(name.to_s) && @conversation
+
+    digest = args["digest"]
+    return nil unless digest.is_a?(String) && digest.match?(/\Asha256:[0-9a-f]{64}\z/)
+
+    realm = @conversation.realm
+    attached = Clearance.with(realm) do
+      MessageNode.where(conversation_id: @conversation.id).where("attachments @> ?", JSON.generate([ { "digest" => digest } ])).exists?
+    end
+    attached ? { digest => realm } : nil
+  end
 
   def content(answer, images)
     text = answer.is_a?(String) ? answer : JSON.generate(answer)

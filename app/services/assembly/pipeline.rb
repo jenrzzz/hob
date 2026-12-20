@@ -262,7 +262,7 @@ module Assembly
       tag_speakers = @personas.size > 1 || kept.filter_map(&:speaker).uniq.size > 1
       chronological = kept.reverse
       elide = kept.drop(current).filter_map { |node| (text = elided(node)) && [ node.content_hash, text ] }.to_h
-      messages = Transcript.render(chronological, tag_speakers: tag_speakers, elide: elide)
+      messages = Transcript.render(chronological, tag_speakers: tag_speakers, elide: elide, label_images: agent_persona?)
       drifts = clock ? mark_drift(messages, clock.drift_markers(chronological)) : 0
       # The stable prefix ends here; volatile stages (situation, the
       # instruction) follow. Transport puts the cache breakpoint on it.
@@ -282,6 +282,12 @@ module Assembly
       return nil unless node.kind == "tool_result" && node.content.to_s.length > ELIDE_OVER
 
       "#{node.content.to_s[0, ELIDE_KEEP]}… [#{node.content.to_s.length} characters; used in an earlier reply]"
+    end
+
+    # One persona that is also an agent (AgentTools): its tools may take an
+    # image by digest, so history names each one.
+    def agent_persona?
+      @personas.one? && @personas.first.tools.to_h.stringify_keys["agent"].present?
     end
 
     # A persona's clock (MELUZINA.md): with one voiced persona keeping one.

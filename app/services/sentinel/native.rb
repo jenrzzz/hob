@@ -107,6 +107,8 @@ module Sentinel
       "shell_exec" => "Sentinel::Native::ShellExec",
       "shell_read" => "Sentinel::Native::ShellRead",
       "shell_write" => "Sentinel::Native::ShellWrite",
+      "shell_save_image" => "Sentinel::Native::ShellSaveImage",
+      "shell_view_image" => "Sentinel::Native::ShellViewImage",
       "code_start" => "Sentinel::Native::CodeStart",
       "code_status" => "Sentinel::Native::CodeStatus",
       "irc_channels" => "Sentinel::Native::IrcChannels",

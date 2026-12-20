@@ -339,7 +339,7 @@ class PersonaLife
       return nil unless Mcp::Agent.capabilities(agent, agent_realm).key?("shell_exec")
 
       lines = [ "YOUR MACHINE - #{host.name} (you are #{host.login} there)#{host.about.present? ? ": #{host.about}" : '.'}" ]
-      lines << "Unlike the rest of a beat, this is not imagined: shell_exec, shell_read and shell_write really run " \
+      lines << "Unlike the rest of a beat, this is not imagined: shell_exec, shell_read, shell_write and shell_view_image really run " \
                "there, and what you find is what is there. Go only when this beat sends you or something on it is " \
                "pulling at you; most beats don't touch it."
       trail = Shells.trail(agent)

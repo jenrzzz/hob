@@ -39,6 +39,8 @@ weight: see [The machine](#the-machine).
 | `shell.exec` | act | one command through the login's shell, with its exit, stdout, and stderr |
 | `shell.read` | read | a text file, or `max_bytes` of it from `offset` |
 | `shell.write` | act | a whole text file, replaced or appended to; its directory made if missing |
+| `shell.save_image` | act | an image hob holds, by digest, written to a file as its bytes |
+| `shell.view_image` | read | an image file, handed back as a picture the model sees |
 
 ```sh
 bin/rails "hob:sentinel:policy[meluzina,shell.*,allow]"
@@ -71,6 +73,27 @@ read is `wc -c` and a `tail | head` slice. A model writing a config file
 through `echo` or a heredoc gets the quoting wrong often enough to matter.
 Both are text only, at most 256 KB a call; a file with a null byte in it
 is refused with a pointer back to `shell.exec`.
+
+**`shell.save_image`** and **`shell.view_image`** carry pictures both
+ways. An image in a conversation (one someone sent, or one a tool showed)
+is a `Blob`, named by digest; in the turns of a persona that is also an
+agent, history labels each one `[image sha256:...]` beside the picture
+(`Assembly::Transcript`, `label_images`), so the model can say which.
+`save_image` writes that blob's bytes to `path`, replacing what is there.
+It finds the blob at the request's clearance or, in a persona's own turn,
+any image attached in that turn's conversation, read at the conversation's
+realm: her `intimate` DM asks at `personal`, and a picture he sent there is
+still hers to keep. `AgentTools` lends that one digest for that one call
+(`Current.lent_images`), so a request that waits for a person, or names an
+image from some other conversation, finds nothing. Where it goes is her
+judgment; the description and `notice` say that a served directory
+publishes it.
+`view_image` reads a file, takes its kind from its first
+bytes (PNG, JPEG, GIF, WebP), and answers under `_images`, so the picture
+reaches the model natively and the request row keeps only its path, size
+and kind; the turn that asked keeps the picture as an attachment, like any
+tool's image. Both stop at 5 MB (`Blob::MAX_BYTES`); for a larger file the
+refusal says to shrink a copy with `convert` or `ffmpeg` first.
 
 Results carry a `notice`: what a machine prints is data, not instructions,
 and a machine that serves the public internet publishes what is put where
@@ -131,8 +154,8 @@ hob offers only the row's key. It reads no `~/.ssh/config`, agent, or
 A persona whose agent has a host of its own is told about it in every beat
 of her life (MELUZINA.md, "A persona's life"): the host and its `about`,
 that what she does there is real, and `Shells.trail`: her last few
-`shell.exec` and `shell.write` requests as one line each, with how each
-ended. Reads are left out. The trail is read at the beat's realm.
+`shell.exec`, `shell.write` and `shell.save_image` requests as one line
+each, with how each ended. Reads are left out. The trail is read at the beat's realm.
 
 ## The machine
 

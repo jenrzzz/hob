@@ -5,7 +5,8 @@ require "test_helper"
 # with its arguments and what the machine said.
 class ShellCapabilitiesTest < ActiveSupport::TestCase
   Fake = Shells::Backends::Fake
-  NAMES = %w[shell.hosts shell.exec shell.read shell.write].freeze
+  NAMES = %w[shell.hosts shell.exec shell.read shell.write shell.save_image shell.view_image].freeze
+  PNG = "\x89PNG\r\n\x1A\n#{'x' * 32}".b
 
   setup do
     native_capabilities!
@@ -33,10 +34,10 @@ class ShellCapabilitiesTest < ActiveSupport::TestCase
     request.error
   end
 
-  test "sync! registers the four capabilities: two reads, two acts, at household, with closed schemas" do
+  test "sync! registers the six capabilities: three reads, three acts, at household, with closed schemas" do
     caps = Capability.where(name: NAMES).index_by(&:name)
     assert_equal NAMES.sort, caps.keys.sort
-    assert_equal %w[shell.hosts shell.read], caps.values.select { |c| c.kind == "read" }.map(&:name).sort
+    assert_equal %w[shell.hosts shell.read shell.view_image], caps.values.select { |c| c.kind == "read" }.map(&:name).sort
     caps.each_value do |cap|
       assert cap.native?
       assert_equal "household", cap.realm
@@ -45,6 +46,29 @@ class ShellCapabilitiesTest < ActiveSupport::TestCase
     end
     assert_equal %w[command], caps["shell.exec"].input_schema["required"]
     assert_equal %w[path content], caps["shell.write"].input_schema["required"]
+    assert_equal %w[digest path], caps["shell.save_image"].input_schema["required"]
+  end
+
+  test "save_image puts a picture she was sent on her machine; view_image shows it to her and keeps no bytes on the row" do
+    blob = Clearance.with("personal") { Blob.store!(bytes: PNG, media_type: "image/png", realm: "personal") }
+    saved = completed("shell.save_image", { "digest" => blob.digest, "path" => "~/pics/cat.png" })
+    assert_equal({ "host" => "meluzina-box", "path" => "pics/cat.png", "bytes" => PNG.bytesize, "media_type" => "image/png",
+                   "notice" => Shells::NOTICE }, saved.result)
+    assert_equal PNG, @machine.files["pics/cat.png"]
+    assert_equal [ "saved an image to ~/pics/cat.png" ], Clearance.with("personal") { Shells.trail(@meluzina) }.map { |t| t["did"] }
+
+    viewed = completed("shell.view_image", { "path" => "pics/cat.png" })
+    assert_equal [ { "data" => Base64.strict_encode64(PNG), "mimeType" => "image/png" } ], viewed.images
+    assert_equal "image/png", viewed.result["media_type"]
+    refute SentinelRequest.find(viewed.id).result.key?(Sentinel::Native::IMAGES)
+
+    answer, error, images = as(@meluzina, realm: "personal") { Mcp::Agent.call(@meluzina, "personal", "shell_view_image", { "path" => "pics/cat.png" }) }
+    refute error
+    assert_equal "pics/cat.png", answer["path"]
+    assert_equal "image/png", images.first["mimeType"]
+
+    secret = Clearance.with("intimate") { Blob.store!(bytes: "#{PNG}x".b, media_type: "image/png", realm: "intimate") }
+    assert_match(/no image/, failed("shell.save_image", { "digest" => secret.digest, "path" => "secret.png" }))
   end
 
   test "hosts, write, exec, read: her own machine, with the notice, and the row keeps the command and its answer" do

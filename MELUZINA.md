@@ -139,6 +139,10 @@ at the lowest of the caller's clearance, the conversation's realm, and
 whose name a caller's tool already uses steps aside, so the turn doesn't
 fail. A grant shows up in her next turn.
 
+One exception to that floor: a picture attached in the conversation she is
+in may be saved to her machine with `shell_save_image`, at the
+conversation's realm, so what he sends in the DM is hers to keep (SHELL.md).
+
 Her charter is `confirm` (every petition goes to Jenner), limited to 5 a day.
 Her life turns (below) get the same tools.
 

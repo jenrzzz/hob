@@ -59,6 +59,30 @@ class AgentToolsTest < ActiveSupport::TestCase
     assert_equal "he asked", petition.reason
   end
 
+  test "a picture he sent in her intimate DM can be saved to her machine; one from another conversation cannot" do
+    policy!(@agent, "shell.*", "allow")
+    shell_host("meluzina-box", agent: @agent)
+    png = "\x89PNG\r\n\x1A\n#{'x' * 32}".b
+    digest = Blob.digest_of(png)
+    elsewhere = Clearance.with("intimate") { Blob.store!(bytes: "#{png}y".b, media_type: "image/png", realm: "intimate") }
+    @fake.call_tools([ { id: "i1", name: "shell_save_image", arguments: { digest: digest, path: "pics/him.png" } },
+                       { id: "i2", name: "shell_save_image", arguments: { digest: elsewhere.digest, path: "pics/other.png" } } ])
+    @fake.reply("kept it")
+    content = [ { "type" => "text", "text" => "for you" },
+                { "type" => "image", "media_type" => "image/png", "data" => Base64.strict_encode64(png) } ]
+    result = turn(content, convo: conversation(realm: "intimate"))
+
+    saved, refused = result.native
+    refute saved["error"], saved["content"]
+    assert_equal png, Shells::Backends::Fake.machine("meluzina-box").files["pics/him.png"]
+    assert_match(/no image/, refused["content"])
+    assert_nil Shells::Backends::Fake.machine("meluzina-box").files["pics/other.png"]
+    assert_equal %w[personal personal], @agent.sentinel_requests.order(:created_at).map(&:realm), "she still asks at her own clearance"
+    assert_nil Current.lent_images
+  ensure
+    Shells::Backends::Fake.reset!
+  end
+
   test "a household conversation lowers what she is offered" do
     policy!(@agent, "hob.board.*", "allow")
     Capability.find_by!(name: "hob.board.read").update!(realm: "personal")

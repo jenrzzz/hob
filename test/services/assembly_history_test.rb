@@ -8,9 +8,9 @@ class AssemblyHistoryTest < ActiveSupport::TestCase
     @head = nil
   end
 
-  def say(role, content, kind: "text", meta: {})
+  def say(role, content, kind: "text", meta: {}, attachments: [])
     @head = MessageNode.append!(conversation: @convo, parent_hash: @head&.content_hash, role: role, content: content,
-                                kind: kind, meta: meta)
+                                kind: kind, meta: meta, attachments: attachments)
   end
 
   def search_round(id, result)
@@ -19,9 +19,26 @@ class AssemblyHistoryTest < ActiveSupport::TestCase
     say("user", result, kind: "tool_result", meta: { "tool_call_id" => id })
   end
 
-  def history(budget)
+  def history(budget, personas: [])
     preset = Preset.create!(key: "h#{budget}", name: "H", stages: [ { "name" => "history", "enabled" => true, "budget" => budget } ])
-    Assembly::Pipeline.new(conversation: @convo, head: @head, preset: preset).assemble.messages
+    Assembly::Pipeline.new(conversation: @convo, head: @head, preset: preset, personas: personas).assemble.messages
+  end
+
+  test "for a persona that is also an agent, each image in history is named by its digest; for others it is not" do
+    digest = "sha256:#{'a' * 64}"
+    image = { "type" => "image", "media_type" => "image/png", "digest" => digest, "size" => 10 }
+    say("user", "look at her", attachments: [ image ])
+    say("user", "", attachments: [ image, image.merge("digest" => "sha256:#{'b' * 64}") ])
+
+    plain = history(1_000, personas: [ persona("plain") ])
+    assert_equal [ "look at her", "" ], plain.map { |m| m["content"] }
+
+    mel = persona("mel")
+    mel.update!(tools: { "agent" => agent("meluzina", clearance: "personal").first.name })
+    labelled = history(1_001, personas: [ mel ])
+    assert_equal "look at her\n[image #{digest}]", labelled.first["content"]
+    assert_equal "[image #{digest}]\n[image sha256:#{'b' * 64}]", labelled.last["content"]
+    assert_equal 2, labelled.last["attachments"].size
   end
 
   test "the turn in progress is kept whole, however much its tool rounds cost" do

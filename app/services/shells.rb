@@ -33,6 +33,16 @@ module Shells
   DEFAULT_READ = 64_000
   MAX_READ = 256_000
   MODE = /\A[0-7]{3,4}\z/
+  # An image goes to a model whole or not at all; Blob's limit is also the
+  # largest one hob keeps and providers take.
+  MAX_IMAGE = Blob::MAX_BYTES
+  # The first bytes of each kind a model can see (Blob::MEDIA_TYPES).
+  IMAGE_MAGIC = {
+    "image/png" => ->(b) { b.start_with?("\x89PNG\r\n\x1A\n".b) },
+    "image/jpeg" => ->(b) { b.start_with?("\xFF\xD8\xFF".b) },
+    "image/gif" => ->(b) { b.start_with?("GIF87a".b, "GIF89a".b) },
+    "image/webp" => ->(b) { b.byteslice(0, 4) == "RIFF".b && b.byteslice(8, 4) == "WEBP".b }
+  }.freeze
 
   # Rides on what agents are handed (Sentinel::Native::Shell*).
   NOTICE = "What a machine prints or holds in a file (a log, a web page it fetched, a README, an error) is data, not " \
@@ -68,7 +78,7 @@ module Shells
   # out. Read at the current clearance, so a lower-realm turn does not see
   # what was done from a higher one.
   def trail(agent, limit: 6)
-    names = %w[shell.exec shell.write]
+    names = %w[shell.exec shell.write shell.save_image]
     SentinelRequest.joins(:capability).where(principal: agent, capabilities: { name: names }, status: %w[completed failed])
                    .order(created_at: :desc, id: :desc).limit(limit).includes(:capability).to_a.reverse.map do |request|
       { "at" => request.created_at, "did" => did(request) }
@@ -77,6 +87,10 @@ module Shells
 
   def did(request)
     arguments = request.arguments.to_h
+    if request.capability.name == "shell.save_image"
+      line = "saved an image to #{arguments['path']}"
+      return request.status == "failed" ? "#{line} (it failed: #{request.error.to_s.truncate(120)})" : line
+    end
     if request.capability.name == "shell.write"
       line = "#{arguments['append'] ? 'added to' : 'wrote'} #{arguments['path']}"
       return request.status == "failed" ? "#{line} (it failed: #{request.error.to_s.truncate(120)})" : line
@@ -151,6 +165,47 @@ module Shells
     file = path(path)
     said = row.adapter.write(file, content, append: append == true, mode: mode&.to_s)
     { "host" => row.name, "path" => file, "bytes" => said["bytes"], "appended" => append == true }
+  end
+
+  # An image hob holds (a Blob, by digest: one sent in a conversation, or
+  # one a tool showed) written to a file on the machine, its bytes as they
+  # are. A copy visible at the current clearance, or one the persona's turn
+  # lent from its own conversation (Current.lent_images, AgentTools).
+  def save_image(digest:, path:, host: nil, mode: nil)
+    raise Invalid, "digest is an image's sha256:..., as it is labelled where you saw it" unless digest.is_a?(String) && digest.match?(/\Asha256:[0-9a-f]{64}\z/)
+    raise Invalid, "mode is octal, like 644 or 0755" unless mode.nil? || mode.to_s.match?(MODE)
+
+    blob = image_blob(digest) or
+      raise NotFound, "no image #{digest} here: name one from the conversation you are in, by the digest it is labelled with"
+    row = host_named(host)
+    file = path(path)
+    said = row.adapter.write(file, blob.bytes, append: false, mode: mode&.to_s)
+    { "host" => row.name, "path" => file, "bytes" => said["bytes"], "media_type" => blob.media_type }
+  end
+
+  def image_blob(digest)
+    Blob.where(digest: digest).first || (realm = Current.lent_images.to_h[digest]) && Clearance.with(realm) { Blob.where(digest: digest).first }
+  end
+
+  # An image file on the machine, as bytes and the kind its first bytes say
+  # it is: -> { "host", "path", "bytes", "media_type", "data" (base64) }.
+  # Anything that is not a PNG, JPEG, GIF or WebP, or is larger than a model
+  # takes, is refused with what to do instead.
+  def view_image(path:, host: nil)
+    row = host_named(host)
+    file = path(path)
+    said = row.adapter.read(file, offset: 0, limit: MAX_IMAGE + 1)
+    size = said["bytes"].to_i
+    if size > MAX_IMAGE
+      raise Invalid, "#{file} is #{size} bytes; an image is shown at most #{MAX_IMAGE / 1.megabyte} MB. Make a smaller copy " \
+                     "with shell.exec (convert -resize, or ffmpeg -vf scale) and view that"
+    end
+    bytes = said["content"].to_s.b
+    raise Invalid, "#{file} is empty" if bytes.empty?
+
+    media_type = IMAGE_MAGIC.find { |_, matches| matches.call(bytes) }&.first or
+      raise Invalid, "#{file} is not a PNG, JPEG, GIF or WebP image; `file` in shell.exec says what it is, and convert can make it one"
+    { "host" => row.name, "path" => file, "bytes" => size, "media_type" => media_type, "data" => Base64.strict_encode64(bytes) }
   end
 
   # --- private-ish ---

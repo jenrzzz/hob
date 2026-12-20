@@ -45,7 +45,7 @@ module Shells
         end
       end
 
-      def exec(command, stdin: nil, timeout:, limit:)
+      def exec(command, stdin: nil, timeout:, limit:, binary: false)
         machine.calls << [ :exec, command, { stdin: stdin, timeout: timeout }.compact ]
         raise machine.error if machine.error
 
@@ -54,7 +54,7 @@ module Shells
         out = Shells::Capture.new(limit) << said["stdout"].to_s
         err = Shells::Capture.new(limit) << said["stderr"].to_s
         timed_out = said["timed_out"] == true
-        { "exit" => timed_out ? nil : said.fetch("exit", 0), "stdout" => out.to_s, "stderr" => err.to_s,
+        { "exit" => timed_out ? nil : said.fetch("exit", 0), "stdout" => binary ? out.binary : out.to_s, "stderr" => err.to_s,
           "truncated" => out.truncated? || err.truncated?, "timed_out" => timed_out }
       end
 

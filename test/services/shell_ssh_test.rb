@@ -12,7 +12,7 @@ class ShellSshTest < ActiveSupport::TestCase
     attr_reader :calls
     attr_accessor :answer
 
-    def exec(command, stdin: nil, timeout:, limit:)
+    def exec(command, stdin: nil, timeout:, limit:, binary: false)
       (@calls ||= []) << [ command, stdin ]
       { "exit" => 0, "stdout" => "", "stderr" => "", "truncated" => false, "timed_out" => false }.merge(answer || {})
     end

@@ -43,6 +43,15 @@ module Shells
       "#{text(@head)}\n[... #{dropped} bytes left out ...]\n#{text(@tail)}"
     end
 
+    # The bytes as the machine sent them, not made into text: a file read
+    # back (an image) must arrive exactly. Cut output still says so between
+    # its head and tail.
+    def binary
+      return (@head + @tail).b unless truncated?
+
+      "#{@head}\n[... #{dropped} bytes left out ...]\n#{@tail}".b
+    end
+
     private
 
     def text(bytes)

@@ -51,7 +51,7 @@ module Shells
         errors
       end
 
-      def exec(command, stdin: nil, timeout:, limit:)
+      def exec(command, stdin: nil, timeout:, limit:, binary: false)
         out = Shells::Capture.new(limit)
         err = Shells::Capture.new(limit)
         status = nil
@@ -74,7 +74,7 @@ module Shells
             channel.active? && !timed_out
           end
         end
-        { "exit" => status, "stdout" => out.to_s, "stderr" => err.to_s, "truncated" => out.truncated? || err.truncated?,
+        { "exit" => status, "stdout" => binary ? out.binary : out.to_s, "stderr" => err.to_s, "truncated" => out.truncated? || err.truncated?,
           "timed_out" => timed_out }
       end
 

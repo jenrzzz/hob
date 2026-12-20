@@ -121,6 +121,18 @@ class ShellsTest < ActiveSupport::TestCase
     assert_equal secret.bytes, @machine.files["a.png"]
   end
 
+  test "a file read over a command comes back as its bytes, not scrubbed into text (a JPEG's FF D8 survives)" do
+    jpeg = "\xFF\xD8\xFF\xFE\x00\x10{\"metadata\":1}\xFF\xDB\x00\x43rest".b
+    @machine.on(/\Awc -c/) { { "stdout" => "#{jpeg.bytesize}\n".b + jpeg } }
+    adapter = @box.adapter
+    said = Shells::Backends::Base.instance_method(:read).bind_call(adapter, "photos/salon.jpg", offset: 0, limit: Shells::MAX_IMAGE + 1)
+    assert_equal jpeg, said["content"]
+
+    out = Shells::Capture.new(100) << jpeg
+    assert_equal jpeg, out.binary
+    refute_equal jpeg, out.to_s.b, "command output for a person stays text"
+  end
+
   test "view_image: the kind is read from the bytes; too large, empty, or not an image is refused with what to do" do
     @machine.files["pics/cat.png"] = PNG
     @machine.files["pics/photo"] = "\xFF\xD8\xFF\xE0rest".b

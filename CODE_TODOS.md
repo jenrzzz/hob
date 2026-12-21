@@ -20,7 +20,7 @@ single project, so they turn up in OmniFocus with the rest.
   lines. Checked boxes and plain bullets are not items, so a design doc
   called TODOS.md with no boxes gives nothing.
 
-Skipped: `vendor`, `third_party`, `node_modules`, `dist`, `build`, and the
+Skipped: `vendor`, `third_party`, `doc` (rdoc's and yard's output), `node_modules`, `dist`, `build`, and the
 like; files over 512 KB; binaries; minified files, lockfiles, and maps.
 
 ## How it syncs
@@ -53,6 +53,7 @@ project), at most 500 of them.
 | `HOB_CODE_TODOS_LIST` | the project: a list id (`jenner-omnifocus:abc123`, from `todo.lists`) or `<backend>:<project name>` (`jenner-omnifocus:Code TODOs`). It must exist; hob does not make projects |
 | `HOB_CODE_TODOS_GITHUB_TOKEN` | **Contents: read** on the repos; falls back to `HOB_GITHUB_TOKEN`, which the red-branch watch keeps to checks and statuses |
 | `HOB_CODE_TODOS_REPOS` | `owner/a,owner/b`; without it, every repo the token can read that a `HOB_UPKEEP_OWNERS` owner owns, not a fork and not archived |
+| `HOB_CODE_TODOS_SKIP_REPOS` | `owner/a,owner/b` never read, whichever way the repos were chosen. Their todos are left as they are: drop them by hand |
 | `HOB_CODE_TODOS_MAX_CREATES` | todos made per run, 50 |
 
 The job does nothing, and says so in the log, until the list and a token

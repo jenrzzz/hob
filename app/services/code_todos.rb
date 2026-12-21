@@ -63,11 +63,15 @@ module CodeTodos
 
   # HOB_CODE_TODOS_REPOS ("jenrzzz/hob,jenrzzz/infra"), or failing that every
   # repo the token can read that one of HOB_UPKEEP_OWNERS owns, not a fork
-  # and not archived.
+  # and not archived; less HOB_CODE_TODOS_SKIP_REPOS either way.
   def repos(github)
-    named = ENV["HOB_CODE_TODOS_REPOS"].to_s.split(",").map(&:strip).reject(&:empty?)
-    return named if named.any?
+    named = csv("HOB_CODE_TODOS_REPOS")
+    found = named.any? ? named : discovered(github)
+    skip = csv("HOB_CODE_TODOS_SKIP_REPOS").map(&:downcase)
+    found.reject { |repo| skip.include?(repo.downcase) }
+  end
 
+  def discovered(github)
     owners = Upkeep.owners
     found = []
     (1..10).each do |page|
@@ -77,6 +81,10 @@ module CodeTodos
       break if batch.size < 100
     end
     found.sort
+  end
+
+  def csv(name)
+    ENV[name].to_s.split(",").map(&:strip).reject(&:empty?)
   end
 
   # The list id behind list_setting, which must name an active project.
@@ -179,9 +187,10 @@ module CodeTodos
   # - an unchecked box (`- [ ] ...`) in a file named TODO or TODOS (.md,
   #   .markdown, .txt, or none), with its indented continuation lines.
   #
-  # Vendored and generated trees, big files, and binaries are skipped.
+  # Vendored and generated trees (doc/ is rdoc's and yard's output), big
+  # files, and binaries are skipped.
   class Scanner
-    SKIP_DIRS = %w[.git node_modules vendor third_party third-party bower_components dist build coverage tmp log .bundle
+    SKIP_DIRS = %w[.git node_modules vendor doc third_party third-party bower_components dist build coverage tmp log .bundle
                    .venv venv __pycache__ .terraform].freeze
     SKIP_FILES = /(\.min\.(js|css)|\.map|\.lock|-lock\.json|\.svg|\.snap)\z/i
     TODO_FILE = /\ATODOS?(\.(md|markdown|txt))?\z/i

@@ -133,6 +133,28 @@ class CodeTodosTest < ActiveSupport::TestCase
     assert_equal 7, sync.created.size + 3
   end
 
+  test "skipped repos are not read, whether named or discovered, and their todos are left alone" do
+    sync
+    @files["jenrzzz/salver"]["src/theme.cpp"] = ""
+    report = with_env("HOB_CODE_TODOS_SKIP_REPOS" => " JenRZZZ/salver ") { sync }
+    assert_empty report.repos
+    assert_empty report.completed
+    assert_equal 2, todos(status: "open").size
+
+    discovered = Upkeep::Checks::Client.new(transport: lambda do |path|
+      [ { "full_name" => "jenrzzz/a" }, { "full_name" => "jenrzzz/skipme" }, { "full_name" => "jenrzzz/f", "fork" => true },
+        { "full_name" => "someone/else" } ] if path.start_with?("/user/repos")
+    end)
+    with_env("HOB_CODE_TODOS_SKIP_REPOS" => "jenrzzz/skipme", "HOB_CODE_TODOS_REPOS" => nil) do
+      assert_equal [ "jenrzzz/a" ], CodeTodos.repos(discovered)
+    end
+  end
+
+  test "doc/ is generated output, and is not read" do
+    @files["jenrzzz/salver"]["doc/app/js/darkfish.js"] = "// TODO: add relative path\n"
+    assert_equal 2, sync.created.size
+  end
+
   test "dry runs report without writing" do
     report = sync(dry_run: true)
     assert_equal 2, report.created.size

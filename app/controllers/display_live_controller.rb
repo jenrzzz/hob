@@ -3,7 +3,12 @@
 # panel's own size before rotation. A board limner draws from a URL or from
 # Grafana has no HTML of hob's, so its newest frame stands in, as an image.
 #
-# GET /displays/:token/live
+# GET /displays/:token/live           what it shows now
+# GET /displays/:token/live/:board    one of the boards it could show (in its
+#                                     rotation or a live post), whether or not
+#                                     it is up now; any other name is not found
+#
+# Above the frame, a link to each of those boards and back to now.
 #
 # The content may be an agent's HTML, written for limner's sealed Chromium.
 # It goes in a sandboxed srcdoc frame (its own origin, no script, no form,
@@ -23,14 +28,20 @@ class DisplayLiveController < DisplayDeviceController
       next render(plain: "not found", status: :not_found) if @display.revoked?
       next render(plain: "#{@display.label} is a reader, not a screen", status: :not_found) unless @display.screen? || @display.pending?
 
-      showing = Displays.now(@display)
+      boards = @display.screen? ? Displays.viewable_boards(@display) : []
+      if params[:board]
+        board = boards.find { |b| b.name == params[:board] } or next render(plain: "not found", status: :not_found)
+        showing = Displays::Showing.new(source: "board:#{board.id}", title: board.name, remaining: REFRESH_MAX)
+      else
+        showing = Displays.now(@display)
+      end
       content, size = content_for(showing)
-      page(content, size: size, title: "#{@display.label}: #{showing.title}",
+      page(content, size: size, title: "#{@display.label}: #{showing.title}", boards: boards,
                                  refresh: showing.remaining.to_i.clamp(Display::MIN_SLEEP, REFRESH_MAX))
     rescue Displays::Error, Calendars::Error, Todos::Error => e
       Rails.logger.warn("[displays] #{@display.label}: live: #{e.message}")
       page(notice("This screen could not be drawn just now."), size: [ @display.width, @display.height ], title: @display.label, refresh: Display::MIN_SLEEP,
-                                                               status: :service_unavailable)
+                                                               boards: boards || [], status: :service_unavailable)
     end
   end
 
@@ -56,7 +67,19 @@ class DisplayLiveController < DisplayDeviceController
     "<!doctype html><body style=\"margin:0;padding:2em;font:1.2em sans-serif\">#{CGI.escapeHTML(text.to_s)}</body>"
   end
 
-  def page(content, size:, title:, refresh:, status: :ok)
+  # Now, then each board by name; the one on the page is not a link.
+  def nav(boards)
+    return "" if boards.empty?
+
+    links = [ [ "now", display_live_path(params[:token]), params[:board].nil? ] ] +
+            boards.map { |b| [ b.name, display_live_board_path(params[:token], b.name), params[:board] == b.name ] }
+    items = links.map do |label, href, here|
+      here ? "<b>#{CGI.escapeHTML(label)}</b>" : "<a href=\"#{CGI.escapeHTML(href)}\">#{CGI.escapeHTML(label)}</a>"
+    end
+    "<nav>#{items.join(' · ')}</nav>"
+  end
+
+  def page(content, size:, title:, refresh:, boards: [], status: :ok)
     width, height = size
     response.headers["Content-Security-Policy"] = POLICY
     response.headers["Cache-Control"] = "no-store"
@@ -72,11 +95,14 @@ class DisplayLiveController < DisplayDeviceController
       <title>#{CGI.escapeHTML(title.to_s)}</title>
       <style>
         html, body { margin: 0; min-height: 100vh; background: #d8d8d8; }
-        body { display: flex; align-items: center; justify-content: center; }
+        body { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; }
+        nav { font: 14px/1.4 system-ui, sans-serif; text-align: center; padding: 0 1em; }
+        nav a { color: #000; }
         iframe { flex: none; border: 0; outline: 1px solid #000; background: #fff; }
       </style>
       </head>
       <body>
+      #{nav(boards)}
       <iframe sandbox title="#{CGI.escapeHTML(title.to_s)}" width="#{width}" height="#{height}" srcdoc="#{CGI.escapeHTML(content.to_s)}"></iframe>
       </body>
       </html>

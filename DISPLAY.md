@@ -176,6 +176,14 @@ those the page shows the newest frame as an image, the way the panel holds
 it. The token is the key, as with frames: anyone with the URL sees what the
 screen shows, and `hob:display:reset` changes the URL.
 
+`/displays/<token>/live/<board>` opens one board by name, drawn the same way
+at the screen's size, whether or not it is up now: to read the weather
+board while the calendar is showing, or to check a board before its turn.
+A row of links above the frame goes to each such board and back to *now*.
+Only the boards the screen could show are there: those in its rotation and
+on its live posts, at or below its realm. Any other name is not found, so
+the token opens nothing the screen itself would not.
+
 - **Sealed as in limner.** The content may be an agent's HTML. It goes in
   a sandboxed `srcdoc` frame, so it has its own origin, cannot run script,
   submit a form, or navigate the page around it. The page's

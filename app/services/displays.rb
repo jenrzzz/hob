@@ -82,6 +82,15 @@ module Displays
     Showing.new(source: "board:#{board.id}", title: board.name, remaining: slot.remaining)
   end
 
+  # The boards a screen could show, in rotation order then its live board
+  # posts': what its browser view may open by name (DISPLAY.md, "In a
+  # browser"). A board above the display's realm is never among them.
+  def viewable_boards(display, at: Time.current)
+    names = (display.rotation.map { |slot| slot["board"] } + display.posts.screen.live(at).filter_map(&:board_name)).uniq
+    boards = DisplayBoard.where(name: names).index_by(&:name)
+    names.filter_map { |name| boards[name] if boards[name] && display.allows?(boards[name].realm) }
+  end
+
   # The frame to serve a waking screen, and how long it should sleep after.
   # The sleep ends when what it shows should change, or sooner for a post
   # that might arrive (max_sleep), never under a minute. When the frame for

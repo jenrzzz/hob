@@ -192,6 +192,47 @@ class DisplayDevicesTest < ActionDispatch::IntegrationTest
     assert_includes Nokogiri::HTML(response.body).at_css("iframe")["srcdoc"], Display.find_by!(mac: MAC).friendly_id
   end
 
+  test "a browser opens any board the screen could show by name, links each, and nothing else by that token" do
+    display = display!("desk-trmnl")
+    board!("up-now", kind: "html", config: { "html" => "<p>first</p>" })
+    board!("later", kind: "html", config: { "html" => "<p>second</p>" })
+    board!("posted", kind: "html", config: { "html" => "<p>posted</p>" })
+    board!("elsewhere", kind: "html", config: { "html" => "<p>not here</p>" })
+    Displays.set_rotation!(display, [ { "board" => "up-now", "seconds" => 600 }, { "board" => "later", "seconds" => 600 } ])
+    Displays.post!(displays: [ display ], author: @principal, clearance: "personal", role: "screen", title: "posted",
+                   content: { "board" => "posted" }, priority: "rotate")
+
+    get "/displays/#{display.token}/live/later"
+    assert_response :success
+    page = Nokogiri::HTML(response.body)
+    assert_includes page.at_css("iframe")["srcdoc"], "second", "not what is up now"
+    assert_match(/desk-trmnl: later/, page.at_css("title").text)
+    assert_equal "later", page.at_css("nav b").text
+    assert_equal [ "now", "up-now", "posted" ], page.css("nav a").map(&:text)
+    assert_equal "/displays/#{display.token}/live/up-now", page.at_css("nav a[href$='up-now']")["href"]
+    assert_equal DisplayLiveController::REFRESH_MAX, page.at_css("meta[http-equiv=refresh]")["content"].to_i
+
+    get "/displays/#{display.token}/live/posted"
+    assert_includes Nokogiri::HTML(response.body).at_css("iframe")["srcdoc"], "posted"
+
+    get "/displays/#{display.token}/live"
+    assert_equal "now", Nokogiri::HTML(response.body).at_css("nav b").text
+
+    %w[elsewhere no-such-board].each do |name|
+      get "/displays/#{display.token}/live/#{name}"
+      assert_response :not_found, name
+      assert_no_match(/not here/, response.body)
+    end
+
+    DisplayBoard.find_by!(name: "later").update!(realm: "intimate", config: { "html" => "<p>secret</p>" })
+    get "/displays/#{display.token}/live/later"
+    assert_response :not_found, "a board raised above the screen's realm stays in its rotation but is not shown"
+    assert_no_match(/secret/, response.body)
+    get "/displays/#{display.token}/live"
+    assert_equal [ "up-now", "posted" ], Nokogiri::HTML(response.body).css("nav a").map(&:text)
+    assert_empty display.reload.frames, "a view is not a wake"
+  end
+
   test "a revoked display, a reader and a wrong token have no browser view" do
     get "/displays/#{display!('old', status: 'revoked').token}/live"
     assert_response :not_found

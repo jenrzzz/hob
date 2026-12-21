@@ -62,6 +62,8 @@ Rails.application.routes.draw do
   get "displays/:token/frames/:name.:ext", to: "display_frames#show", as: :display_frame, format: false,
       constraints: { name: /blank|[0-9a-f]{64}/, ext: /bmp|png/ }
   get "displays/:token/live", to: "display_live#show", as: :display_live, format: false
+  get "displays/:token/live/:board", to: "display_live#show", as: :display_live_board, format: false,
+      constraints: { board: /[a-z0-9]+(?:[_-][a-z0-9]+)*/ }
   get "salver/:token/editions/latest.epub", to: "salver#edition", format: false
   get "salver/:token/editions/latest.bmp", to: "salver#frame", format: false
   get "salver/:token/opds", to: "salver#opds", format: false

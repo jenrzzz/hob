@@ -43,6 +43,7 @@ class WeatherDiscussionTest < ActiveSupport::TestCase
     assert_equal [ [ "https://api.weather.gov/products/types/AFD/locations/MTR", "application/ld+json" ],
                    [ "https://api.weather.gov/products/afd-id", "application/ld+json" ] ], @requests
     assert_includes @fake.calls.last.messages.last["content"].to_s, "A cold high."
+    refute_match(/"(min|max)Items"/, @fake.calls.last.schema.to_json, "Anthropic structured output refuses maxItems")
     assert_equal "weather.discussion", UsageEvent.find_by(role: "weather-writer").operation
 
     board = @board.reload

@@ -83,7 +83,9 @@ module WeatherDiscussion
     "type" => "object", "additionalProperties" => false, "required" => %w[big_picture next_days beyond],
     "properties" => {
       "big_picture" => { "type" => "string", "description" => "The pattern now and what changes it: 2 to 4 sentences, markdown, bold the days." },
-      "next_days" => { "type" => "array", "minItems" => 1, "maxItems" => 5,
+      # Structured output takes no maxItems: the count is asked for here and
+      # cut to fit in #widgets.
+      "next_days" => { "type" => "array", "description" => "1 to 5 entries, in order",
                        "items" => { "type" => "string", "description" => "One day or span and what it brings, at most 100 characters (\"Tue-Thu: cold, near-record lows inland\")" } },
       "beyond" => { "type" => "string", "description" => "What the long term says, and how sure the forecasters are: 1 to 3 sentences, markdown." }
     }
@@ -112,7 +114,7 @@ module WeatherDiscussion
   def widgets(parsed, product)
     limits = Displays::Widgets::LIMITS
     issued = product.issued_at.in_time_zone(Displays.zone).strftime("%a %-l:%M %p")
-    days = Array(parsed["next_days"]).map { |item| item.to_s.strip.first(limits["item"]) }.reject(&:empty?)
+    days = Array(parsed["next_days"]).map { |item| item.to_s.strip.first(limits["item"]) }.reject(&:empty?).first(5)
     big_picture = parsed["big_picture"].to_s.strip
     raise Error, "the writer left the big picture empty" if big_picture.empty?
 

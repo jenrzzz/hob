@@ -20,6 +20,7 @@ namespace :hob do
           seen = d.last_seen_at ? "seen #{d.last_seen_at.in_time_zone(Displays.zone).strftime('%b %-d %-H:%M')}" : "never seen"
           puts [ d.label, d.status, d.model, d.roles.join("+"), d.realm, "#{d.width}x#{d.height}@#{d.rotate}", seen,
                  d.battery_mv && "#{d.battery_mv} mV", d.rotation.map { |s| "#{s['board']}:#{s['seconds']}" }.join(" ").presence ].compact.join("  ")
+          puts "  in a browser: #{display_task_base}/displays/#{d.token}/live" if d.screen? && !d.revoked?
         end
       end
     end

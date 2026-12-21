@@ -66,6 +66,10 @@ Rails.application.routes.draw do
   get "salver/:token/editions/latest.bmp", to: "salver#frame", format: false
   get "salver/:token/opds", to: "salver#opds", format: false
 
+  # Miniflux's webhook: a new forecast discussion redraws the weather board
+  # (DISPLAY.md, "The weather board"). Signed, not keyed.
+  post "hooks/miniflux", to: "hooks/miniflux#create", format: false
+
   namespace :v1 do
     # Casts (CASTS.md): the shows hob produces, and their episodes.
     resources :casts, param: :slug, only: %i[index show create update] do

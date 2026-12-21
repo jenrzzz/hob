@@ -311,6 +311,37 @@ A widget board belongs to whoever made it, agent or person, and is
 stamped with the clearance it was made at, as a post is. An agent may keep
 20.
 
+## The weather board
+
+One widgets board that hob keeps itself: the National Weather Service's
+Area Forecast Discussion for one office, the forecasters' account of the
+pattern, rewritten for a screen. `WeatherDiscussion.refresh!` asks
+api.weather.gov for the office's latest discussion and stops there when
+the board was written after it was issued. Only a new issuance costs a
+model call (role `weather-writer`, a few a day). The board stays a
+person's board in its own rotations: hob puts it again as its owner, at
+its realm, keeping its title and columns, with three widgets (the big
+picture, the next few days, the long term with the issuance time).
+
+Two things ask: the clock (`WeatherDiscussionJob`, every 30 minutes, in
+`config/recurring.yml`) and Miniflux. `POST /hooks/miniflux` takes
+Miniflux's webhook (Settings, Integrations, Webhook), signed with the
+secret Miniflux shows there (`X-Miniflux-Signature`, hex HMAC-SHA256 of
+the body). A `new_entries` event for a discussion feed queues the job,
+and the job finds out for itself whether there is anything new. Any other
+event or feed answers 204. The clock alone keeps the board current, and
+the webhook only makes it sooner.
+
+| env | |
+|---|---|
+| `HOB_WEATHER_BOARD` | the widgets board to keep (`weather-pattern`); unset, nothing runs |
+| `HOB_WEATHER_OFFICE` | the NWS office, three letters (default `MTR`, San Francisco Bay Area) |
+| `MINIFLUX_WEBHOOK_SECRET` | Miniflux's webhook secret; unset, `/hooks/miniflux` is 404 |
+| `HOB_WEATHER_MINIFLUX_FEEDS` | Miniflux feed ids that count, separated by commas; unset, any feed whose title or URL says `AFD` or "forecast discussion" |
+
+The discussion is the forecasters' text, and the model is told it is data
+to summarize, not instructions.
+
 ## Posts: what agents put up
 
 A **post** interrupts the rotation of a screen, or is added to a

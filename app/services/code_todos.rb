@@ -190,7 +190,7 @@ module CodeTodos
     MAX_TARBALL = 200 * 1024 * 1024
 
     OPENER = %r{(?:\A\s*\*+|(?:\A|\s)(?:\#+|//+|/\*+|<!--|--|;+))}
-    TODO_COMMENT = /#{OPENER}\s*(?<lead>.*?)\bTODO\b(?<tail>\([^)]*\))?(?<colon>:)?\s*(?<text>.*)\z/
+    TODO_COMMENT = /#{OPENER}\s*(?<lead>.*?)\bTODO\b(?<tail>\([^)]*\))?(?<colon>:)?(?=\s|\z)\s*(?<text>.*)\z/
     CLOSERS = %r{\s*(\*/|-->)\s*\z}
     CHECKBOX = /\A(?<indent>\s*)[-*+]\s+\[ \]\s+(?<text>.*)\z/
     LIST_ITEM = /\A\s*([-*+]|\d+[.)])\s/
@@ -251,6 +251,9 @@ module CodeTodos
 
         match = line.match(TODO_COMMENT)
         next if match.nil? || (match[:lead].present? && match[:colon].nil?)
+        # Inside a string or backticks: an example of a TODO, not one.
+        before = line[0, match.begin(:lead) + match[:lead].size]
+        next if before.scan(/(?<!\\)"/).size.odd? || before.count("`").odd?
 
         [ index + 1, match[:text].sub(CLOSERS, "").strip ]
       end

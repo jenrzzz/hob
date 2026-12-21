@@ -158,5 +158,9 @@ class CodeTodosTest < ActiveSupport::TestCase
     assert_empty found.("TODO = { \"id\" => 1 }")
     assert_empty found.("# Routing/cert loading is still TODO.")
     assert_empty found.("puts \"TODO: in a string\"")
+    assert_empty found.("assert_equal [ \"x\" ], found.(\"  # TODO fix this\")")
+    assert_empty found.("#   `// TODO: x`, or \"TODO:\" later in a comment")
+    assert_equal [ "x" ], found.("# don't forget. TODO: x")
+    assert_empty found.("#   TODO.\", in prose")
   end
 end

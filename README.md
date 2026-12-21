@@ -53,6 +53,13 @@ checks, commit statuses, and metadata on those repos). Code TODOs
 (CODE_TODOS.md) reads `HOB_CODE_TODOS_LIST` and
 `HOB_CODE_TODOS_GITHUB_TOKEN` (contents read).
 
+Coolify keeps each app's environment separately, so a secret a backend row
+names (`key_env`, `url_env`) has to be set on both apps. As `bin/jobs`
+starts it checks every enabled row (`MissingSecrets`): what isn't set there
+goes to its log with the rows that need it, and to Sentry and
+`HOB_NOTIFY_URL` by variable name. The jobs start either way. Variables hob
+reads by name rather than through a row are not checked.
+
 Providers resolve API keys from env at request time (`ANTHROPIC_API_KEY`,
 `HOB_OPENAI_COMPAT_KEY` + `HOB_OPENAI_COMPAT_BASE`, `GCLOUD_API_KEY` for the
 `gemini` provider, which speaks Google's own API). A model role with no

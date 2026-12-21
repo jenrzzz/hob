@@ -165,6 +165,29 @@ stream's `Next-Wake-In` can be shorter than the paper's. This costs
 battery, so `max_sleep` on a battery reader defaults to hours, not
 minutes.
 
+### In a browser
+
+Any screen's content can also be opened in a browser, at
+`/displays/<token>/live`, from a laptop or as a kiosk on a tablet. It is the
+HTML limner would photograph, laid out at the display's size before
+rotation, drawn live instead of as a 1-bit image. `hob:display:list` prints
+each screen's URL. `url` and `grafana` boards have no HTML of hob's, so for
+those the page shows the newest frame as an image, the way the panel holds
+it. The token is the key, as with frames: anyone with the URL sees what the
+screen shows, and `hob:display:reset` changes the URL.
+
+- **Sealed as in limner.** The content may be an agent's HTML. It goes in
+  a sandboxed `srcdoc` frame, so it has its own origin, cannot run script,
+  submit a form, or navigate the page around it. The page's
+  Content-Security-Policy loads nothing but inline styles and `data:`
+  images. The kit's fonts are not reachable, so the browser falls back to
+  its own.
+- **Refresh.** The page around it is hob's. It reloads when what the
+  screen shows should change, and at least every five minutes.
+- **A view is not a wake.** It does not touch `last_seen_at`, the sleep,
+  or the frames. A view board's data is read the same way the sweep reads
+  it: at the display's realm, capped at the board owner's ceiling.
+
 ## Frames: limner
 
 Every frame is drawn as HTML and photographed. hob does not draw. That

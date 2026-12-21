@@ -147,6 +147,60 @@ class DisplayDevicesTest < ActionDispatch::IntegrationTest
     assert_includes response.body, "/salver/#{pocket.token}/editions/latest.epub"
   end
 
+  test "a screen's content opens in a browser as HTML, sealed, and the view is not a wake" do
+    display = display!("desk-trmnl", max_sleep: 300)
+    board!("note", kind: "html", config: { "html" => "<p>milk & <b>eggs</b></p><script>alert(1)</script>" })
+    Displays.set_rotation!(display, [ { "board" => "note", "seconds" => 600 } ])
+    sent = @limner.size
+
+    get "/displays/#{display.token}/live"
+    assert_response :success
+    assert_equal "text/html", response.media_type
+    policy = response.headers["Content-Security-Policy"]
+    assert_includes policy, "default-src 'none'"
+    assert_no_match(/script-src/, policy)
+    assert_equal "no-store", response.headers["Cache-Control"]
+    page = Nokogiri::HTML(response.body)
+    frame = page.at_css("iframe")
+    assert_equal "", frame["sandbox"], "the content gets no permission back"
+    assert_equal [ "800", "480" ], [ frame["width"], frame["height"] ]
+    assert_includes frame["srcdoc"], "<b>eggs</b>"
+    assert_empty page.css("script"), "the agent's script is only text in srcdoc, never the page's"
+    assert page.at_css("meta[http-equiv=refresh]")["content"].to_i.between?(Display::MIN_SLEEP, DisplayLiveController::REFRESH_MAX)
+    assert_match(/desk-trmnl: note/, page.at_css("title").text)
+
+    assert_equal sent, @limner.size, "an html board needs no limner"
+    display.reload
+    assert_nil display.last_seen_at
+    assert_empty display.frames
+  end
+
+  test "a board limner draws from a URL shows its newest frame, and a pending display its setup code" do
+    display = display!("desk-trmnl")
+    board = board!("grafana-cpu", kind: "url", config: { "url" => "https://grafana.example/d/x" })
+    Displays.set_rotation!(display, [ { "board" => board.name, "seconds" => 600 } ])
+
+    get "/displays/#{display.token}/live"
+    assert_includes Nokogiri::HTML(response.body).at_css("iframe")["srcdoc"], "not drawn yet"
+
+    frame = Displays::Render.ensure!(display, "board:#{board.id}")
+    get "/displays/#{display.token}/live"
+    assert_includes Nokogiri::HTML(response.body).at_css("iframe")["srcdoc"], Base64.strict_encode64(frame.bytes)
+
+    trmnl_setup
+    get "/displays/#{body['api_key']}/live"
+    assert_includes Nokogiri::HTML(response.body).at_css("iframe")["srcdoc"], Display.find_by!(mac: MAC).friendly_id
+  end
+
+  test "a revoked display, a reader and a wrong token have no browser view" do
+    get "/displays/#{display!('old', status: 'revoked').token}/live"
+    assert_response :not_found
+    get "/displays/#{display!('pocket', model: 'xteink_x3').token}/live"
+    assert_response :not_found
+    get "/displays/#{'x' * 32}/live"
+    assert_response :not_found
+  end
+
   test "an unknown or short token is not found" do
     get "/salver/nope/editions/latest.epub"
     assert_response :not_found

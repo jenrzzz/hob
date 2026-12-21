@@ -8,13 +8,13 @@ module Displays
   #       { "type" => "calendar", "days" => 1 },
   #       { "type" => "list", "title" => "Pack", "items" => [ "passport", "charger" ], "span" => 2 } ] }
   #
-  # Widgets carry what they say (text, stat, list), read hob's own data when
+  # Widgets carry what they say (text, stat, list, chart), read hob's own data when
   # drawn (calendar, todos, clock), or are pictures (grafana, image) that
   # limner draws and dithers at exactly their cell's size first, so the board
   # itself is only ever HTML with no network. Geometry is computed here in
   # pixels, not left to CSS, so a picture is drawn at the size it is shown.
   module Widgets
-    TYPES = %w[text stat list calendar todos clock grafana image].freeze
+    TYPES = %w[text stat list chart calendar todos clock grafana image].freeze
     PICTURES = %w[grafana image].freeze
     LIVE = %w[calendar todos clock].freeze
     MAX_WIDGETS = 8
@@ -23,6 +23,7 @@ module Displays
     MAX_ITEMS = 12
     KEYS = {
       "text" => %w[markdown title], "stat" => %w[label value unit note], "list" => %w[title items],
+      "chart" => %w[title labels series unit min max],
       "calendar" => %w[title days], "todos" => %w[title flagged due_days list tag], "clock" => %w[],
       "grafana" => %w[title dashboard panel from to vars], "image" => %w[title data media_type]
     }.freeze
@@ -81,6 +82,8 @@ module Displays
         unless widget["dashboard"].is_a?(String) && widget["dashboard"].present? && widget["panel"].is_a?(Integer)
           problems << "#{at} needs dashboard (a uid) and panel (a number)"
         end
+      when "chart"
+        problems.concat(Chart.errors(widget, at))
       when "image"
         problems.concat(DisplayBoard.image_errors(widget.slice("data", "media_type")).map { |m| "#{at} #{m}" })
       end

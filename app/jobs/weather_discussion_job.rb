@@ -1,7 +1,7 @@
 # The weather board (DISPLAY.md, "The weather board"), from config/recurring.yml
 # every 30 minutes and from a Miniflux webhook. WeatherDiscussion.refresh!
-# looks first and writes only when the NWS office has issued a discussion
-# since the board was last written, so most runs cost one small request.
+# looks first: a model call only for a discussion the board does not show
+# yet, the forecast numbers hourly, and otherwise one small request.
 class WeatherDiscussionJob < ApplicationJob
   queue_as :default
   # Two triggers for one issuance (the clock and the webhook) must not both

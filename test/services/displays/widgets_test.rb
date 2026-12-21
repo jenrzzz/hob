@@ -26,7 +26,7 @@ class DisplaysWidgetsTest < ActiveSupport::TestCase
                                                                          { "type" => "list", "items" => [], "colour" => "red" } ] })
     assert_includes problems, "columns is 1 to 3"
     assert_includes problems, "widget 1 needs a label"
-    assert_includes problems, "widget 2 type must be one of text, stat, list, calendar, todos, clock, grafana, image"
+    assert_includes problems, "widget 2 type must be one of text, stat, list, chart, calendar, todos, clock, grafana, image"
     assert(problems.any? { |p| p.start_with?("widget 3 (list) has unknown keys colour") })
     assert_includes problems, "widget 3 needs items: 1 to 12 strings of at most 120 characters"
     assert_equal [ "widgets must be a list of 1 to 8" ], Displays::Widgets.errors({ "widgets" => [] })

@@ -295,6 +295,7 @@ leaving it to CSS, so a picture is drawn at exactly the size it is shown.
 | `clock` | | the time and date |
 | `grafana` | `title?`, `dashboard`, `panel`, `from?`, `to?`, `vars?` | a panel |
 | `image` | `title?`, `data`, `media_type` | an image |
+| `chart` | `title?`, `labels`, `series` (1 to 3: `label?`, `values`, `style?` line or bar), `unit?`, `min?`, `max?` | black lines and bars as inline SVG, every value written on it (`Displays::Chart`) |
 
 Any widget can take `span`, the number of columns it covers.
 
@@ -313,15 +314,24 @@ stamped with the clearance it was made at, as a post is. An agent may keep
 
 ## The weather board
 
-One widgets board that hob keeps itself: the National Weather Service's
-Area Forecast Discussion for one office, the forecasters' account of the
-pattern, rewritten for a screen. `WeatherDiscussion.refresh!` asks
-api.weather.gov for the office's latest discussion and stops there when
-the board was written after it was issued. Only a new issuance costs a
-model call (role `weather-writer`, a few a day). The board stays a
+One widgets board that hob keeps itself, from the National Weather
+Service: a point's forecast as numbers and charts, under a short account
+of the pattern from the office's Area Forecast Discussion.
+
+```
+Today 54°            Rain chance 24%        Next rain Thu
+[ highs and lows, 7 days          ]  [ rain chance bars  ]
+Pattern · AFD MTR, Mon 9:09 AM: two sentences, and what is ahead
+```
+
+`WeatherDiscussion.refresh!` lists the office's discussions (one small
+request). Only a discussion the board does not already name in its
+pattern widget's title costs a model call (role `weather-writer`, a few a
+day). The forecast numbers (`/points`, then the 12-hour forecast) are
+read again when the board is more than an hour old. When the forecast
+cannot be read, a new discussion goes up alone. The board stays a
 person's board in its own rotations: hob puts it again as its owner, at
-its realm, keeping its title and columns, with three widgets (the big
-picture, the next few days, the long term with the issuance time).
+its realm, keeping its title, in three columns.
 
 Two things ask: the clock (`WeatherDiscussionJob`, every 30 minutes, in
 `config/recurring.yml`) and Miniflux. `POST /hooks/miniflux` takes
@@ -336,6 +346,7 @@ the webhook only makes it sooner.
 |---|---|
 | `HOB_WEATHER_BOARD` | the widgets board to keep (`weather-pattern`); unset, nothing runs |
 | `HOB_WEATHER_OFFICE` | the NWS office, three letters (default `MTR`, San Francisco Bay Area) |
+| `HOB_WEATHER_POINT` | `latitude,longitude` of the forecast (default San Francisco, `37.7749,-122.4194`) |
 | `MINIFLUX_WEBHOOK_SECRET` | Miniflux's webhook secret; unset, `/hooks/miniflux` is 404 |
 | `HOB_WEATHER_MINIFLUX_FEEDS` | Miniflux feed ids that count, separated by commas; unset, any feed whose title or URL says `AFD` or "forecast discussion" |
 

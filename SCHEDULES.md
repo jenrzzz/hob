@@ -30,7 +30,7 @@ the household's schedules:
 | `UpkeepDiscoverJob` | Sundays at 01:00 | reconciles repository upkeep schedules |
 | `UpkeepChecksJob` | every 15 minutes | queues a forge fix for each kept repo whose branch failed its checks |
 | `CodeTodosSyncJob` | every 6 hours at :23 | the repos' TODOs into their OmniFocus project (CODE_TODOS.md) |
-| `WeatherDiscussionJob` | every 30 minutes | redraws the weather board when the NWS office has issued a new forecast discussion (DISPLAY.md) |
+| `WeatherDiscussionJob` | every 30 minutes | the weather board (DISPLAY.md): a summary for each new NWS forecast discussion, the forecast numbers hourly |
 | `clear_solid_queue_finished_jobs` | hourly at :12 | Solid Queue's own housekeeping |
 
 The queue lives in its own database (`hob_production_queue`, schema in

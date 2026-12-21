@@ -18,10 +18,12 @@ module Sentinel
       WIDGET = {
         "type" => "object",
         "description" => "One widget. text { markdown }; stat { label, value, unit?, note? }; list { title?, items: [strings] }; " \
+                         "chart { title?, labels: [x labels], series: [{ label?, values: [numbers or null], style?: line|bar }] " \
+                         "(1 to 3, a value per label), unit?, min?, max? }: black lines and bars with every value written on them; " \
                          "calendar { title?, days? (1-7, default 1) }; todos { title?, flagged?, due_days?, list?, tag? }; clock {}; " \
                          "grafana { title?, dashboard (uid), panel (id), from?, to?, vars? }; image { title?, data (base64), media_type }. " \
                          "Any widget may take span (columns it covers). calendar, todos and clock are read live each time the board " \
-                         "is drawn; text, stat and list show what you put, until you put the board again.",
+                         "is drawn; text, stat, list and chart show what you put, until you put the board again.",
         "properties" => {
           "type" => { "enum" => Displays::Widgets::TYPES }, "span" => { "type" => "integer", "minimum" => 1, "maximum" => Displays::Widgets::MAX_COLUMNS },
           "title" => { "type" => "string" }, "markdown" => { "type" => "string" }, "label" => { "type" => "string" },
@@ -30,7 +32,14 @@ module Sentinel
           "flagged" => { "type" => "boolean" }, "due_days" => { "type" => "integer" }, "list" => { "type" => "string" },
           "tag" => { "type" => "string" }, "dashboard" => { "type" => "string" }, "panel" => { "type" => "integer" },
           "from" => { "type" => "string" }, "to" => { "type" => "string" }, "vars" => { "type" => "object" },
-          "data" => { "type" => "string" }, "media_type" => { "enum" => DisplayBoard::IMAGE_TYPES }
+          "data" => { "type" => "string" }, "media_type" => { "enum" => DisplayBoard::IMAGE_TYPES },
+          "labels" => { "type" => "array", "items" => { "type" => "string" } },
+          "series" => { "type" => "array", "items" => {
+            "type" => "object", "additionalProperties" => false, "required" => %w[values],
+            "properties" => { "label" => { "type" => "string" }, "style" => { "enum" => Displays::Chart::STYLES },
+                              "values" => { "type" => "array", "items" => { "type" => [ "number", "null" ] } } }
+          } },
+          "min" => { "type" => "number" }, "max" => { "type" => "number" }
         },
         "required" => %w[type],
         "additionalProperties" => false

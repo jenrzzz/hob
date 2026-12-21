@@ -34,8 +34,8 @@ production:
   display_sweep:
     class: DisplaySweepJob
     schedule: every minute
-  # The weather board (DISPLAY.md): redrawn when the NWS office has issued a
-  # new forecast discussion since; otherwise one small request and done.
+  # The weather board (DISPLAY.md): a summary for each new NWS forecast
+  # discussion, the forecast numbers hourly; otherwise one small request.
   weather_discussion:
     class: WeatherDiscussionJob
     schedule: every 30 minutes

@@ -18,6 +18,10 @@ production:
   upkeep_checks:
     class: UpkeepChecksJob
     schedule: every 15 minutes
+  # The repos' TODOs into their OmniFocus project (CODE_TODOS.md).
+  code_todos_sync:
+    class: CodeTodosSyncJob
+    schedule: "23 */6 * * *"
   # 00:20 and 12:20 UTC: forty minutes before feedcurator's refreshes
   # (01:00 and 13:00 UTC), so a login found signed out can be fixed first.
   browse_logins:

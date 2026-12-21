@@ -29,6 +29,7 @@ the household's schedules:
 | `SituationSweepJob` | daily at 03:17 | deletes situation observations older than 30 days (SITUATION.md) |
 | `UpkeepDiscoverJob` | Sundays at 01:00 | reconciles repository upkeep schedules |
 | `UpkeepChecksJob` | every 15 minutes | queues a forge fix for each kept repo whose branch failed its checks |
+| `CodeTodosSyncJob` | every 6 hours at :23 | the repos' TODOs into their OmniFocus project (CODE_TODOS.md) |
 | `clear_solid_queue_finished_jobs` | hourly at :12 | Solid Queue's own housekeeping |
 
 The queue lives in its own database (`hob_production_queue`, schema in

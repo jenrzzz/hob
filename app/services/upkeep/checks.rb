@@ -128,6 +128,29 @@ module Upkeep
       rescue SocketError, SystemCallError, ::Net::OpenTimeout, ::Net::ReadTimeout => e
         raise Error, "GitHub unreachable: #{e.message}"
       end
+
+      # The raw bytes at `path`, following GitHub's redirect to its download
+      # host (a tarball, CODE_TODOS.md). The token goes only to api.github.com.
+      def download(path)
+        return @transport.call(path) if @transport
+
+        uri = URI("#{BASE}#{path}")
+        3.times do
+          request = ::Net::HTTP::Get.new(uri)
+          if uri.host == URI(BASE).host
+            request["Authorization"] = "Bearer #{@token}"
+            request["X-GitHub-Api-Version"] = "2022-11-28"
+          end
+          response = ::Net::HTTP.start(uri.host, uri.port, use_ssl: true, open_timeout: 10, read_timeout: 120) { |http| http.request(request) }
+          return response.body.to_s if response.code.start_with?("2")
+          raise Error, "GitHub GET #{path}: HTTP #{response.code}" unless response.is_a?(::Net::HTTPRedirection) && response["location"]
+
+          uri = URI(response["location"])
+        end
+        raise Error, "GitHub GET #{path}: too many redirects"
+      rescue SocketError, SystemCallError, ::Net::OpenTimeout, ::Net::ReadTimeout => e
+        raise Error, "GitHub unreachable: #{e.message}"
+      end
     end
   end
 end

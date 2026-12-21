@@ -1778,6 +1778,25 @@ namespace :hob do
   end
 end
 
+# Code TODOs (CODE_TODOS.md): the repos' TODOs, kept as todos.
+namespace :hob do
+  namespace :code_todos do
+    desc "Sync the repos' TODOs into HOB_CODE_TODOS_LIST (what CodeTodosSyncJob does every six hours). DRY=1 to only show; REPOS=owner/a,owner/b for some"
+    task sync: :environment do
+      abort "set HOB_CODE_TODOS_LIST and HOB_CODE_TODOS_GITHUB_TOKEN (or HOB_GITHUB_TOKEN)" unless CodeTodos.configured?
+
+      dry = ENV["DRY"] == "1"
+      only = ENV["REPOS"].to_s.split(",").map(&:strip).reject(&:empty?)
+      Clearance.with("intimate") do
+        report = CodeTodos.sync!(dry_run: dry, only: only)
+        puts "#{'(dry run) ' if dry}#{report}"
+        report.created.each { |line| puts "  + #{line}" }
+        report.completed.each { |line| puts "  - #{line}" }
+      end
+    end
+  end
+end
+
 # People (PEOPLE.md): who the household knows, and what is still open.
 namespace :hob do
   namespace :people do

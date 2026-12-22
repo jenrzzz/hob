@@ -1,0 +1,184 @@
+#!/usr/bin/env bash
+# The app on a simulator on a Mac, driven from the machine hob is edited on.
+#
+#   bin/sim up              # hob with sample data, the tunnel, the simulator, then `run`
+#   bin/sim run             # copy the sources over, build, install, launch, screenshot
+#   bin/sim shot [name]     # screenshot; prints the PNG's local path
+#   bin/sim ui              # what is on screen, a row a control
+#   bin/sim tap "Deny"      # tap by label (or: tap -x 200 -y 400, tap --id decide)
+#   bin/sim type "Not yet"  # into the focused field
+#   bin/sim scroll down|up
+#   bin/sim open petition/<id>   # a hob:// link
+#   bin/sim look dark|light [text size]   # e.g. look dark accessibility-large
+#   bin/sim relaunch | log | items | axe <args…>
+#   bin/sim seed            # the sample data again, as it began
+#   bin/sim down            # stop the simulator, the tunnel and hob
+#
+# HOB_SIM_MAC (the Mac's ssh login, or a line in tmp/ios-sim/mac), HOB_SIM_DEVICE
+# (device type, default "iPhone 18 Pro"), HOB_SIM_PORT (default 3400, on both ends).
+# README, "From another machine", has the rest.
+set -euo pipefail
+
+ios="$(cd "$(dirname "$0")/.." && pwd)"
+root="$(cd "$ios/../.." && pwd)"
+device="${HOB_SIM_DEVICE:-iPhone 18 Pro}"
+port="${HOB_SIM_PORT:-3400}"
+name="Hob Dev ($device)"
+bundle="place.amber.hob"
+state="$root/tmp/ios-sim"
+there="build/hob-ios"           # on the Mac, under its home
+key_file="$state/key"
+pid_file="$state/server.pid"
+mkdir -p "$state/shots"
+
+die() { echo "sim: $*" >&2; exit 1; }
+
+mac="${HOB_SIM_MAC:-$(cat "$state/mac" 2>/dev/null || true)}"
+case "${1:-}" in
+  ""|server|seed|items) ;;
+  *) [[ -n "$mac" ]] || die "which Mac? set HOB_SIM_MAC=user@host, or put it in $state/mac" ;;
+esac
+
+# One ssh connection, kept a while, so each command costs a round trip.
+ssh_opts=(-o BatchMode=yes -o ConnectTimeout=10 -o ControlMaster=auto
+          -o "ControlPath=$HOME/.ssh/hob-sim-%C" -o ControlPersist=600)
+
+# Runs its arguments on the Mac, each reaching the command as it was given.
+# The exit status comes back as the last line of stderr: Tailscale's ssh
+# server on macOS reports 0 whatever the command returned. No line means the
+# connection went, which is 255.
+on_mac() {
+  local line errors status
+  line="export DEVELOPER_DIR=\${DEVELOPER_DIR:-/Applications/Xcode.app/Contents/Developer} PATH=/opt/homebrew/bin:\$PATH; cd $there 2>/dev/null; "
+  errors="$(mktemp)"
+  ssh "${ssh_opts[@]}" "$mac" "$line$(printf '%q ' "$@"); echo \"sim-exit:\$?\" >&2" 2> "$errors" || true
+  status="$(sed -n 's/^.*sim-exit:\([0-9]*\)$/\1/p' "$errors" | tail -1)"
+  sed 's/sim-exit:[0-9]*$//;/^$/d' "$errors" >&2
+  rm -f "$errors"
+  return "${status:-255}"
+}
+
+udid() {
+  if [[ ! -s "$state/udid-$name" ]]; then
+    local found
+    found="$(on_mac xcrun simctl list devices available | grep -F "$name (" | grep -oE '[0-9A-F]{8}(-[0-9A-F]{4}){3}-[0-9A-F]{12}' | head -1 || true)"
+    [[ -n "$found" ]] || found="$(on_mac xcrun simctl create "$name" "$device")"
+    [[ -n "$found" ]] || die "no simulator, and could not create \"$name\""
+    echo "$found" > "$state/udid-$name"
+  fi
+  cat "$state/udid-$name"
+}
+
+# --- hob, with a database of its own -----------------------------------------
+
+# Nothing from this shell's environment but where the gems are, so the sample
+# hob holds no provider, push, or notification key and can reach nobody.
+hob() {
+  local gems=()
+  mapfile -t gems < <(env | grep -E '^(GEM_HOME|GEM_PATH|BUNDLE_PATH|BUNDLE_APP_CONFIG|ASDF_DATA_DIR|ASDF_DIR)=' || true)
+  (cd "$root" && env -i "${gems[@]}" HOME="$HOME" PATH="$PATH" LANG="${LANG:-C.UTF-8}" RAILS_ENV=development \
+    DATABASE_URL="postgresql:///hob_ios_development" KEY_FILE="$key_file" PORT="$port" PIDFILE="$pid_file" "$@")
+}
+
+answering() { curl -fsS -o /dev/null --max-time 5 "http://127.0.0.1:$port/up" 2>/dev/null; }
+ours() { [[ -s "$pid_file" ]] && kill -0 "$(cat "$pid_file")" 2>/dev/null; }
+
+seed() { hob bin/rails runner clients/ios/dev/sample.rb; }
+
+server() {
+  if ours && answering; then return; fi
+  answering && die "something else answers on port $port: set HOB_SIM_PORT"
+  psql -d postgres -Atc "SELECT 1 FROM pg_database WHERE datname = 'hob_ios_development'" | grep -q 1 || createdb hob_ios_development
+  hob bin/rails db:prepare > "$state/prepare.log" 2>&1 || { tail -20 "$state/prepare.log" >&2; die "db:prepare failed"; }
+  [[ -s "$key_file" ]] || seed
+  rm -f "$pid_file"
+  hob setsid nohup bin/rails server -b 127.0.0.1 > "$state/server.log" 2>&1 < /dev/null &
+  for _ in $(seq 60); do answering && { echo "hob: http://127.0.0.1:$port"; return; }; sleep 0.5; done
+  tail -20 "$state/server.log" >&2
+  die "hob did not start"
+}
+
+# The Mac's localhost:$port is this machine's. Bound to loopback on both ends.
+tunnel() {
+  on_mac curl -fsS -o /dev/null --max-time 5 "http://127.0.0.1:$port/up" 2>/dev/null && return
+  ssh "${ssh_opts[@]}" "$mac" true
+  ssh "${ssh_opts[@]}" -O forward -R "127.0.0.1:$port:127.0.0.1:$port" "$mac" > /dev/null
+  on_mac curl -fsS -o /dev/null --max-time 5 "http://127.0.0.1:$port/up" || die "the Mac cannot reach hob through the tunnel"
+}
+
+# --- the app -----------------------------------------------------------------
+
+boot() {
+  on_mac xcrun simctl bootstatus "$(udid)" -b > /dev/null
+}
+
+sync_sources() {
+  on_mac sh -c "mkdir -p ~/$there/src" || die "cannot reach $mac"
+  # What xcodegen writes there stays there.
+  rsync -az --delete -e "ssh ${ssh_opts[*]}" --exclude build/ --exclude shots/ --exclude .sentryclirc \
+    --exclude '*.xcodeproj' --exclude Info.plist --exclude '*.entitlements' "$ios/" "$mac:$there/src/"
+}
+
+build() {
+  sync_sources
+  on_mac sh -c 'cd src && xcodegen generate --quiet && xcodebuild -project Hob.xcodeproj -scheme Hob -configuration Debug \
+    -destination "generic/platform=iOS Simulator" -derivedDataPath ../derived ARCHS=arm64 CODE_SIGNING_ALLOWED=NO build' \
+    > "$state/build.log" 2>&1 || {
+      grep -E "error:|BUILD FAILED" "$state/build.log" | sort -u | head -40 >&2 || tail -20 "$state/build.log" >&2
+      die "build failed: $state/build.log"
+    }
+  grep -E "/src/Hob.*warning:" "$state/build.log" | sort -u || true
+}
+
+launch() {
+  [[ -s "$key_file" ]] || die "no key yet: bin/sim up"
+  on_mac env "SIMCTL_CHILD_HOB_URL=http://localhost:$port" "SIMCTL_CHILD_HOB_KEY=$(cat "$key_file")" \
+    xcrun simctl launch --terminate-running-process "$(udid)" "$bundle" > /dev/null
+}
+
+# Launched, and something drawn: the first launch after a boot takes a while.
+drawn() {
+  for _ in $(seq 20); do axe describe-ui --minimal-keys 2>/dev/null | grep -q StaticText && { sleep 1; return; }; sleep 0.5; done
+}
+
+install() { on_mac xcrun simctl install "$(udid)" derived/Build/Products/Debug-iphonesimulator/Hob.app; }
+
+shot() {
+  local file="$state/shots/${1:-screen}.png"
+  on_mac sh -c 'xcrun simctl io "$1" screenshot --type=png shot.png >/dev/null 2>&1 && sips -Z 1400 shot.png >/dev/null && cat shot.png' sh "$(udid)" > "$file"
+  [[ -s "$file" ]] || die "no screenshot"
+  echo "$file"
+}
+
+axe() { on_mac tools/axe/axe "$@" --udid "$(udid)"; }
+
+command="${1:-}"
+[[ $# -gt 0 ]] && shift
+case "$command" in
+  up|run)   server; tunnel; boot; build; install; launch; drawn; shot "$@" ;;
+  build)    build ;;
+  relaunch) launch ;;
+  shot)     shot "$@" ;;
+  ui)       axe describe-ui --agent --output text "$@" ;;
+  tap)      if [[ "${1:-}" == -* ]]; then axe tap "$@"; else axe tap --label "${1:?what to tap}" --wait-timeout 5; fi ;;
+  type)     axe type "${1:?what to type}" ;;
+  # AXe names a scroll for the way the finger goes; this is the way the page does.
+  scroll)   case "${1:-down}" in down) axe gesture scroll-up ;; up) axe gesture scroll-down ;; *) die "scroll down or up" ;; esac ;;
+  axe)      axe "$@" ;;
+  open)     on_mac xcrun simctl openurl "$(udid)" "hob://${1:?petition/<id> or request/<id>}"
+            # iOS asks first ("Open in “Hob”?"), until it has been told yes.
+            for _ in 1 2 3; do
+              axe describe-ui --minimal-keys | grep -q 'Open in “Hob”' && { axe tap --label Open --element-type Button > /dev/null; break; }
+              sleep 0.3
+            done ;;
+  look)     on_mac xcrun simctl ui "$(udid)" appearance "${1:?dark or light}"
+            [[ -z "${2:-}" ]] || on_mac xcrun simctl ui "$(udid)" content_size "$2" ;;
+  log)      on_mac xcrun simctl spawn "$(udid)" log show --last "${1:-2m}" --style compact --predicate 'process == "Hob"' ;;
+  items)    psql -d hob_ios_development -At -F '  ' -c "SELECT 'petition/' || id, status, left(want, 60) FROM petitions UNION ALL SELECT 'request/' || r.id, r.status, c.name FROM sentinel_requests r JOIN capabilities c ON c.id = r.capability_id ORDER BY 2, 1" ;;
+  server)   server ;;
+  seed)     seed ;;
+  down)     [[ ! -s "$state/udid-$name" ]] || on_mac xcrun simctl shutdown "$(udid)" 2>/dev/null || true
+            ssh "${ssh_opts[@]}" -O exit "$mac" 2>/dev/null || true
+            if ours; then kill "$(cat "$pid_file")"; fi ;;
+  *)        sed -n '2,/^set -/{/^set -/d;s/^# \{0,1\}//;p}' "$0"; [[ -z "$command" ]] || exit 1 ;;
+esac

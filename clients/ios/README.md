@@ -72,6 +72,34 @@ SIMCTL_CHILD_HOB_URL=http://devbox:3400 SIMCTL_CHILD_HOB_KEY=hob_… bin/build r
 Without `xcode-select` pointing at Xcode, set
 `DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer` (the script does).
 
+### From another machine
+
+`bin/sim` runs the app on a simulator on a Mac while you (or an agent) edit
+it somewhere without Xcode. It copies `clients/ios` to `~/build/hob-ios` on
+the Mac over ssh, builds there, launches on a simulator of its own ("Hob
+Dev"), and brings the screenshot back:
+
+```bash
+echo user@mac > ../../tmp/ios-sim/mac   # or HOB_SIM_MAC; mkdir -p the folder first
+bin/sim up                # everything, from nothing
+bin/sim run               # after an edit: build, install, launch, screenshot
+bin/sim ui                # what is on screen
+bin/sim tap "Deny"
+bin/sim look dark accessibility-large
+bin/sim                   # the rest of the commands
+```
+
+The app talks to a hob on the editing machine through an ssh tunnel, on
+loopback at both ends. That hob has its own database
+(`hob_ios_development`) and no provider or push keys, and holds the invented
+petitions and requests in `dev/sample.rb`: one in every status. Decide them
+freely; `bin/sim seed` puts them back. Files it keeps are in `tmp/ios-sim`.
+
+The Mac needs Xcode, xcodegen, and, for `ui`, `tap`, `type`, and `scroll`,
+[AXe](https://github.com/cameroncooke/AXe) 2.3 or later unpacked in
+`~/build/hob-ios/tools/axe`. The build is unsigned, so push and the share
+extension's key need a phone.
+
 ### On your phone
 
 Push needs a real device signed by a paid developer account. Open

@@ -1,0 +1,99 @@
+# What the simulator's hob holds (clients/ios/bin/sim server): one of each
+# thing the companion app draws, every status and both kinds, with long and
+# empty fields among them. Run by bin/rails runner against the loop's own
+# database, which it empties of petitions and requests first.
+#
+# The agents, asks, and answers are invented.
+
+database = ActiveRecord::Base.connection.current_database
+abort "sample.rb empties petitions and requests: it only runs on hob_ios_development, not #{database}" unless database == "hob_ios_development"
+
+Clearance.with("intimate") do
+  SentinelRequest.delete_all
+  Petition.delete_all
+
+  jenner = Principal.find_by!(name: "jenner")
+  agents = %w[muse skipsy forge].index_with do |name|
+    Principal.find_or_create_by!(name: name) { |p| p.kind = "agent"; p.max_clearance = "personal" }
+  end
+
+  # Poll venue: allowing one here queues a mission nobody leases, and nothing leaves the machine.
+  capability = lambda do |name, description, kind|
+    Capability.find_or_create_by!(name: name) do |c|
+      c.description = description
+      c.kind = kind
+      c.realm = "personal"
+      c.venue = "poll"
+      c.config = { "assignee" => "forge" }
+    end
+  end
+  send_mail = capability.call("sample.mail.send", "Send a message from the household's address", "act")
+  read_calendar = capability.call("sample.calendar.read", "Read the household's calendar", "read")
+  unlock = capability.call("sample.door.unlock", "Unlock the side door for a few minutes", "act")
+
+  petition = lambda do |agent, ago, want, **attrs|
+    Petition.create!(principal: agents.fetch(agent), surface: "sample", realm: "personal", want: want,
+                     created_at: ago.ago, **attrs)
+  end
+  request = lambda do |agent, ago, cap, arguments, **attrs|
+    SentinelRequest.create!(principal: agents.fetch(agent), surface: "sample", realm: "personal", capability: cap,
+                            arguments: arguments, created_at: ago.ago, **attrs)
+  end
+  by_person = { decided_by: "human", decider: jenner }
+
+  # Needs a person
+  petition.call("muse", 4.minutes, "Read the family calendar so I can plan dinners around who is home",
+                capability_name: "calendar.events", arguments: { "days" => 7 },
+                reason: "Three dinners this month were cooked for people who were out.",
+                action: "refer", decided_by: "steward", decided_at: 3.minutes.ago, effect: "review",
+                rationale: "Reading a calendar is low risk, but this one holds medical appointments. A person should say how much of it muse sees.",
+                review: { "verdict" => "grant", "rationale" => "Low risk; the calendar is sensitive." },
+                spec: { "constraints" => { "calendar" => "^family$" }, "limits" => { "per_day" => 24 } })
+  request.call("muse", 11.minutes, send_mail,
+               { "to" => "school-office@example.com", "subject" => "Thursday pickup",
+                 "body" => "Hello,\n\nA grandparent will collect the children on Thursday at 2:45 instead of the bus. Could you confirm you have them on the pickup list?\n\nThank you." },
+               reason: "The pickup changed and the school needs to hear before noon.",
+               decision: "escalate", decided_by: "reviewer", decided_at: 10.minutes.ago,
+               rationale: "It speaks for the family to the school about who may collect the children.",
+               review: { "verdict" => "escalate", "rationale" => "Consequential and hard to take back." })
+  request.call("skipsy", 2.hours, unlock, { "minutes" => 10 }) # no reason given: the row falls back to its arguments
+  petition.call("skipsy", 26.hours, "Reorder dishwasher tablets when the shelf sensor says there are fewer than ten left, from whichever of the usual shops is cheapest that day, and tell me what it cost",
+                capability_name: "shop.reorder", action: "build", decided_by: "steward", decided_at: 25.hours.ago,
+                status: "failed", error: "bin/ci exited 1: ShopReorderTest#test_spending_limit expected 40, got nil",
+                rationale: "Nothing here can buy anything yet; small enough to build with a spending limit.")
+
+  # Under way, and settled
+  petition.call("muse", 5.hours, "Post a summary of the week to the kitchen display", capability_name: "display.post",
+                action: "build", status: "building", decided_at: 5.hours.ago, rationale: "Go ahead.", **by_person)
+  petition.call("skipsy", 1.day, "Look up a recipe by what is in the fridge", capability_name: "recipes.search",
+                action: "build", status: "proposed", decided_by: "steward", decided_at: 1.day.ago,
+                pull_request: "https://github.com/example/hob/pull/123", rationale: "Read only, and useful to more than one agent.")
+  petition.call("muse", 2.days, "Check whether the washing machine has finished", capability_name: "laundry.status",
+                action: "grant", status: "granted", effect: "allow", decided_by: "steward", decided_at: 2.days.ago,
+                settled_at: 2.days.ago, rationale: "Read only, about an appliance.")
+  petition.call("skipsy", 3.days, "Pay invoices under $50 without asking", capability_name: "bank.pay",
+                action: "deny", status: "denied", decided_at: 3.days.ago, settled_at: 3.days.ago,
+                rationale: "No agent moves money on its own.", **by_person)
+  request.call("muse", 6.hours, read_calendar, { "from" => "2026-01-05", "to" => "2026-01-11" },
+               reason: "Planning the week's dinners", status: "completed", decision: "allow", decided_by: "policy",
+               decided_at: 6.hours.ago, executed_at: 6.hours.ago,
+               result: { "events" => [ { "title" => "Swimming", "at" => "2026-01-06T16:00" }, { "title" => "Dinner out", "at" => "2026-01-09T18:30" } ] })
+  request.call("skipsy", 9.hours, send_mail, { "to" => "plumber@example.com", "subject" => "Leaking tap" },
+               reason: "Asking for a quote", status: "executing", decision: "allow", decided_at: 9.hours.ago, **by_person)
+  request.call("skipsy", 1.day + 2.hours, send_mail, { "to" => "everyone@example.com", "subject" => "Party!" },
+               reason: "Invitations", status: "denied", decision: "deny", decided_at: 1.day.ago,
+               rationale: "We have not picked a date.", **by_person)
+  request.call("muse", 4.days, unlock, { "minutes" => 5 }, reason: "The dog walker is outside", status: "failed",
+               decision: "allow", decided_at: 4.days.ago, executed_at: 4.days.ago, error: "The lock did not answer within 30 seconds.", **by_person)
+
+  puts "sample: #{Petition.count} petitions, #{SentinelRequest.count} requests"
+
+  # The simulator's key: kept across reseeds, minted when the file or its row is gone.
+  if (path = ENV["KEY_FILE"]).present?
+    held = File.exist?(path) ? File.read(path).strip : nil
+    unless ApiKey.authenticate(held)
+      token, = ApiKey.rotate!(principal: jenner, surface: "simulator", default_clearance: "intimate")
+      File.write(path, token, perm: 0o600)
+    end
+  end
+end

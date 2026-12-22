@@ -74,7 +74,13 @@ review, reaches up to 100 people on the team, and installs updates on its own.
   Without it every build waits in App Store Connect on the export-compliance
   question. Hob uses only HTTPS, which is exempt.
 - `clients/ios/ExportOptions.plist`: `method: app-store-connect`,
-  `destination: upload`, `signingStyle: automatic`, `uploadSymbols: true`.
+  `destination: upload`, `signingStyle: manual`, `uploadSymbols: true`.
+  It names the App Store profiles *Hob App Store* and *Hob Share App Store*,
+  which xcodebuild downloads with the API key. Automatic signing would use
+  Apple's cloud signing, which needs an Admin key. Both profiles are tied to the
+  distribution certificate and expire with it (December 2027): replacing the
+  certificate, or changing an App ID's capabilities, means remaking them in
+  the portal under the same names.
   The team ID is put in at run time with `plutil`.
 - `.github/workflows/ios.yml`:
   - `on: push` to `main` with `paths: [clients/ios/**, .github/workflows/ios.yml]`,
@@ -94,14 +100,12 @@ review, reaches up to 100 people on the team, and installs updates on its own.
   pull requests that touch `clients/ios/`, so a broken build is caught before
   main.
 
-## Risk: signing on the first run
+## If signing fails
 
-Automatic signing on a clean runner is the part most likely to need a second
-try. If the key's role can't create profiles, the archive fails with "No
-profiles for 'place.amber.hob' were found": raise the key's access. If it
-still fights, the fallback is manual signing for Release: App Store profiles
-for both targets made in the portal, named per target in `project.yml`'s
-Release settings, and installed on the runner from secrets.
+The archive signs automatically, for development; the export re-signs by hand
+with the distribution certificate and the two App Store profiles. "No profiles
+for 'place.amber.hob' were found" at export means a profile is missing,
+invalid or renamed: check both in the portal against `ExportOptions.plist`.
 
 ## After the first build
 

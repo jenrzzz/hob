@@ -5,6 +5,10 @@
   Connect and uploaded straight there, for TestFlight. The workflow adds
   teamID at run time. The build number comes from the archive (the workflow
   sets it), so Xcode is told not to manage it.
+
+  Signing is manual, with the imported distribution certificate and two App
+  Store profiles that xcodebuild downloads by name: automatic signing here
+  means Apple's cloud signing, which the API key's role isn't allowed to use.
 -->
 <plist version="1.0">
 <dict>
@@ -13,7 +17,16 @@
 	<key>destination</key>
 	<string>upload</string>
 	<key>signingStyle</key>
-	<string>automatic</string>
+	<string>manual</string>
+	<key>signingCertificate</key>
+	<string>Apple Distribution</string>
+	<key>provisioningProfiles</key>
+	<dict>
+		<key>place.amber.hob</key>
+		<string>Hob App Store</string>
+		<key>place.amber.hob.share</key>
+		<string>Hob Share App Store</string>
+	</dict>
 	<key>uploadSymbols</key>
 	<true/>
 	<key>manageAppVersionAndBuildNumber</key>

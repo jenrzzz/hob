@@ -52,6 +52,14 @@ module Gateway
     # for histories it did not produce.
     FOREIGN_THOUGHT_SIGNATURE = "skip_thought_signature_validator".freeze
 
+    # Sonnet 5.6 and Opus 5.6 refuse a replayed thinking block once anything
+    # before it changed, and hob's system text does change between the rounds
+    # of a tool loop (recall, a dose, the situation). A chain link opts out
+    # with `thinking.block_binding.prefix_mismatch_behavior: "drop_block"`:
+    # the API then drops the stale block and answers. The setting needs this
+    # beta header.
+    BLOCK_BINDING_BETA = "thinking-binding-controls-2026-08-01".freeze
+
     def call(resolution:, system:, messages:, schema:, params:, tools: [], tool_choice: nil, &on_delta)
       kind = resolution.provider.kind
       anthropic = kind == "anthropic"
@@ -174,7 +182,13 @@ module Gateway
       else context.chat(model: resolution.model, provider: :openai, protocol: :chat_completions, assume_model_exists: true)
       end
       params = gemini_params(params) if provider.kind == "gemini"
+      chat.with_headers("anthropic-beta" => BLOCK_BINDING_BETA) if provider.kind == "anthropic" && block_binding?(params)
       params.present? ? chat.with_provider_options(params.deep_symbolize_keys) : chat
+    end
+
+    def block_binding?(params)
+      thinking = params.to_h["thinking"]
+      thinking.is_a?(Hash) && thinking.key?("block_binding")
     end
 
     # Raw params are the provider's own vocabulary, so a Gemini link says

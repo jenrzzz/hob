@@ -581,9 +581,12 @@ their own pass.
 4. **Preserved thinking.** The thinking blocks are kept and replayed, but the
    history stage still drops old messages when it runs out of budget (never
    inside the turn in progress, and never starting on a tool result), and
-   turns before this change kept no blocks. Models that check that replayed
-   history is append-only (Opus 5.5, Sonnet 5.5, Fable 5.x) may refuse or
-   drop blocks after such an edit. Unverified live.
+   turns before this change kept no blocks. Recall, a dose, and the situation
+   also change the system text between rounds. Opus 5.6 and Sonnet 5.6 refuse
+   a replayed block after any such edit (400, seen live 2026-12-22), so their
+   links set `thinking.block_binding.prefix_mismatch_behavior: "drop_block"`
+   and the API drops the stale blocks: the turn goes on without that
+   reasoning. Keeping it would mean freezing the system text for a turn.
 5. **Ensembles.** Memory is one persona's. An ensemble turn could give each
    speaker her own scope, but whose `remember` is it when the reply is one
    call? Refused for now.

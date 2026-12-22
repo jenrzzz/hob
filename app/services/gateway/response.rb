@@ -9,6 +9,10 @@ module Gateway
       IMAGE_PROHIBITED_CONTENT MODEL_ARMOR
     ].freeze
 
+    # Anthropic, from the 5.6 models on: the reply stopped without matching
+    # the schema. Whatever came back is not to be read or run.
+    SCHEMA_FAILED = "schema_enforcement_failed".freeze
+
     attr_accessor :content, :parsed, :stop_reason, :input_tokens, :output_tokens, :cache_read_tokens,
                   :cache_creation_tokens, :model, :provider, :duration_ms, :tool_calls, :reasoning
 
@@ -28,17 +32,21 @@ module Gateway
       end
     end
 
+    def schema_failed?
+      stop_reason.to_s == SCHEMA_FAILED
+    end
+
     # The model stopped to ask the caller to run a tool (C): a distinct,
     # successful outcome. Text before the call, if any, is in `content`.
     def tool_calls?
-      tool_calls.present?
+      tool_calls.present? && !schema_failed?
     end
 
     # No usable answer: an explicit refusal stop reason, or nothing at all
     # came back (ruby_llm surfaces refusals as empty content). Callers that
     # only need "did it answer" ask this; #empty? tells the two apart.
     def refused?
-      return false if tool_calls?
+      return false if tool_calls? || schema_failed?
 
       REFUSAL_STOP_REASONS.include?(stop_reason.to_s) || content.blank?
     end
@@ -48,7 +56,7 @@ module Gateway
     # goes away when asked again. With no stop reason there's no telling,
     # so that stays a refusal.
     def empty?
-      return false if tool_calls? || content.present? || stop_reason.blank?
+      return false if tool_calls? || schema_failed? || content.present? || stop_reason.blank?
 
       !REFUSAL_STOP_REASONS.include?(stop_reason.to_s)
     end

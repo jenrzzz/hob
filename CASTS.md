@@ -206,7 +206,7 @@ user. Audio is asked for by **role**, like every other model call:
 | `voice-dialogue` | lines, each in its own voice, as one take | `elevenlabs/eleven_v4` |
 | `voice-sound` | a stinger from a description | `elevenlabs/eleven_text_to_sound_v2` |
 | `voice-music` | a theme from a description | `elevenlabs/music_v1` |
-| `cast-writer` | the script | `anthropic/claude-opus-5-5`, then sonnet |
+| `cast-writer` | the script | `anthropic/claude-opus-5-6`, then sonnet |
 
 `elevenlabs` is a provider row of a new kind, keyed by
 `ELEVENLABS_API_KEY`. `hob:role[voice-dialogue,elevenlabs,eleven_v3]`

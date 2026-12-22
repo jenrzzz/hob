@@ -140,7 +140,7 @@ module Gateway
       end
 
       begin
-        response.parsed = Structured.parse(response.content)
+        response.parsed = parse_structured(response)
       rescue Structured::ParseError => first
         meter(request, resolution, response: response, status: "error",
               error: "structured output did not parse: #{first.message}")
@@ -150,7 +150,7 @@ module Gateway
         return metered(request, resolution, response) if response.refused?
 
         begin
-          response.parsed = Structured.parse(response.content)
+          response.parsed = parse_structured(response)
         rescue Structured::ParseError => second
           meter(request, resolution, response: response, status: "refused",
                 error: "structured output did not parse after retry: #{second.message}")
@@ -158,6 +158,12 @@ module Gateway
         end
       end
       metered(request, resolution, response)
+    end
+
+    def parse_structured(response)
+      raise Structured::ParseError, "the reply stopped before it matched the schema" if response.schema_failed?
+
+      Structured.parse(response.content)
     end
 
     def metered(request, resolution, response)

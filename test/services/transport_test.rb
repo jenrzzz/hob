@@ -7,7 +7,7 @@ require "test_helper"
 class TransportTest < ActiveSupport::TestCase
   module StubbedPost
     class << self
-      attr_accessor :sse, :payloads, :urls, :error
+      attr_accessor :sse, :payloads, :urls, :error, :headers
     end
 
     def post(url, payload, **)
@@ -17,6 +17,7 @@ class TransportTest < ActiveSupport::TestCase
 
       req = Struct.new(:headers, :options).new({}, Faraday::RequestOptions.new)
       yield req
+      StubbedPost.headers = req.headers
       env = Faraday::Env.new
       env.status = 200
       env.body = ""
@@ -69,6 +70,16 @@ class TransportTest < ActiveSupport::TestCase
     assert_equal({ effort: "high" }, payload[:output_config])
     assert_equal [ { type: "text", text: "Be kind." } ], payload[:system]
     assert_equal "hi", payload[:messages].last[:content].first[:text]
+  end
+
+  test "a link that sets block_binding sends the beta header the setting needs, and no other link does" do
+    call(params: { "thinking" => { "type" => "adaptive" } })
+    assert_nil StubbedPost.headers["anthropic-beta"]
+
+    binding = { "type" => "adaptive", "block_binding" => { "prefix_mismatch_behavior" => "drop_block" } }
+    call(params: { "thinking" => binding })
+    assert_equal "thinking-binding-controls-2026-08-01", StubbedPost.headers["anthropic-beta"]
+    assert_equal({ type: "adaptive", block_binding: { prefix_mismatch_behavior: "drop_block" } }, StubbedPost.payloads.last[:thinking])
   end
 
   test "a schema becomes native json_schema output alongside thinking config" do

@@ -82,6 +82,18 @@ class GatewayTest < ActiveSupport::TestCase
     assert_match(/did not parse/, UsageEvent.order(:id).last(2).first.error)
   end
 
+  test "a reply that failed the schema is never read, even when it parses, and is asked again" do
+    @fake.reply('{"name": "Cut"}', stop_reason: "schema_enforcement_failed").reply('{"name": "Ada"}')
+    response = Gateway.complete(role: "extractor", messages: [ user_message("extract") ], schema: SCHEMA)
+    assert_equal({ "name" => "Ada" }, response.parsed)
+    assert_equal %w[error success], UsageEvent.order(:id).last(2).map(&:status)
+
+    2.times { @fake.reply("", stop_reason: "schema_enforcement_failed") }
+    assert_raises(Gateway::Refused) do
+      Gateway.complete(role: "extractor", messages: [ user_message("extract") ], schema: SCHEMA)
+    end
+  end
+
   test "two unparseable structured replies are a refusal" do
     @fake.reply("no").reply("still no")
     assert_raises(Gateway::Refused) do

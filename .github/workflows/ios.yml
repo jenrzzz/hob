@@ -88,6 +88,12 @@ jobs:
           printf '%s\n' "$ASC_KEY_P8" > "$ASC_KEY_PATH"
           chmod 600 "$ASC_KEY_PATH"
 
+      - name: Install the App Store profiles
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+        run: bin/fetch-profiles
+
       - name: Generate the Xcode project
         run: xcodegen generate --quiet
 

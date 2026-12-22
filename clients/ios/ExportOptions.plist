@@ -7,7 +7,7 @@
   sets it), so Xcode is told not to manage it.
 
   Signing is manual, with the imported distribution certificate and two App
-  Store profiles that xcodebuild downloads by name: automatic signing here
+  Store profiles that bin/fetch-profiles installs: automatic signing here
   means Apple's cloud signing, which the API key's role isn't allowed to use.
 -->
 <plist version="1.0">

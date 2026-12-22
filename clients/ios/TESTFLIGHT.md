@@ -76,7 +76,7 @@ review, reaches up to 100 people on the team, and installs updates on its own.
 - `clients/ios/ExportOptions.plist`: `method: app-store-connect`,
   `destination: upload`, `signingStyle: manual`, `uploadSymbols: true`.
   It names the App Store profiles *Hob App Store* and *Hob Share App Store*,
-  which xcodebuild downloads with the API key. Automatic signing would use
+  which `bin/fetch-profiles` installs with the API key. Automatic signing would use
   Apple's cloud signing, which needs an Admin key. Both profiles are tied to the
   distribution certificate and expire with it (December 2027): replacing the
   certificate, or changing an App ID's capabilities, means remaking them in

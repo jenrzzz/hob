@@ -68,12 +68,83 @@ struct JSONBlock: View {
     }
 }
 
+/// What the agent would act with, a field an argument and nothing cut short:
+/// this is what a person is approving. The exact JSON is under "As sent".
+struct ArgumentsSection: View {
+    let value: JSONValue?
+
+    var body: some View {
+        if let value, !value.isEmpty {
+            Section("With") {
+                if case .object(let fields) = value {
+                    ForEach(Self.ordered(fields), id: \.key) { key, value in
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(Self.label(key)).font(.caption).foregroundStyle(.secondary)
+                            Self.text(value).textSelection(.enabled)
+                        }
+                    }
+                    DisclosureGroup("As sent") {
+                        Self.code(value)
+                    }
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+                } else {
+                    Self.text(value).textSelection(.enabled)
+                }
+            }
+        }
+    }
+
+    /// Who and what first, then the short values, then the long ones.
+    private static let leading = ["to", "cc", "bcc", "from", "subject", "title", "name", "url"]
+
+    private static func ordered(_ fields: [String: JSONValue]) -> [(key: String, value: JSONValue)] {
+        func rank(_ key: String, _ value: JSONValue) -> Int {
+            if let index = leading.firstIndex(of: key.lowercased()) { return index }
+            let text = value.pretty
+            return text.count > 80 || text.contains("\n") ? leading.count + 1 : leading.count
+        }
+        return fields.sorted { (rank($0.key, $0.value), $0.key) < (rank($1.key, $1.value), $1.key) }
+            .map { (key: $0.key, value: $0.value) }
+    }
+
+    private static func label(_ key: String) -> String {
+        let words = key.replacingOccurrences(of: "_", with: " ")
+        return words.prefix(1).uppercased() + words.dropFirst()
+    }
+
+    @ViewBuilder
+    private static func text(_ value: JSONValue) -> some View {
+        switch value {
+        case .string(let text) where text.isEmpty:
+            Text("empty").italic().foregroundStyle(.secondary)
+        case .null:
+            Text("null").italic().foregroundStyle(.secondary)
+        case .array(let items) where !items.isEmpty && items.allSatisfy({ $0.stringValue != nil }):
+            Text(items.compactMap(\.stringValue).joined(separator: "\n"))
+        case .array, .object:
+            code(value)
+        default:
+            Text(value.pretty)
+        }
+    }
+
+    private static func code(_ value: JSONValue) -> some View {
+        Text(value.pretty)
+            .font(.system(.footnote, design: .monospaced))
+            .foregroundStyle(.primary)
+            .textSelection(.enabled)
+            .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+
 /// The comment that becomes the decision's rationale, on the record.
 struct CommentField: View {
     @Binding var text: String
+    var lines: ClosedRange<Int> = 2...6
 
     var body: some View {
         TextField("Comment (kept as the rationale)", text: $text, axis: .vertical)
-            .lineLimit(2...6)
+            .lineLimit(lines)
     }
 }

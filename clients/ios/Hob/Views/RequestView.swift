@@ -43,10 +43,11 @@ struct RequestView: View {
                 }
                 Text(request.capability).font(.system(.body, design: .monospaced))
                 Field("Reason", request.reason)
-                JSONBlock("Arguments", request.arguments)
                 Field("Asked", request.createdAt.formatted(date: .abbreviated, time: .shortened) + " · realm " + request.realm)
                 Field("On mission", request.onMission)
             }
+
+            ArgumentsSection(value: request.arguments)
 
             Section(request.decidedBy == "human" ? "Decision" : "Verdict so far") {
                 Field("Decision", request.decision)
@@ -63,26 +64,40 @@ struct RequestView: View {
                     }
                 }
             }
-
-            if request.needsPerson {
-                Section("Your decision") {
-                    CommentField(text: $comment)
-                    HStack {
-                        Button(role: .destructive) { Task { await submit("deny") } } label: {
-                            HStack { Spacer(); Text("Deny").bold(); Spacer() }
-                        }
-                        .buttonStyle(.bordered)
-                        .accessibilityIdentifier("deny")
-                        Button { Task { await submit("allow") } } label: {
-                            HStack { Spacer(); Text("Allow").bold(); Spacer() }
-                        }
-                        .buttonStyle(.borderedProminent)
-                        .accessibilityIdentifier("allow")
-                    }
-                    .disabled(submitting)
-                }
-            }
         }
+        .scrollDismissesKeyboard(.interactively)
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            if request.needsPerson { decisionBar }
+        }
+    }
+
+    /// Always on screen, so a long ask is read with the answer in reach.
+    private var decisionBar: some View {
+        VStack(spacing: 12) {
+            CommentField(text: $comment, lines: 1...4)
+                .padding(.horizontal, 14)
+                .padding(.vertical, 10)
+                .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 14))
+            HStack(spacing: 12) {
+                Button(role: .destructive) { Task { await submit("deny") } } label: {
+                    Text("Deny").bold().frame(maxWidth: .infinity)
+                }
+                .buttonStyle(.bordered)
+                .tint(.red)
+                .accessibilityIdentifier("deny")
+                Button { Task { await submit("allow") } } label: {
+                    Text("Allow").bold().frame(maxWidth: .infinity)
+                }
+                .buttonStyle(.borderedProminent)
+                .accessibilityIdentifier("allow")
+            }
+            .controlSize(.large)
+            .disabled(submitting)
+        }
+        .padding(.horizontal)
+        .padding(.vertical, 12)
+        .background(.bar)
+        .overlay(alignment: .top) { Divider() }
     }
 
     private func load() async {

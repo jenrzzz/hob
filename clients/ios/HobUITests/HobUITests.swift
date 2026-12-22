@@ -39,7 +39,8 @@ final class HobUITests: XCTestCase {
         try XCTSkipUnless(present, "no pending request to open")
         row.tap()
         XCTAssertTrue(app.staticTexts["Asks for"].waitForExistence(timeout: 15), "the request loaded")
-        expect("Your decision", "request")
+        XCTAssertTrue(app.buttons["deny"].isHittable, "the decision is on screen without scrolling")
+        snapshot("request")
 
         comment("Not this week.")
         app.buttons["deny"].tap()

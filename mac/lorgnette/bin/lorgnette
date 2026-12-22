@@ -1,0 +1,145 @@
+#!/bin/bash
+# lorgnette build       compile it into build/
+# lorgnette install     build, and keep it running: a launchd agent, started at login
+# lorgnette key         a new key, replacing the old; the token prints once
+# lorgnette status      is it up, and what has it logged lately
+# lorgnette uninstall   stop it and take it away; the key's digest stays
+#
+# LORGNETTE_BIND (127.0.0.1 and this Mac's tailnet address), LORGNETTE_PORT (8381)
+set -euo pipefail
+export PATH="$PATH:/usr/sbin:/sbin" # an ssh shell may have neither
+
+root="$(cd "$(dirname "$0")/.." && pwd)"
+label=place.amber.lorgnette
+plist="$HOME/Library/LaunchAgents/$label.plist"
+installed="$HOME/Library/Application Support/lorgnette"
+logs="$HOME/Library/Logs/lorgnette"
+digest_file="$HOME/.lorgnette/key.sha256"
+port="${LORGNETTE_PORT:-8381}"
+domain="gui/$(id -u)"
+
+die() { echo "lorgnette: $*" >&2; exit 1; }
+
+build() {
+  mkdir -p "$root/build"
+  xcrun swiftc -O -swift-version 5 -o "$root/build/lorgnette" "$root"/Sources/*.swift
+  cp "$root/lorgnette.sb" "$root/build/"
+}
+
+new_key() {
+  local token
+  token="lgn_$(openssl rand -hex 32)"
+  mkdir -p "$(dirname "$digest_file")"
+  chmod 700 "$(dirname "$digest_file")"
+  (umask 077; printf %s "$token" | shasum -a 256 | cut -d' ' -f1 > "$digest_file")
+  echo "key, shown once (hob's HOB_OCR_KEY): $token"
+}
+
+tailnet_address() { ifconfig | awk '$1 == "inet" && $2 ~ /^100\.(6[4-9]|[7-9][0-9]|1[01][0-9]|12[0-7])\./ { print $2; exit }'; }
+
+bind_addresses() {
+  if [ -n "${LORGNETTE_BIND:-}" ]; then echo "$LORGNETTE_BIND"; return; fi
+  local address
+  address="$(tailnet_address)"
+  [ -n "$address" ] || echo "lorgnette: no tailnet address found, so only this Mac can reach it; is Tailscale up?" >&2
+  echo "127.0.0.1${address:+,$address}"
+}
+
+# The sandboxed command, one argument to a line. The sandbox compares real
+# paths, so none here may go through a symlink (as /tmp does).
+command_line() {
+  local dir
+  dir="$(cd "$1" && pwd -P)"
+  printf '%s\n' /usr/bin/sandbox-exec -f "$dir/lorgnette.sb" -D "HOME=$(cd "$HOME" && pwd -P)" -D "DIR=$dir" -D "BINARY=$dir/lorgnette" \
+    -D "MODELS=$(cd "$HOME" && pwd -P)/Library/Caches/lorgnette" \
+    -D "CACHE=$(cd "$(getconf DARWIN_USER_CACHE_DIR)" && pwd -P)" -D "TMP=$(cd "$(getconf DARWIN_USER_TEMP_DIR)" && pwd -P)" "$dir/lorgnette"
+}
+
+write_plist() {
+  mkdir -p "$(dirname "$plist")" "$logs"
+  {
+    cat <<XML
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>Label</key><string>$label</string>
+  <key>ProgramArguments</key>
+  <array>
+XML
+    command_line "$installed" | sed 's/&/\&amp;/g; s/</\&lt;/g; s/^/    <string>/; s/$/<\/string>/'
+    cat <<XML
+  </array>
+  <key>EnvironmentVariables</key>
+  <dict>
+    <key>LORGNETTE_BIND</key><string>$1</string>
+    <key>LORGNETTE_PORT</key><string>$port</string>
+    <key>LORGNETTE_KEY_SHA256</key><string>$(cat "$digest_file")</string>
+  </dict>
+  <key>RunAtLoad</key><true/>
+  <key>KeepAlive</key><true/>
+  <key>ProcessType</key><string>Interactive</string>
+  <key>StandardOutPath</key><string>$logs/server.log</string>
+  <key>StandardErrorPath</key><string>$logs/server.log</string>
+</dict>
+</plist>
+XML
+  } > "$plist"
+}
+
+restart() {
+  launchctl bootout "$domain/$label" 2>/dev/null || true
+  # bootout answers before launchd has let go of the label.
+  local attempt
+  for attempt in 1 2 3 4 5 6; do
+    launchctl bootstrap "$domain" "$plist" 2>/dev/null && return
+    sleep 1
+  done
+  die "launchctl could not load $plist; lorgnette is NOT running"
+}
+
+wait_ready() {
+  local attempt
+  for attempt in $(seq 1 45); do
+    curl -fsS -o /dev/null --max-time 2 "http://127.0.0.1:$port/health" 2>/dev/null && return
+    sleep 1
+  done
+  return 1
+}
+
+case "${1:-}" in
+  build) build ;;
+  command) command_line "${2:-$root/build}" ;;
+  install)
+    build
+    [ -s "$digest_file" ] || new_key
+    mkdir -p "$installed"
+    # Moved into place, not written over: the running process keeps its own.
+    for file in lorgnette lorgnette.sb; do
+      cp "$root/build/$file" "$installed/$file.new"
+      mv -f "$installed/$file.new" "$installed/$file"
+    done
+    addresses="$(bind_addresses)"
+    write_plist "$addresses"
+    restart
+    wait_ready || die "started, but not ready; see $logs/server.log"
+    echo "lorgnette is running on $addresses port $port and will start at login."
+    ;;
+  key)
+    new_key
+    if [ -f "$plist" ]; then
+      plutil -replace EnvironmentVariables.LORGNETTE_KEY_SHA256 -string "$(cat "$digest_file")" "$plist"
+      restart
+    fi
+    ;;
+  status)
+    curl -sS --max-time 3 "http://127.0.0.1:$port/health" && echo
+    tail -n 10 "$logs/server.log"
+    ;;
+  uninstall)
+    launchctl bootout "$domain/$label" 2>/dev/null || true
+    rm -f "$plist" "$installed/lorgnette" "$installed/lorgnette.sb"
+    echo "lorgnette is gone; its key's digest is still in $digest_file."
+    ;;
+  *) sed -n '2,/^set /p' "$0" | grep '^#' | sed 's/^# \{0,1\}//'; exit 1 ;;
+esac

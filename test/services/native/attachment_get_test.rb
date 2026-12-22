@@ -20,6 +20,24 @@ class AttachmentGetTest < ActiveSupport::TestCase
   teardown do
     Email::Backends::Base.transport = nil
     ENV.delete("HOB_TEST_JMAP_TOKEN")
+    AttachmentText::Ocr.transport = nil
+  end
+
+  # lorgnette, answering `status` and `body`; -> what it was asked, as it is asked.
+  def ocr(status = 200, body = {})
+    asked = []
+    AttachmentText::Ocr.transport = lambda do |bytes, pages|
+      asked << [ bytes, pages ]
+      [ status, JSON.generate(body) ]
+    end
+    asked
+  end
+
+  def attach(bytes, type)
+    @server.email("m-att", subject: "Attached", folders: %w[mb-household],
+      attachments: [ { "blobId" => "b-att", "name" => "file", "type" => type, "size" => bytes.bytesize } ])
+    @server.blob("b-att", bytes)
+    { "message" => "house-mail:m-att", "attachment" => "b-att" }
   end
 
   def submit(arguments = {}, agent: @skipsy, realm: "personal")
@@ -189,6 +207,60 @@ class AttachmentGetTest < ActiveSupport::TestCase
     assert_equal({ "message" => "house-mail:m-lease", "attachment" => "b-lease" }, request.arguments)
     assert_equal "house-mail:m-lease", request.result["message"]
     assert_equal "b-lease", request.result["attachment"]["id"]
+  end
+
+  test "a photo is read by OCR, and says so" do
+    asked = ocr(200, "kind" => "image", "pages" => 1, "pages_read" => "1-1", "text" => "PERMISSION SLIP\n")
+    result = completed(attach("jpeg bytes".b, "image/jpeg")).result
+    assert_equal [ "PERMISSION SLIP", "ocr", 1 ], [ result["text"], result["extraction"], result["attachment"]["pages"] ]
+    refute result.key?("reason")
+    assert_equal [ [ "jpeg bytes".b, nil ] ], asked
+  end
+
+  test "a scanned PDF goes to OCR with the pages asked for; one with text never does" do
+    asked = ocr(200, "kind" => "pdf", "pages" => 3, "pages_read" => "2-3", "text" => "Scanned")
+    scan = build_pdf([ nil, nil, nil ])
+    result = completed(attach(scan, "application/pdf").merge("pages" => "2-9")).result
+    assert_equal [ "Scanned", "ocr", 3 ], [ result["text"], result["extraction"], result["attachment"]["pages"] ]
+    refute result.key?("reason"), "pages past the end are not pages left to read"
+    assert_equal [ [ scan, "2-9" ] ], asked
+
+    asked.clear
+    assert_equal "pdf-text", completed(attach(build_pdf([ "Typed" ]), "application/pdf")).result["extraction"]
+    completed(attach("\x00\x01".b, "application/octet-stream"))
+    assert_empty asked
+  end
+
+  test "a long scan says which pages are left" do
+    ocr(200, "kind" => "pdf", "pages" => 45, "pages_read" => "1-20", "text" => "Scanned")
+    result = completed(attach(build_pdf([ nil ]), "application/pdf")).result
+    assert_equal "Scanned", result["text"]
+    assert_match(/only pages 1-20 of 45 were read.*from 21/, result["reason"])
+  end
+
+  test "a picture without words, or that OCR cannot open, is null text and a reason" do
+    ocr(200, "kind" => "image", "pages" => 1, "pages_read" => "1-1", "text" => "")
+    result = completed(attach("x".b, "image/png")).result
+    assert_equal [ nil, nil, "OCR found no text" ], [ result["text"], result["extraction"], result["reason"] ]
+
+    ocr(422, "error" => { "code" => "locked", "message" => "the PDF needs a password" })
+    assert_match(/could not read it: the PDF needs a password/, completed(attach("x".b, "image/png")).result["reason"])
+  end
+
+  test "OCR that is away, starting, or refusing hob's key is a reason, not a failed request" do
+    [ [ 503, { "error" => { "code" => "starting", "message" => "still loading" } } ],
+      [ 401, { "error" => { "code" => "unauthorized", "message" => "send the key" } } ], [ 200, {} ] ].each do |status, body|
+      ocr(status, body)
+      assert_match(/could not be reached; try again later/, completed(attach("x".b, "image/png")).result["reason"])
+    end
+
+    AttachmentText::Ocr.transport = nil
+    ENV["HOB_OCR_URL"] = "http://127.0.0.1:1"
+    result = completed(attach("x".b, "image/png")).result
+    assert_nil result["text"]
+    assert_match(/could not be reached/, result["reason"])
+  ensure
+    ENV.delete("HOB_OCR_URL")
   end
 
   test "message is required; an unknown argument is refused" do

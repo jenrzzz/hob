@@ -1,0 +1,82 @@
+#!/bin/bash
+# Builds lorgnette, starts it in its sandbox on a spare port, and reads real
+# documents with it. On a Mac; nothing is installed and nothing is left behind.
+set -uo pipefail
+root="$(cd "$(dirname "$0")/.." && pwd)"
+work="$(mktemp -d)"
+port="${TEST_PORT:-18381}"
+url="http://127.0.0.1:$port"
+key=test-key
+failures=0
+server=
+home="$(mktemp -d "$HOME/.lorgnette-test.XXXXXX")" # installed, it runs from inside home, which the sandbox hides
+private="$(mktemp "$HOME/.lorgnette-test.XXXXXX")"
+trap '[ -n "$server" ] && kill "$server" 2>/dev/null; rm -rf "$work" "$private" "$home"' EXIT
+
+"$root/bin/lorgnette" build & building=$!
+xcrun swiftc -o "$work/fixtures" "$root/test/fixtures.swift" || exit 1
+wait $building || exit 1
+"$work/fixtures" "$work" || exit 1
+cp "$root/build/lorgnette" "$root/lorgnette.sb" "$home/"
+
+command=()
+while IFS= read -r argument; do command+=("$argument"); done < <("$root/bin/lorgnette" command "$home")
+LORGNETTE_BIND=127.0.0.1 LORGNETTE_PORT=$port LORGNETTE_KEY_SHA256="$(printf %s $key | shasum -a 256 | cut -d' ' -f1)" \
+  "${command[@]}" 2> "$work/log" & server=$!
+
+# expect NAME STATUS PATTERN curl-arguments...
+expect() {
+  local name="$1" status="$2" pattern="$3" got; shift 3
+  got="$(curl -sS --max-time 40 -w '\n%{http_code}' -H "Authorization: Bearer $key" "$@" 2>&1)"
+  if [ "${got##*$'\n'}" = "$status" ] && printf %s "$got" | grep -qE "$pattern"; then echo "ok    $name"
+  else echo "FAIL  $name: wanted $status /$pattern/, got $got"; failures=$((failures + 1)); fi
+}
+ocr() { local name="$1" file="$2" status="$3" pattern="$4"; expect "$name" "$status" "$pattern" --data-binary "@$work/$file" "$url/v1/ocr${5:-}"; }
+
+alive() { kill -0 "$server" 2>/dev/null || { echo "lorgnette died:"; cat "$work/log"; exit 1; }; }
+for attempt in $(seq 1 100); do alive; curl -s -o /dev/null "$url/health" && break; sleep 0.1; done
+# Cold, the models take half a minute; cached from an earlier run, a moment.
+if ! curl -fs -o /dev/null "$url/health"; then ocr "says so while its models load" slip.png 503 '"starting"'; fi
+for attempt in $(seq 1 50); do alive; curl -fs -o /dev/null "$url/health" && break; sleep 1; done
+expect "is ready" 200 '"ok":true' "$url/health"
+
+ocr "a photo of a slip" slip.png 200 'PERMISSION SLIP.*science museum.*January 8'
+ocr "HEIC, as an iPhone sends" slip.heic 200 'PERMISSION SLIP'
+ocr "a photo taken sideways" sideways.jpg 200 'Field trip to the science museum'
+ocr "every page of a fax" fax.tiff 200 'PERMISSION SLIP.*SECOND PAGE'
+ocr "every page of a scanned PDF" scan.pdf 200 '"pages":2,"pages_read":"1-2".*PERMISSION SLIP.*SECOND PAGE'
+ocr "a PDF page stored sideways" rotated.pdf 200 'Field trip to the science museum'
+ocr "only the pages asked for" scan.pdf 200 '"pages_read":"2-2","text":"SECOND PAGE' '?pages=2'
+ocr "a long PDF, twenty pages at a time" long.pdf 200 '"pages":25,"pages_read":"1-20"'
+ocr "the rest of it" long.pdf 200 '"pages_read":"21-25".*Page number 25' '?pages=21-40'
+ocr "a blank page has no text" blank.png 200 '"text":""'
+ocr "a page past the end" scan.pdf 422 'no_such_page' '?pages=9'
+ocr "a malformed range" scan.pdf 400 'like 1-5' '?pages=5-1'
+ocr "a PDF with a password" locked.pdf 422 '"locked"'
+ocr "something else entirely" log 415 '"unsupported"'
+head -c 26214401 /dev/zero > "$work/huge"
+ocr "a file over 25 MB" huge 413 '"too_large"'
+head -c 3000 "$work/scan.pdf" > "$work/cut.pdf"
+ocr "a PDF cut short" cut.pdf 422 'error'
+expect "the wrong key" 401 '"unauthorized"' -H 'Authorization: Bearer nope' --data-binary "@$work/huge" "$url/v1/ocr"
+expect "another path" 404 '"not_found"' "$url/v1/other"
+
+for n in 1 2 3 4; do curl -s -o "$work/at-once.$n" -H "Authorization: Bearer $key" --data-binary "@$work/scan.pdf" "$url/v1/ocr" & at_once="${at_once:-} $!"; done
+wait $at_once
+if [ "$(grep -l 'SECOND PAGE' "$work"/at-once.* | wc -l | tr -d ' ')" = 4 ]; then echo "ok    four at once"; else echo "FAIL  four at once"; failures=$((failures + 1)); fi
+
+# The same sandbox around another program, to see that it holds.
+profile=("${command[@]:0:${#command[@]}-1}")
+inside() { local swapped=(); local a; for a in "${profile[@]}"; do case "$a" in BINARY=*) a="BINARY=$1";; esac; swapped+=("$a"); done; "${swapped[@]}" "$@" > /dev/null 2>&1; }
+check() { if "${@:2}"; then echo "ok    $1"; else echo "FAIL  $1"; failures=$((failures + 1)); fi; }
+refused() { ! inside "$@"; }
+check "sandbox: runs a permitted program (control)" inside /bin/ls /usr
+check "sandbox: no reading home" refused /bin/ls "$HOME"
+check "sandbox: no reading a file in home" refused /bin/cat "$private"
+check "sandbox: no writing home" refused /usr/bin/touch "$private"
+check "sandbox: no connecting out" refused /usr/bin/curl -s --max-time 3 "$url/health"
+check "sandbox: no starting programs" refused /usr/bin/env /bin/ls /usr
+
+if grep -qiE 'permission|museum' "$work/log"; then echo "FAIL  words in the log"; failures=$((failures + 1)); else echo "ok    no words in the log"; fi
+echo; cat "$work/log"
+[ "$failures" = 0 ] && echo "all passed" || { echo "$failures failed"; exit 1; }

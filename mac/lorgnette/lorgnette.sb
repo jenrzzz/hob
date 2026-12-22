@@ -1,0 +1,16 @@
+; What the process that opens strangers' PDFs may do: listen, use Vision, and
+; write its caches. Not the home directory, not the network, no programs.
+; It narrows what a hostile file could reach; it does not make one harmless.
+(version 1)
+(allow default)
+(deny network-outbound)
+(deny appleevent-send)
+(deny process-exec*)
+(allow process-exec* (literal (param "BINARY")))
+(deny file-read-data file-read-xattr file-write* (subpath (param "HOME")))
+; Its own directory, which holds the program and this file: Vision lists it.
+(allow file-read-data file-read-xattr (subpath (param "DIR")))
+; Vision keeps the models it has compiled for this program here.
+(allow file-read-data file-read-xattr (subpath (param "MODELS")))
+(deny file-write*)
+(allow file-write* (subpath (param "MODELS")) (subpath (param "CACHE")) (subpath (param "TMP")) (literal "/dev/null"))

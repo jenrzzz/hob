@@ -1,9 +1,9 @@
 module Sentinel
   module Native
     # mail.attachment.get: the text of one attachment on one household
-    # message, read locally on hob (AttachmentText) — no OCR, no outside
-    # service ever sees the bytes, and nothing is kept once the request
-    # answers. Reuses mail.message.get's clearance and visibility exactly
+    # message, read on hob, or for a scan or a photo by the household's own
+    # OCR (AttachmentText) — no outside service ever sees the bytes, and
+    # nothing is kept once the request answers. Reuses mail.message.get's clearance and visibility exactly
     # (Email.attachments / Email.attachment, same as Email.message): a
     # message the agent cannot see is not_found, indistinguishable from one
     # that does not exist.
@@ -20,7 +20,9 @@ module Sentinel
         "name" => "mail.attachment.get",
         "description" => "Read one attachment of one household mail message, by message id and attachment id, and " \
                          "return its extracted text (PDF, plain text, HTML, common office docs) with its metadata. " \
-                         "Binary types that cannot be rendered as text return metadata only.",
+                         "A scanned PDF or an image is read by OCR where the household has it (`extraction` is \"ocr\": " \
+                         "expect misread characters, so check a number that matters), at most 20 pages at a time. " \
+                         "What cannot be read as text returns metadata and a `reason`.",
         "kind" => "read",
         "realm" => "personal",
         "input_schema" => {

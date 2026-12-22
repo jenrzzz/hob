@@ -1,11 +1,12 @@
 require "zlib"
 require "nokogiri"
 
-# Local-only text extraction for mail.attachment.get (MAIL.md, "Attachments"):
-# turn an attachment's raw bytes into the text a person would read off it,
-# entirely on hob's own CPU. No OCR, no gem, no shelling out to pdftotext or
-# anything else, and no call anywhere but the mail backend that handed over
-# the bytes. A type this cannot read, or a file it cannot make sense of,
+# Text extraction for mail.attachment.get (MAIL.md, "Attachments"): turn an
+# attachment's raw bytes into the text a person would read off it. What has
+# text in it is read entirely on hob's own CPU: no gem, no shelling out to
+# pdftotext or anything else. Only an image, or a PDF with no text layer,
+# goes further, to the household's own OCR (AttachmentText::Ocr), and only
+# where that is set up. A type this cannot read, or a file it cannot make sense of,
 # comes back with `text: nil` and a reason — never the raw bytes.
 module AttachmentText
   Result = Struct.new(:text, :pages, :method, :reason, keyword_init: true)
@@ -21,6 +22,15 @@ module AttachmentText
   # bytes: the attachment's raw content. type: its declared content_type.
   # pages: a 1-based inclusive Range of PDF pages to keep, or nil for all.
   def extract(bytes, type, pages: nil)
+    result = local(bytes, type, pages: pages)
+    return result if result.text.present? || !Ocr.reads?(type)
+
+    seen = Ocr.extract(bytes, pages: pages)
+    seen.pages ||= result.pages
+    seen
+  end
+
+  def local(bytes, type, pages: nil)
     case type.to_s
     when PDF then Pdf.extract(bytes, pages: pages)
     when HTML then Result.new(text: Web.html_text(decode(bytes)), method: "html-text")

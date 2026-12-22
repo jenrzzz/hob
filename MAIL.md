@@ -318,8 +318,14 @@ to look in the sent mailbox before sending again.
 2. **Attachments.** Named and, since `mail.attachment.get`, readable: a
    `downloadUrl` blob fetch, capped at 25 MB and checked against the
    attachment's declared size before anything moves, then hob's own local
-   extraction (PDF, plain text, HTML, docx, odt) — no OCR, and the bytes
-   never leave hob. Sending one is still an upload first; not needed yet.
+   extraction (PDF, plain text, HTML, docx, odt), where the bytes never
+   leave hob. An image, or a PDF with no text layer, goes on to
+   **lorgnette** ([mac/lorgnette](mac/lorgnette/README.md)), Apple's text
+   recognizer on a Mac in the house, when `HOB_OCR_URL` and `HOB_OCR_KEY`
+   are set; it keeps nothing, and no service outside the house sees the
+   bytes. With neither set, or the Mac away, the answer is `text: null`
+   and a reason. A PDF with text on some pages and scans on others is
+   answered with the text it has. Sending one is still an upload first; not needed yet.
 3. **Threads.** `thread_id` comes back but nothing takes it. "The whole
    conversation" is `Thread/get` and an `Email/get`, one capability's
    worth.

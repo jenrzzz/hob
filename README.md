@@ -60,6 +60,11 @@ goes to its log with the rows that need it, and to Sentry and
 `HOB_NOTIFY_URL` by variable name. The jobs start either way. Variables hob
 reads by name rather than through a row are not checked.
 
+`HOB_OCR_URL` and `HOB_OCR_KEY` point hob at lorgnette
+([mac/lorgnette](mac/lorgnette/README.md)), which reads scanned and
+photographed mail attachments on a Mac in the house. Optional: without them
+those attachments have no text.
+
 Providers resolve API keys from env at request time (`ANTHROPIC_API_KEY`,
 `HOB_OPENAI_COMPAT_KEY` + `HOB_OPENAI_COMPAT_BASE`, `GCLOUD_API_KEY` for the
 `gemini` provider, which speaks Google's own API). A model role with no

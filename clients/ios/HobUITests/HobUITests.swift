@@ -15,7 +15,8 @@ final class HobUITests: XCTestCase {
     }
 
     func testPetitionIsDeniedWithAComment() throws {
-        let row = app.cells.containing(.staticText, identifier: "pending").containing(.staticText, identifier: "petitions").firstMatch
+        let row = app.cells.containing(.staticText, identifier: "pending")
+            .containing(NSPredicate(format: "elementType == %d AND label ENDSWITH ' petitions'", XCUIElement.ElementType.staticText.rawValue)).firstMatch
         let present = row.waitForExistence(timeout: 15)
         if !present { snapshot("petition-skipped") }
         try XCTSkipUnless(present, "no pending petition to open")
@@ -33,7 +34,7 @@ final class HobUITests: XCTestCase {
 
     func testRequestIsDeniedWithAComment() throws {
         let row = app.cells.containing(.staticText, identifier: "pending")
-            .containing(NSPredicate(format: "elementType == %d AND label BEGINSWITH 'asks for'", XCUIElement.ElementType.staticText.rawValue)).firstMatch
+            .containing(NSPredicate(format: "elementType == %d AND label CONTAINS ' asks for '", XCUIElement.ElementType.staticText.rawValue)).firstMatch
         let present = row.waitForExistence(timeout: 15)
         if !present { snapshot("request-skipped") }
         try XCTSkipUnless(present, "no pending request to open")

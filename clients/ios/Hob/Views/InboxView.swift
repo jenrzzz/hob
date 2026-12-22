@@ -57,13 +57,19 @@ struct InboxView: View {
 
 struct InboxRow: View {
     let item: InboxItem
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
-            HStack {
-                Text(agent).font(.subheadline.weight(.semibold))
-                Text(kind).font(.subheadline).foregroundStyle(.secondary)
-                Spacer()
+            // At the largest sizes the badge gets a line of its own.
+            let top = typeSize.isAccessibilitySize
+                ? AnyLayout(VStackLayout(alignment: .leading, spacing: 6))
+                : AnyLayout(HStackLayout(alignment: .firstTextBaseline))
+            top {
+                // One text, so a long capability wraps as a sentence does.
+                Text("\(Text(agent).fontWeight(.semibold)) \(Text(kind).foregroundStyle(.secondary))")
+                    .font(.subheadline)
+                if !typeSize.isAccessibilitySize { Spacer() }
                 StatusBadge(status: status)
             }
             Text(headline).font(.body).lineLimit(3)
@@ -97,7 +103,7 @@ struct InboxRow: View {
     private var headline: String {
         switch item {
         case .petition(let row): return row.want
-        case .request(let row): return row.reason ?? row.arguments?.pretty ?? row.capability
+        case .request(let row): return row.reason ?? row.arguments.flatMap { $0.isEmpty ? nil : $0.summary } ?? "No reason given"
         }
     }
 }

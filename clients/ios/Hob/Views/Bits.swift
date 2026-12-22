@@ -7,6 +7,8 @@ struct StatusBadge: View {
     var body: some View {
         Text(status)
             .font(.caption.weight(.semibold))
+            .lineLimit(1)
+            .fixedSize()
             .padding(.horizontal, 8)
             .padding(.vertical, 3)
             .background(color.opacity(0.18), in: Capsule())
@@ -68,6 +70,32 @@ struct JSONBlock: View {
     }
 }
 
+extension JSONValue {
+    /// Who and what first, then the short values, then the long ones.
+    private static let leading = ["to", "cc", "bcc", "from", "subject", "title", "name", "url"]
+
+    static func ordered(_ fields: [String: JSONValue]) -> [(key: String, value: JSONValue)] {
+        func rank(_ key: String, _ value: JSONValue) -> Int {
+            if let index = leading.firstIndex(of: key.lowercased()) { return index }
+            let text = value.pretty
+            return text.count > 80 || text.contains("\n") ? leading.count + 1 : leading.count
+        }
+        return fields.sorted { (rank($0.key, $0.value), $0.key) < (rank($1.key, $1.value), $1.key) }
+            .map { (key: $0.key, value: $0.value) }
+    }
+
+    static func label(_ key: String) -> String {
+        let words = key.replacingOccurrences(of: "_", with: " ")
+        return words.prefix(1).uppercased() + words.dropFirst()
+    }
+
+    /// Arguments as a line of text, for a row: "To: … · Subject: …".
+    var summary: String {
+        guard case .object(let fields) = self else { return pretty }
+        return Self.ordered(fields).map { "\(Self.label($0.key)): \($0.value.stringValue ?? $0.value.pretty)" }.joined(separator: " · ")
+    }
+}
+
 /// What the agent would act with, a field an argument and nothing cut short:
 /// this is what a person is approving. The exact JSON is under "As sent".
 struct ArgumentsSection: View {
@@ -77,9 +105,9 @@ struct ArgumentsSection: View {
         if let value, !value.isEmpty {
             Section("With") {
                 if case .object(let fields) = value {
-                    ForEach(Self.ordered(fields), id: \.key) { key, value in
+                    ForEach(JSONValue.ordered(fields), id: \.key) { key, value in
                         VStack(alignment: .leading, spacing: 2) {
-                            Text(Self.label(key)).font(.caption).foregroundStyle(.secondary)
+                            Text(JSONValue.label(key)).font(.caption).foregroundStyle(.secondary)
                             Self.text(value).textSelection(.enabled)
                         }
                     }
@@ -93,24 +121,6 @@ struct ArgumentsSection: View {
                 }
             }
         }
-    }
-
-    /// Who and what first, then the short values, then the long ones.
-    private static let leading = ["to", "cc", "bcc", "from", "subject", "title", "name", "url"]
-
-    private static func ordered(_ fields: [String: JSONValue]) -> [(key: String, value: JSONValue)] {
-        func rank(_ key: String, _ value: JSONValue) -> Int {
-            if let index = leading.firstIndex(of: key.lowercased()) { return index }
-            let text = value.pretty
-            return text.count > 80 || text.contains("\n") ? leading.count + 1 : leading.count
-        }
-        return fields.sorted { (rank($0.key, $0.value), $0.key) < (rank($1.key, $1.value), $1.key) }
-            .map { (key: $0.key, value: $0.value) }
-    }
-
-    private static func label(_ key: String) -> String {
-        let words = key.replacingOccurrences(of: "_", with: " ")
-        return words.prefix(1).uppercased() + words.dropFirst()
     }
 
     @ViewBuilder

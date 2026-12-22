@@ -99,11 +99,12 @@ extension JSONValue {
 /// What the agent would act with, a field an argument and nothing cut short:
 /// this is what a person is approving. The exact JSON is under "As sent".
 struct ArgumentsSection: View {
+    var title = "With"
     let value: JSONValue?
 
     var body: some View {
         if let value, !value.isEmpty {
-            Section("With") {
+            Section(title) {
                 if case .object(let fields) = value {
                     ForEach(JSONValue.ordered(fields), id: \.key) { key, value in
                         VStack(alignment: .leading, spacing: 2) {
@@ -156,5 +157,29 @@ struct CommentField: View {
     var body: some View {
         TextField("Comment (kept as the rationale)", text: $text, axis: .vertical)
             .lineLimit(lines)
+    }
+}
+
+/// The comment and the buttons that decide, pinned under a form so a long
+/// ask is read with the answer in reach.
+struct DecisionBar<Buttons: View>: View {
+    @Binding var comment: String
+    let submitting: Bool
+    @ViewBuilder let buttons: Buttons
+
+    var body: some View {
+        VStack(spacing: 12) {
+            CommentField(text: $comment, lines: 1...4)
+                .padding(.horizontal, 14)
+                .padding(.vertical, 10)
+                .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 14))
+            HStack(spacing: 12) { buttons }
+                .controlSize(.large)
+                .disabled(submitting)
+        }
+        .padding(.horizontal)
+        .padding(.vertical, 12)
+        .background(.bar)
+        .overlay(alignment: .top) { Divider() }
     }
 }

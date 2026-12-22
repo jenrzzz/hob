@@ -74,6 +74,12 @@ enum JSONValue: Codable, Hashable {
         }
     }
 
+    /// A string, or a list of them a line each (a spec's acceptance is either).
+    var lines: String? {
+        if case .array(let items) = self { return items.map { "• \($0.pretty)" }.joined(separator: "\n") }
+        return stringValue
+    }
+
     /// Pretty-printed JSON, for the arguments and spec blocks.
     var pretty: String {
         if case .string(let value) = self { return value }
@@ -121,6 +127,11 @@ struct Petition: Codable, Identifiable, Hashable {
 
     /// A person can decide a pending petition, and re-dispatch or deny a failed build.
     var needsPerson: Bool { status == "pending" || status == "failed" }
+
+    /// The steward's spec limits what the capability may be used for.
+    var proposesBounds: Bool {
+        ["constraints", "limits", "guidance"].contains { spec?[$0]?.isEmpty == false }
+    }
 
     /// What the steward would have done, when it referred instead.
     var recommendation: String? { review?["verdict"]?.stringValue }

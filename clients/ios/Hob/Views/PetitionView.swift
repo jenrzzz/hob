@@ -53,11 +53,7 @@ struct PetitionView: View {
                 Text("Wants")
             }
 
-            Section("Capability") {
-                Field("Name", petition.capability)
-                Field("Effect", petition.effect)
-                JSONBlock("Example arguments", petition.arguments)
-            }
+            if petition.needsPerson { choice(petition) }
 
             Section(petition.decidedBy == "human" ? "Decision" : "Steward") {
                 Field("Action", [petition.action, petition.recommendation.map { "(recommended \($0))" }].compactMap { $0 }.joined(separator: " "))
@@ -65,13 +61,25 @@ struct PetitionView: View {
                 Field("Decided by", [petition.decidedBy, petition.decider].compactMap { $0 }.joined(separator: " · "))
             }
 
+            if petition.capability != nil || petition.effect != nil {
+                Section("Capability") {
+                    Field("Name", petition.capability)
+                    Field("Effect", petition.effect)
+                }
+            }
+
+            ArgumentsSection(title: "Example arguments", value: petition.arguments)
+
             if let spec = petition.spec, !spec.isEmpty {
                 Section("Spec") {
                     Field("Description", spec["description"]?.stringValue)
                     Field("Kind · realm", [spec["kind"]?.stringValue, spec["realm"]?.stringValue].compactMap { $0 }.joined(separator: " · "))
                     Field("Behaviour", spec["behaviour"]?.stringValue)
-                    Field("Acceptance", spec["acceptance"]?.stringValue)
+                    Field("Acceptance", spec["acceptance"]?.lines)
                     Field("Notes", spec["notes"]?.stringValue)
+                    JSONBlock("Constraints", spec["constraints"])
+                    JSONBlock("Limits", spec["limits"])
+                    Field("Guidance", spec["guidance"]?.stringValue)
                     JSONBlock("Input schema", spec["input_schema"] ?? spec["input_schema_json"])
                 }
             }
@@ -88,49 +96,62 @@ struct PetitionView: View {
                     }
                 }
             }
+        }
+        .scrollDismissesKeyboard(.interactively)
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            if petition.needsPerson { decisionBar }
+        }
+    }
 
-            if petition.needsPerson {
-                Section("Your decision") {
-                    Picker("Decision", selection: $decision) {
-                        Text("Grant").tag("grant")
-                        Text("Build").tag("build")
-                        Text("Deny").tag("deny")
-                    }
-                    .pickerStyle(.segmented)
-                    if decision == "grant" {
-                        TextField("Capability", text: $capability)
-                            .textInputAutocapitalization(.never)
-                            .autocorrectionDisabled()
-                        Picker("Effect", selection: $effect) {
-                            Text("allow").tag("allow")
-                            Text("review").tag("review")
-                            Text("confirm").tag("confirm")
-                        }
-                    }
-                    if decision == "build" {
-                        Text(petition.spec?.isEmpty == false ? "The forge builds the steward's spec above and opens a pull request." : "There is no spec to build from; the steward drafts one when it recommends a build.")
-                            .font(.footnote).foregroundStyle(.secondary)
-                    }
-                    CommentField(text: $comment)
-                    Button(role: decision == "deny" ? .destructive : nil) {
-                        Task { await submit() }
-                    } label: {
-                        HStack {
-                            Spacer()
-                            if submitting { ProgressView() } else { Text(buttonTitle).bold() }
-                            Spacer()
-                        }
-                    }
-                    .disabled(submitting || (decision == "grant" && capability.trimmingCharacters(in: .whitespaces).isEmpty))
-                    .accessibilityIdentifier("decide")
+    /// The choice, near the top: the bar's one button does whatever is chosen here.
+    private func choice(_ petition: Petition) -> some View {
+        Section("Your decision") {
+            Picker("Decision", selection: $decision) {
+                Text("Grant").tag("grant")
+                Text("Build").tag("build")
+                Text("Deny").tag("deny")
+            }
+            .pickerStyle(.segmented)
+            if decision == "grant" {
+                TextField("Capability", text: $capability)
+                    .textInputAutocapitalization(.never)
+                    .autocorrectionDisabled()
+                Picker("Effect", selection: $effect) {
+                    Text("allow").tag("allow")
+                    Text("review").tag("review")
+                    Text("confirm").tag("confirm")
+                }
+                if petition.proposesBounds {
+                    // hob takes a person's bounds only from the decision, and this app sends none.
+                    Label("Granting here does not apply the bounds proposed below.", systemImage: "exclamationmark.triangle")
+                        .font(.footnote).foregroundStyle(.orange)
                 }
             }
+            if decision == "build" {
+                Text(petition.spec?.isEmpty == false ? "The forge builds the steward's spec below and opens a pull request." : "There is no spec to build from; the steward drafts one when it recommends a build.")
+                    .font(.footnote).foregroundStyle(.secondary)
+            }
+        }
+    }
+
+    private var decisionBar: some View {
+        DecisionBar(comment: $comment, submitting: submitting) {
+            Button(role: decision == "deny" ? .destructive : nil) { Task { await submit() } } label: {
+                Group {
+                    if submitting { ProgressView() } else { Text(buttonTitle).bold() }
+                }
+                .frame(maxWidth: .infinity)
+            }
+            .buttonStyle(.borderedProminent)
+            .tint(decision == "deny" ? .red : .accentColor)
+            .disabled(decision == "grant" && capability.trimmingCharacters(in: .whitespaces).isEmpty)
+            .accessibilityIdentifier("decide")
         }
     }
 
     private var buttonTitle: String {
         switch decision {
-        case "grant": return "Grant \(capability.isEmpty ? "" : capability) at \(effect)"
+        case "grant": return "Grant \(capability) at \(effect)"
         case "build": return "Build it"
         default: return "Deny"
         }

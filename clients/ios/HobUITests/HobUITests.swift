@@ -22,8 +22,9 @@ final class HobUITests: XCTestCase {
         try XCTSkipUnless(present, "no pending petition to open")
         row.tap()
         XCTAssertTrue(app.staticTexts["Wants"].waitForExistence(timeout: 15), "the petition loaded")
-        expect("Your decision", "petition")
-        XCTAssertTrue(app.staticTexts["Steward"].exists)
+        XCTAssertTrue(app.buttons["decide"].isHittable, "the decision is on screen without scrolling")
+        expect("Steward", "petition")
+        app.collectionViews.firstMatch.swipeDown()               // back to the choice
 
         app.buttons["Deny"].firstMatch.tap()                     // the segmented picker
         comment("Not yet: nothing reads the calendar, and I want to see the spec first.")

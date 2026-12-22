@@ -43,12 +43,11 @@ Clearance.with("intimate") do
 
   # Needs a person
   petition.call("muse", 4.minutes, "Read the family calendar so I can plan dinners around who is home",
-                capability_name: "calendar.events", arguments: { "days" => 7 },
+                capability_name: "sample.calendar.read", arguments: { "days" => 7 },
                 reason: "Three dinners this month were cooked for people who were out.",
                 action: "refer", decided_by: "steward", decided_at: 3.minutes.ago, effect: "review",
                 rationale: "Reading a calendar is low risk, but this one holds medical appointments. A person should say how much of it muse sees.",
-                review: { "verdict" => "grant", "rationale" => "Low risk; the calendar is sensitive." },
-                spec: { "constraints" => { "calendar" => "^family$" }, "limits" => { "per_day" => 24 } })
+                review: { "verdict" => "grant", "rationale" => "Low risk; the calendar is sensitive." })
   request.call("muse", 11.minutes, send_mail,
                { "to" => "school-office@example.com", "subject" => "Thursday pickup",
                  "body" => "Hello,\n\nA grandparent will collect the children on Thursday at 2:45 instead of the bus. Could you confirm you have them on the pickup list?\n\nThank you." },
@@ -60,7 +59,15 @@ Clearance.with("intimate") do
   petition.call("skipsy", 26.hours, "Reorder dishwasher tablets when the shelf sensor says there are fewer than ten left, from whichever of the usual shops is cheapest that day, and tell me what it cost",
                 capability_name: "shop.reorder", action: "build", decided_by: "steward", decided_at: 25.hours.ago,
                 status: "failed", error: "bin/ci exited 1: ShopReorderTest#test_spending_limit expected 40, got nil",
-                rationale: "Nothing here can buy anything yet; small enough to build with a spending limit.")
+                rationale: "Nothing here can buy anything yet; small enough to build with a spending limit.",
+                spec: { "name" => "shop.reorder", "kind" => "act", "realm" => "personal",
+                        "description" => "Reorder a household staple from one of the usual shops",
+                        "behaviour" => "Prices the item at each shop, orders from the cheapest, and answers with the shop and the total.",
+                        "acceptance" => [ "Refuses an order over the spending limit", "Orders nothing when no shop has it" ],
+                        "input_schema" => { "type" => "object", "required" => [ "item" ],
+                                            "properties" => { "item" => { "type" => "string" }, "spend" => { "type" => "number" } } },
+                        "constraints" => { "spend" => { "max" => 40 } }, "limits" => { "per_day" => 1 },
+                        "guidance" => "Only things the house already buys." })
 
   # Under way, and settled
   petition.call("muse", 5.hours, "Post a summary of the week to the kitchen display", capability_name: "display.post",

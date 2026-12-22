@@ -71,33 +71,20 @@ struct RequestView: View {
         }
     }
 
-    /// Always on screen, so a long ask is read with the answer in reach.
     private var decisionBar: some View {
-        VStack(spacing: 12) {
-            CommentField(text: $comment, lines: 1...4)
-                .padding(.horizontal, 14)
-                .padding(.vertical, 10)
-                .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 14))
-            HStack(spacing: 12) {
-                Button(role: .destructive) { Task { await submit("deny") } } label: {
-                    Text("Deny").bold().frame(maxWidth: .infinity)
-                }
-                .buttonStyle(.bordered)
-                .tint(.red)
-                .accessibilityIdentifier("deny")
-                Button { Task { await submit("allow") } } label: {
-                    Text("Allow").bold().frame(maxWidth: .infinity)
-                }
-                .buttonStyle(.borderedProminent)
-                .accessibilityIdentifier("allow")
+        DecisionBar(comment: $comment, submitting: submitting) {
+            Button(role: .destructive) { Task { await submit("deny") } } label: {
+                Text("Deny").bold().frame(maxWidth: .infinity)
             }
-            .controlSize(.large)
-            .disabled(submitting)
+            .buttonStyle(.bordered)
+            .tint(.red)
+            .accessibilityIdentifier("deny")
+            Button { Task { await submit("allow") } } label: {
+                Text("Allow").bold().frame(maxWidth: .infinity)
+            }
+            .buttonStyle(.borderedProminent)
+            .accessibilityIdentifier("allow")
         }
-        .padding(.horizontal)
-        .padding(.vertical, 12)
-        .background(.bar)
-        .overlay(alignment: .top) { Divider() }
     }
 
     private func load() async {

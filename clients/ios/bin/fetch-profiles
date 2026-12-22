@@ -1,0 +1,37 @@
+#!/usr/bin/env ruby
+# Install the App Store profiles ExportOptions.plist names, for CI: an export
+# signed by hand uses only profiles already on the machine, and xcodebuild
+# doesn't download them. Standard library only.
+#
+#   ASC_KEY_PATH=… ASC_KEY_ID=… ASC_ISSUER_ID=… bin/fetch-profiles [directory]
+require "fileutils"
+require "json"
+require "net/http"
+require "openssl"
+
+directory = ARGV[0] || File.expand_path("~/Library/Developer/Xcode/UserData/Provisioning Profiles")
+options = File.expand_path("../ExportOptions.plist", __dir__)
+names = JSON.parse(IO.popen([ "plutil", "-convert", "json", "-o", "-", options ], &:read)).fetch("provisioningProfiles").values
+
+encode = ->(bytes) { [ bytes ].pack("m0").tr("+/", "-_").delete("=") }
+now = Time.now.to_i
+header = { alg: "ES256", kid: ENV.fetch("ASC_KEY_ID"), typ: "JWT" }
+claims = { iss: ENV.fetch("ASC_ISSUER_ID"), iat: now, exp: now + 300, aud: "appstoreconnect-v1" }
+unsigned = [ header, claims ].map { |part| encode.(JSON.generate(part)) }.join(".")
+# A JWT wants the signature as r and s, 32 bytes each, not OpenSSL's DER.
+der = OpenSSL::PKey.read(File.read(ENV.fetch("ASC_KEY_PATH"))).sign("SHA256", unsigned)
+signature = OpenSSL::ASN1.decode(der).value.map { |n| n.value.to_s(2).rjust(32, "\0") }.join
+token = "#{unsigned}.#{encode.(signature)}"
+
+uri = URI("https://api.appstoreconnect.apple.com/v1/profiles?limit=200")
+response = Net::HTTP.get_response(uri, "Authorization" => "Bearer #{token}")
+abort "App Store Connect answered HTTP #{response.code}" unless response.is_a?(Net::HTTPSuccess)
+profiles = JSON.parse(response.body).fetch("data").map { |profile| profile.fetch("attributes") }
+
+FileUtils.mkdir_p(directory)
+names.each do |name|
+  profile = profiles.find { |p| p["name"] == name && p["profileType"] == "IOS_APP_STORE" && p["profileState"] == "ACTIVE" }
+  abort "No active App Store profile named #{name.inspect}: see clients/ios/TESTFLIGHT.md" unless profile
+  File.binwrite(File.join(directory, "#{profile["uuid"]}.mobileprovision"), profile["profileContent"].unpack1("m"))
+  puts "Installed #{name} (expires #{profile["expirationDate"][0, 10]})"
+end

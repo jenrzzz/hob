@@ -38,11 +38,18 @@ jobs:
       # App Store Connect refuses a build number it has seen. A re-run gets a
       # new attempt, so it gets a new number too.
       BUILD_NUMBER: ${{ github.run_number }}.${{ github.run_attempt }}
-      ARCHIVE: ${{ runner.temp }}/Hob.xcarchive
-      KEYCHAIN: ${{ runner.temp }}/signing.keychain-db
-      ASC_KEY_PATH: ${{ runner.temp }}/asc/AuthKey.p8
 
     steps:
+      # The runner context isn't available in a job's env, so these are set here.
+      - name: Set paths
+        working-directory: ${{ runner.temp }}
+        run: |
+          {
+            echo "ARCHIVE=$RUNNER_TEMP/Hob.xcarchive"
+            echo "KEYCHAIN=$RUNNER_TEMP/signing.keychain-db"
+            echo "ASC_KEY_PATH=$RUNNER_TEMP/asc/AuthKey.p8"
+          } >> "$GITHUB_ENV"
+
       - name: Checkout code
         uses: actions/checkout@v7
         with:
@@ -80,6 +87,12 @@ jobs:
           mkdir -p "$(dirname "$ASC_KEY_PATH")"
           printf '%s\n' "$ASC_KEY_P8" > "$ASC_KEY_PATH"
           chmod 600 "$ASC_KEY_PATH"
+
+      - name: Install the App Store profiles
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+        run: bin/fetch-profiles
 
       - name: Generate the Xcode project
         run: xcodegen generate --quiet

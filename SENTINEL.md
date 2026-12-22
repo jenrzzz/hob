@@ -585,7 +585,8 @@ POST /v1/sentinel/petitions { want, capability?, arguments?, reason?, mission? }
         rationale, capability, effect, spec?, pull_request?, ... }
 GET  /v1/sentinel/petitions/:id?wait=25
 POST /v1/sentinel/petitions/:id/decide { decision: grant|build|deny, capability?, effect?,
-                                         constraints?, limits?, guidance?, spec?, rationale }   a person
+                                         constraints?, limits?, guidance?, spec?, rationale,
+                                         unbounded? }   a person
 ```
 
 The charter and the day's limit answer in the request. The steward itself
@@ -657,7 +658,11 @@ too, never built.
 A person settles a pending or failed petition with `decide`: `grant`
 (optionally with their own capability, effect, constraints, limits, and
 guidance — no caps apply to a person), `build` (from the steward's spec, or
-one they pass), or `deny`. `hob:sentinel:pending` lists petitions beside
+one they pass), or `deny`. The constraints, limits, and guidance the steward
+proposed are kept in the petition's `spec`, and a new grant takes each one
+the person leaves out; granting without them is said outright
+(`unbounded: true`, `UNBOUNDED=1`). A rule the agent already holds keeps its
+own unless the person gives others. `hob:sentinel:pending` lists petitions beside
 requests; `hob:sentinel:petition[id,grant|build|deny]` decides from a
 terminal.
 

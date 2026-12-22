@@ -148,14 +148,18 @@ module Sentinel
       new(petition).screen!
     end
 
-    # A person settles a pending or failed petition.
-    def self.decide!(petition, decision:, decider:, capability: nil, effect: nil, constraints: nil, limits: nil, guidance: nil, spec: nil, rationale: nil)
+    # A person settles a pending or failed petition. Bounds they leave out
+    # are the steward's proposed ones (#inherit_bounds), never none: granting
+    # without them takes `unbounded: true`.
+    def self.decide!(petition, decision:, decider:, capability: nil, effect: nil, constraints: nil, limits: nil, guidance: nil, spec: nil,
+                     rationale: nil, unbounded: false)
       raise Invalid, "only people decide petitions" unless decider.trusted?
       raise Invalid, "petition #{petition.id} is #{petition.status}, not pending or failed" unless petition.pending? || petition.status == "failed"
       raise Invalid, "decision must be grant, build, or deny" unless %w[grant build deny].include?(decision.to_s)
       if effect.present? && !Petition::GRANTABLE_EFFECTS.include?(effect.to_s)
         raise Invalid, "effect must be one of #{Petition::GRANTABLE_EFFECTS.join(', ')}"
       end
+      raise Invalid, "unbounded drops the proposed bounds; it can't come with constraints, limits, or guidance" if unbounded && (constraints || limits || guidance).present?
 
       steward = new(petition)
       verdict = Verdict.new(
@@ -165,6 +169,7 @@ module Sentinel
         spec: spec.presence && spec.to_h.deep_stringify_keys
       )
       verdict.spec ||= petition.spec.presence
+      steward.inherit_bounds(verdict, drop: unbounded)
       steward.apply!(verdict, decided_by: "human", decider: decider, human: true)
     end
 
@@ -220,6 +225,26 @@ module Sentinel
       apply!(verdict, decided_by: "steward")
     end
 
+    BOUNDS = %w[constraints limits guidance].freeze
+
+    # What the steward proposed to bound this capability by, for whatever a
+    # person's decision doesn't mention. Only for the capability it was
+    # proposed for, and only a new rule: one the agent already holds keeps
+    # its own bounds unless the person gives others (#write_rule!).
+    def inherit_bounds(verdict, drop: false)
+      return unless %w[grant build].include?(verdict.action)
+
+      proposed = @petition.spec.slice(*BOUNDS).compact_blank
+      return if proposed.empty? || verdict.capability != (@petition.capability_name || @petition.spec["name"])
+      return if SentinelPolicy.exists?(principal: @agent, capability: verdict.capability)
+
+      if drop
+        verdict.rationale = "#{verdict.rationale} (without the bounds the steward proposed)"
+      else
+        BOUNDS.each { |bound| verdict[bound] = verdict[bound].presence || proposed[bound] }
+      end
+    end
+
     # Carry a verdict out under the structural caps. `human` lifts the caps
     # a person is entitled to lift (effect, building under a review charter).
     def apply!(verdict, decided_by:, decider: nil, human: false)
@@ -245,14 +270,15 @@ module Sentinel
 
     private
 
+    # The bounds go in the spec even when there is nothing to build, so
+    # whoever decides a referred grant sees them and grants with them.
     def record(verdict, decided_by:, decider: nil)
+      bounds = { "constraints" => verdict.constraints.presence, "limits" => verdict.limits.presence, "guidance" => verdict.guidance.presence }
       @petition.decide!(
         action: verdict.action, decided_by: decided_by, rationale: verdict.rationale, decider: decider,
         review: verdict.review, effect: verdict.effect,
         capability_name: (verdict.capability if valid_name?(verdict.capability)),
-        spec: verdict.spec.presence && verdict.spec.merge(
-          "constraints" => verdict.constraints.presence, "limits" => verdict.limits.presence, "guidance" => verdict.guidance.presence
-        ).compact
+        spec: (verdict.spec || {}).merge(bounds).compact.presence
       )
       @petition
     end

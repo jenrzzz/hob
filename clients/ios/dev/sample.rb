@@ -10,12 +10,16 @@ abort "sample.rb empties petitions and requests: it only runs on hob_ios_develop
 
 Clearance.with("intimate") do
   SentinelRequest.delete_all
+  GuidanceChange.delete_all
   Petition.delete_all
 
   jenner = Principal.find_by!(name: "jenner")
   agents = %w[muse skipsy forge].index_with do |name|
     Principal.find_or_create_by!(name: name) { |p| p.kind = "agent"; p.max_clearance = "personal" }
   end
+
+  # Rules made by deciding the last lot, so every grant starts as a new one.
+  SentinelPolicy.where(principal: agents.values).destroy_all
 
   # Poll venue: allowing one here queues a mission nobody leases, and nothing leaves the machine.
   capability = lambda do |name, description, kind|
@@ -47,7 +51,8 @@ Clearance.with("intimate") do
                 reason: "Three dinners this month were cooked for people who were out.",
                 action: "refer", decided_by: "steward", decided_at: 3.minutes.ago, effect: "review",
                 rationale: "Reading a calendar is low risk, but this one holds medical appointments. A person should say how much of it muse sees.",
-                review: { "verdict" => "grant", "rationale" => "Low risk; the calendar is sensitive." })
+                review: { "verdict" => "grant", "rationale" => "Low risk; the calendar is sensitive." },
+                spec: { "constraints" => { "days" => { "max" => 14 } }, "limits" => { "per_day" => 24 }, "guidance" => "Dinner planning only." })
   request.call("muse", 11.minutes, send_mail,
                { "to" => "school-office@example.com", "subject" => "Thursday pickup",
                  "body" => "Hello,\n\nA grandparent will collect the children on Thursday at 2:45 instead of the bus. Could you confirm you have them on the pickup list?\n\nThank you." },

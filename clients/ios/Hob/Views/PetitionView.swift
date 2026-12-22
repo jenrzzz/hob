@@ -71,7 +71,7 @@ struct PetitionView: View {
             ArgumentsSection(title: "Example arguments", value: petition.arguments)
 
             if let spec = petition.spec, !spec.isEmpty {
-                Section("Spec") {
+                Section(spec["description"] == nil ? "Proposed bounds" : "Spec") {
                     Field("Description", spec["description"]?.stringValue)
                     Field("Kind · realm", [spec["kind"]?.stringValue, spec["realm"]?.stringValue].compactMap { $0 }.joined(separator: " · "))
                     Field("Behaviour", spec["behaviour"]?.stringValue)
@@ -122,13 +122,18 @@ struct PetitionView: View {
                     Text("confirm").tag("confirm")
                 }
                 if petition.proposesBounds {
-                    // hob takes a person's bounds only from the decision, and this app sends none.
-                    Label("Granting here does not apply the bounds proposed below.", systemImage: "exclamationmark.triangle")
-                        .font(.footnote).foregroundStyle(.orange)
+                    // hob fills in what this app leaves out (Steward#inherit_bounds), for the capability they were proposed for.
+                    if capability.trimmingCharacters(in: .whitespaces) == petition.capability {
+                        Label("A new grant takes the bounds proposed below. One \(petition.agent) already holds keeps its own.", systemImage: "checkmark.shield")
+                            .font(.footnote).foregroundStyle(.secondary)
+                    } else {
+                        Label("The bounds below were proposed for another capability and will not apply.", systemImage: "exclamationmark.triangle")
+                            .font(.footnote).foregroundStyle(.orange)
+                    }
                 }
             }
             if decision == "build" {
-                Text(petition.spec?.isEmpty == false ? "The forge builds the steward's spec below and opens a pull request." : "There is no spec to build from; the steward drafts one when it recommends a build.")
+                Text(petition.spec?["description"] != nil ? "The forge builds the steward's spec below and opens a pull request." : "There is no spec to build from; the steward drafts one when it recommends a build.")
                     .font(.footnote).foregroundStyle(.secondary)
             }
         }

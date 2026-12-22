@@ -495,6 +495,52 @@ class StewardTest < ActiveSupport::TestCase
     assert_empty Mission.all
   end
 
+  test "a referred grant keeps the steward's bounds, and a person's grant takes the ones it leaves out" do
+    charter!(@muse, "confirm")
+    bounds = { constraints: { "role" => { "in" => [ "cheap-classifier" ] } }.to_json, limits: { "per_day" => 5 }.to_json, guidance: "Errands only." }
+    steward_says("grant", capability: "hob.complete", rationale: "bounded, it is fine", **bounds)
+    row = petition("run cheap completions")
+    assert_equal "pending", row.status
+    assert_equal({ "constraints" => { "role" => { "in" => [ "cheap-classifier" ] } }, "limits" => { "per_day" => 5 }, "guidance" => "Errands only." },
+                 row.spec, "on the petition for the person to see")
+    assert_raises(Sentinel::Invalid, "bounds alone are nothing to build") { Sentinel.decide_petition!(row, decision: "build", decider: @principal) }
+
+    rule = Sentinel.decide_petition!(row, decision: "grant", decider: @principal, limits: { "per_day" => 50 }).sentinel_policy
+    assert_equal({ "role" => { "in" => [ "cheap-classifier" ] } }, rule.constraints)
+    assert_equal({ "per_day" => 50 }, rule.limits, "the person's own word wins")
+    assert_equal "Errands only.", rule.guidance
+  end
+
+  test "granting without the steward's bounds is said outright, and they never follow another capability" do
+    charter!(@muse, "confirm")
+    steward_says("grant", capability: "hob.complete", limits: { "per_day" => 5 }.to_json)
+    row = petition("run cheap completions")
+    assert_raises(Sentinel::Invalid) { Sentinel.decide_petition!(row, decision: "grant", decider: @principal, limits: { "per_day" => 1 }, unbounded: true) }
+    granted = Sentinel.decide_petition!(row, decision: "grant", decider: @principal, unbounded: true, rationale: "trusted")
+    assert_empty granted.sentinel_policy.limits
+    assert_equal "trusted (without the bounds the steward proposed)", granted.rationale
+
+    steward_says("grant", capability: "hob.usage", limits: { "per_day" => 5 }.to_json)
+    other = petition("see my spend")
+    granted = Sentinel.decide_petition!(other, decision: "grant", decider: @principal, capability: "hob.conversation.read")
+    assert_empty granted.sentinel_policy.limits
+  end
+
+  test "a build a person approves is granted with the bounds the steward proposed" do
+    forge = Principal.create!(name: "forge", kind: "worker", max_clearance: "personal")
+    charter!(@muse, "confirm")
+    steward_says("build", capability: "calendar.lookup", spec: calendar_spec, limits: { "per_day" => 5 }.to_json)
+    row = petition("read the calendar")
+    built = Sentinel.decide_petition!(row, decision: "build", decider: @principal)
+    assert_equal "building", built.status
+    assert_equal forge, built.mission.assignee
+    assert_equal({ "per_day" => 5 }, built.spec["limits"])
+
+    Capability.create!(name: "calendar.lookup", description: "Read the calendar", kind: "read", realm: "household", venue: "poll", config: { "assignee" => "forge" })
+    assert_equal "granted", row.reload.status
+    assert_equal({ "per_day" => 5 }, row.sentinel_policy.limits)
+  end
+
   test "a person grants a pending petition with their own effect, constraints, and guidance" do
     charter!(@muse, "confirm")
     steward_says("refer", rationale: "not sure")

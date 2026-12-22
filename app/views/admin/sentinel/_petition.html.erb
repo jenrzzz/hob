@@ -31,11 +31,14 @@
     <%= f.text_field :capability, value: p.capability_name || p.spec["name"], placeholder: "capability", "aria-label": "Capability" %>
     <%= f.select :effect, Petition::GRANTABLE_EFFECTS, { selected: p.effect || "review" }, "aria-label": "Effect" %>
     <%= f.text_area :guidance, value: (existing_grant(p)&.guidance || p.spec["guidance"]), rows: 2,
-          placeholder: "guidance for the reviewer (blank leaves it unchanged)", "aria-label": "Guidance" %>
+          placeholder: "guidance for the reviewer (blank: what the grant has, or the steward proposed)", "aria-label": "Guidance" %>
     <%= f.text_area :constraints, rows: 2,
           value: ((existing_grant(p)&.constraints.presence || p.spec["constraints"].presence)&.to_json),
-          placeholder: 'constraints as JSON, the whole object: {"arg": {"in": [], "max": 0, "pattern": ""}} (blank leaves them unchanged)',
+          placeholder: 'constraints as JSON, the whole object: {"arg": {"in": [], "max": 0, "pattern": ""}} (blank: what the grant has, or the steward proposed)',
           "aria-label": "Constraints" %>
+    <% if p.spec.slice("constraints", "limits", "guidance").present? && !existing_grant(p) %>
+      <label><%= f.check_box :unbounded, {}, "1", "" %> grant without the bounds the steward proposed</label>
+    <% end %>
     <%= f.text_field :rationale, placeholder: "why (optional)", "aria-label": "Rationale" %>
     <%= f.button "Grant", name: "decision", value: "grant", class: "primary" %>
     <%= f.button "Build", name: "decision", value: "build",

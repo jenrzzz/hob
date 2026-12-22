@@ -11,7 +11,8 @@ module V1
     # GET  /v1/sentinel/petitions?status=&agent=&days= agents see their own; people see all.
     #   days widens the window beyond the default most-recent-100 cap, for history.
     # POST /v1/sentinel/petitions/:id/decide { decision: grant|build|deny, capability?, effect?,
-    #                                          constraints?, limits?, guidance?, spec?, rationale }  people only
+    #                                          constraints?, limits?, guidance?, spec?, rationale, unbounded? }  people only
+    #   Bounds left out are the steward's proposed ones (the spec's); unbounded: true grants without them.
     class PetitionsController < ApplicationController
       self.agent_actions = %i[index show create]
 
@@ -48,7 +49,8 @@ module V1
           Petition.find(params[:id]), decision: params.require(:decision), decider: Current.principal,
           capability: params[:capability].presence, effect: params[:effect].presence,
           constraints: hash_param(:constraints), limits: hash_param(:limits), guidance: params[:guidance].presence,
-          spec: hash_param(:spec), rationale: params[:rationale].presence
+          spec: hash_param(:spec), rationale: params[:rationale].presence,
+          unbounded: ActiveModel::Type::Boolean.new.cast(params[:unbounded]) || false
         )
         render json: serialize(row)
       end

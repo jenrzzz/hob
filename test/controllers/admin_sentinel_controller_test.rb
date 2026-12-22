@@ -98,6 +98,22 @@ class AdminSentinelControllerTest < ActionDispatch::IntegrationTest
     assert_select "#history-rows .tag", "granted"
   end
 
+  test "a grant takes the steward's bounds unless the box to drop them is ticked" do
+    admin_sign_in
+    { nil => { "days" => { "max" => 7 } }, "1" => {} }.each do |ticked, expected|
+      SentinelPolicy.where(principal: @muse, capability: "hob.usage").destroy_all
+      petition = pending_petition
+      petition.update!(capability_name: "hob.usage", spec: { "constraints" => { "days" => { "max" => 7 } }, "guidance" => "Weekly." })
+      get "/admin/sentinel"
+      assert_select "#petition-#{petition.id} input[type=checkbox][name=unbounded]"
+      post "/admin/sentinel/petitions/#{petition.id}/decide",
+           params: { decision: "grant", capability: "hob.usage", effect: "review", constraints: '{"days":{"max":7}}', guidance: "Weekly.", unbounded: ticked }.compact
+      assert_equal "granted", petition.reload.status
+      assert_equal expected, petition.sentinel_policy.constraints
+      petition.update!(sentinel_policy: nil)
+    end
+  end
+
   test "approving a petition to widen an already-held capability's guidance shows the current grant and logs the change" do
     rule = policy!(@muse, "browse.open", "review", guidance: "Amazon order and product pages for YNAB bookkeeping.")
     petition = Petition.create!(principal: @muse, want: "track packages on carrier sites", capability_name: "browse.open",

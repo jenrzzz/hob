@@ -153,10 +153,13 @@ module Admin
     end
 
     def decide_petition
+      # The form comes with the proposed bounds filled in; ticked, they are not meant.
+      unbounded = params[:unbounded] == "1"
       row = ::Sentinel.decide_petition!(
         Petition.find(params[:id]), decision: params.expect(:decision), decider: current_person,
-        capability: params[:capability].presence, effect: params[:effect].presence, guidance: params[:guidance].presence,
-        constraints: constraints_param, rationale: params[:rationale].presence
+        capability: params[:capability].presence, effect: params[:effect].presence,
+        guidance: (params[:guidance].presence unless unbounded), constraints: (constraints_param unless unbounded),
+        rationale: params[:rationale].presence, unbounded: unbounded
       )
       redirect_back_or_to admin_sentinel_path, notice: "Petition #{row.id} from #{row.principal.name}: #{row.status}" \
                                                "#{row.capability_name && " #{row.capability_name}"}#{row.effect && " at #{row.effect}"}." \

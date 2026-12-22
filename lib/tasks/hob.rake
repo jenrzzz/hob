@@ -478,7 +478,8 @@ namespace :hob do
     end
 
     desc "Decide a petition as a person. bin/rails \"hob:sentinel:petition[<id>,grant|build|deny,jenner]\" " \
-         "CAPABILITY= EFFECT=allow|review|confirm RATIONALE= GUIDANCE= CONSTRAINTS='{}' LIMITS='{}'"
+         "CAPABILITY= EFFECT=allow|review|confirm RATIONALE= GUIDANCE= CONSTRAINTS='{}' LIMITS='{}' " \
+         "(left out: the steward's proposed ones; UNBOUNDED=1 grants without them)"
     task :petition, [ :id, :decision, :principal ] => :environment do |_task, args|
       abort "usage: bin/rails \"hob:sentinel:petition[id,grant|build|deny,principal=jenner]\"" if args[:id].blank? || args[:decision].blank?
 
@@ -489,7 +490,8 @@ namespace :hob do
           capability: ENV["CAPABILITY"].presence, effect: ENV["EFFECT"].presence, rationale: ENV["RATIONALE"].presence,
           guidance: ENV["GUIDANCE"].presence,
           constraints: ENV["CONSTRAINTS"].present? ? JSON.parse(ENV["CONSTRAINTS"]) : nil,
-          limits: ENV["LIMITS"].present? ? JSON.parse(ENV["LIMITS"]) : nil
+          limits: ENV["LIMITS"].present? ? JSON.parse(ENV["LIMITS"]) : nil,
+          unbounded: ENV["UNBOUNDED"] == "1"
         )
         puts "#{row.id}: #{row.status}#{row.capability_name && " #{row.capability_name}"}#{row.effect && " at #{row.effect}"}" \
              "#{row.mission_id && row.status == 'building' ? " (mission #{row.mission_id})" : ''}#{row.error && " (#{row.error})"}"

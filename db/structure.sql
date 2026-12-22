@@ -684,7 +684,8 @@ CREATE TABLE public.displays (
     log jsonb DEFAULT '[]'::jsonb NOT NULL,
     config jsonb DEFAULT '{}'::jsonb NOT NULL,
     created_at timestamp(6) without time zone NOT NULL,
-    updated_at timestamp(6) without time zone NOT NULL
+    updated_at timestamp(6) without time zone NOT NULL,
+    rotation_shift bigint DEFAULT 0 NOT NULL
 );
 
 
@@ -6407,6 +6408,7 @@ ALTER TABLE public.usage_payloads ENABLE ROW LEVEL SECURITY;
 SET search_path TO "$user", public;
 
 INSERT INTO "schema_migrations" (version) VALUES
+('20261222000001'),
 ('20261221000001'),
 ('20261219000001'),
 ('20261215000001'),

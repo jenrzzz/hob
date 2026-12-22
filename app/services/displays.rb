@@ -5,6 +5,7 @@
 #
 #   Displays.now(display)          → what a screen shows now, and for how long
 #   Displays.wake(display)         → the frame to serve this wake, and the sleep after it
+#   Displays.advance!(display)     → its rotation moves on to the next board
 #   Displays.post!(...)            → a post on some displays, at the poster's clearance
 #   Displays.adopt!(...)           → a pending TRMNL becomes a household display
 #
@@ -18,7 +19,8 @@ module Displays
   class Forbidden < Error; end    # above the display's realm, or over the limit
   class Unavailable < Error; end  # limner could not draw it
 
-  Showing = Struct.new(:source, :title, :remaining, keyword_init: true)
+  # `slot_left` is set only for a rotation's slot: the seconds to its next one.
+  Showing = Struct.new(:source, :title, :remaining, :slot_left, keyword_init: true)
   Wake = Struct.new(:frame, :sleep, :source, keyword_init: true)
 
   SCREEN_TTL = 2.hours
@@ -69,17 +71,27 @@ module Displays
 
     rotation = display.rotation.select { |slot| shown.(slot["board"]) }
     rotation += posts.select { |p| p.priority == "rotate" }.map { |p| { "board" => p.board_name || p.source, "seconds" => ROTATE_SECONDS } }
-    slot = Rotation.at(rotation, at)
+    slot = Rotation.at(rotation, at, shift: display.rotation_shift)
     return Showing.new(source: "clock", title: "clock", remaining: Rotation.until_edge(display.rotation, at.in_time_zone(zone))) unless slot
 
     if slot.board.start_with?("post:")
       post = posts.find { |p| p.source == slot.board }
       remaining = [ slot.remaining, (post.until - at).ceil ].min
-      return Showing.new(source: slot.board, title: post.title, remaining: remaining)
+      return Showing.new(source: slot.board, title: post.title, remaining: remaining, slot_left: slot.left)
     end
 
     board = boards[slot.board]
-    Showing.new(source: "board:#{board.id}", title: board.name, remaining: slot.remaining)
+    Showing.new(source: "board:#{board.id}", title: board.name, remaining: slot.remaining, slot_left: slot.left)
+  end
+
+  # Someone at the screen asked for the next board: the rotation is shifted
+  # so that slot starts now, runs its full time, and the rest follow it. An
+  # interrupt post stays up, and the rotation behind it does not move. The
+  # board after is drawn now, so asking again finds it ready.
+  def advance!(display, at: Time.current)
+    left = now(display, at: at).slot_left or return
+    display.update_columns(rotation_shift: display.rotation_shift + left)
+    DisplayRenderJob.perform_later(display.id, upcoming(display, at: at).last)
   end
 
   # The boards a screen could show, in rotation order then its live board

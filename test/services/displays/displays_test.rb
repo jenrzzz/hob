@@ -66,6 +66,25 @@ class DisplaysTest < ActiveSupport::TestCase
     assert_includes sources, post.source
   end
 
+  test "advancing draws the board after next, and leaves an interrupt post up and the rotation behind it alone" do
+    boards = %w[one two three].map { |name| board!(name) }
+    @desk.update!(rotation: boards.map { |b| { "board" => b.name, "seconds" => 300 } })
+    freeze_time
+    first = boards.index { |b| "board:#{b.id}" == Displays.now(@desk).source }
+    after = "board:#{boards[(first + 2) % 3].id}"
+    assert_enqueued_with(job: DisplayRenderJob, args: [ @desk.id, after ]) { Displays.advance!(@desk) }
+    assert_equal "board:#{boards[(first + 1) % 3].id}", Displays.now(@desk.reload).source
+
+    post = post!
+    assert_no_changes(-> { @desk.reload.rotation_shift }) { Displays.advance!(@desk) }
+    assert_equal post.source, Displays.now(@desk).source
+  end
+
+  test "advancing an empty rotation is nothing" do
+    Displays.advance!(@desk)
+    assert_equal [ 0, "clock" ], [ @desk.reload.rotation_shift, Displays.now(@desk).source ]
+  end
+
   test "a pending display shows its setup screen" do
     pending = Display.create!(model: "trmnl_og", mac: "AA:BB:CC:DD:EE:01", friendly_id: "ABC234")
     assert_equal "setup", Displays.now(pending).source

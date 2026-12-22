@@ -3,7 +3,9 @@ module Displays
   # of slots, each a board for some seconds, some only in a window of the
   # week. Where the rotation is at any moment is arithmetic on the clock, not
   # state: the slots in their window, laid end to end from the epoch, so two
-  # wakes a minute apart agree without remembering anything.
+  # wakes a minute apart agree without remembering anything. The one thing
+  # remembered is a display's `rotation_shift`, the seconds it runs ahead of
+  # the clock because someone asked for the next board (Displays.advance!).
   #
   #   [{ "board" => "calendar", "seconds" => 300 },
   #    { "board" => "fleet", "seconds" => 300, "when" => { "days" => %w[mon tue wed thu fri], "from" => "09:00", "to" => "18:00" } },
@@ -19,7 +21,7 @@ module Displays
     TIME = /\A([01]\d|2[0-3]):([0-5]\d)\z/
     MAX_SLOTS = 50
 
-    Slot = Struct.new(:board, :seconds, :remaining, keyword_init: true)
+    Slot = Struct.new(:board, :seconds, :remaining, :left, keyword_init: true)
 
     module_function
 
@@ -86,18 +88,19 @@ module Displays
 
     # The slot on at `at`, and how many seconds it has left (no further than
     # the next time a window opens or closes, when the slots in play change).
+    # `left` is what the slot itself has left, whatever the windows do.
     # nil when no slot's window is open.
-    def at(rotation, at)
+    def at(rotation, at, shift: 0)
       at = at.in_time_zone(Displays.zone)
       slots = rotation.select { |slot| open?(slot, at) }
       return nil if slots.empty?
 
       total = slots.sum { |slot| slot["seconds"] }
-      offset = at.to_i % total
+      offset = (at.to_i + shift) % total
       slots.each do |slot|
         if offset < slot["seconds"]
-          remaining = [ slot["seconds"] - offset, until_edge(rotation, at) ].min
-          return Slot.new(board: slot["board"], seconds: slot["seconds"], remaining: remaining)
+          left = slot["seconds"] - offset
+          return Slot.new(board: slot["board"], seconds: slot["seconds"], left: left, remaining: [ left, until_edge(rotation, at) ].min)
         end
         offset -= slot["seconds"]
       end

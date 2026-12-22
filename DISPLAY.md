@@ -93,6 +93,15 @@ setup (TRMNL calls this "BYOS"). Once it is, it talks only to hob:
   runs `hob:display:reset`.
 - **Format:** 800×480, 1-bit BMP. Every firmware version accepts that.
   Newer firmware also takes PNG and 2-bit grayscale (*Open questions*).
+- **The button.** A press wakes the device and it asks again, so a single
+  press is "refresh". A **double-click is "next board"**. The firmware sends
+  a `special_function` header on a double-click, and only if an earlier answer
+  assigned it a function, so hob always answers `special_function:
+  "guest_mode"`, and adds `action: "guest_mode"` to the answer to a
+  double-click. Of the firmware's functions, that is the one that draws the
+  image it is sent and sleeps for `refresh_rate` (read in the source of
+  1.8.22; not yet tried on the device). An `interrupt` post stays up through
+  a double-click.
 - **Updates:** firmware updates are off (`update_firmware: false`). The
   firmware is updated by hand.
 
@@ -279,6 +288,11 @@ A **rotation** belongs to a display (`displays.rotation`): an ordered list of sl
 `{ board, seconds, when }`. `when` is optional: days of the week and a
 time window ("weekdays 07:00–09:30"). Slots that are out of their window
 are skipped. A display with an empty rotation shows `clock`.
+
+Which slot is on comes from the clock, plus the display's `rotation_shift`:
+the seconds its rotation has been moved ahead by hand (a TRMNL's
+double-click, `Displays.advance!`). The next board starts then, gets its full
+time, and the rest follow in order.
 
 ```
 desk-trmnl   calendar 300 · todos 300 · metrics:fleet 300 (when 09:00–18:00) · clock 120 (when 22:00–07:00)
@@ -490,7 +504,7 @@ per outage.
 displays          ulid, name (unique), kind (trmnl | salver), model, roles text[] (screen, reader),
                   width, height, depth, rotate, realm, owner_id, token (unique), mac (trmnl; unique),
                   friendly_id (unique), status (pending | active | revoked), max_sleep,
-                  rotation jsonb ([{ board, seconds, when }]), battery_mv, rssi, firmware,
+                  rotation jsonb ([{ board, seconds, when }]), rotation_shift, battery_mv, rssi, firmware,
                   last_seen_at, last_sleep, log jsonb, config jsonb, timestamps
 display_boards    ulid, name (unique), kind, owner_id, realm, config jsonb, stale_after, timestamps   [RLS]
 display_posts     ulid, display_id, author_id, realm, role (screen | reader), title, content jsonb,
@@ -525,8 +539,7 @@ the hardware checks in 3, the `metrics` board and the rest of the views in
 ## Open questions
 
 1. **TRMNL details to check against the firmware:** whether `filename`
-   alone suppresses a redraw; which header (if any) reports the button,
-   so it could mean "next board"; whether this unit's firmware takes PNG
+   alone suppresses a redraw; whether this unit's firmware takes PNG
    and 2-bit grayscale. Grey would make `grafana` and `metrics` boards
    look much better.
 2. **Repaint flashing on the X4 Pro.** A full refresh every 5 minutes may

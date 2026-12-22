@@ -13,7 +13,15 @@
 # code does not match, someone else asked after the device did, and
 # adoption fails safe. Once adopted, setup answers 404 until a person resets
 # the display.
+#
+# A double-click on the device's button means "next board". The firmware runs
+# whatever special function the last answer named, by sending a
+# `special_function` header on its next call, and draws the answer only if
+# `action` names that same function. guest_mode is the one that both draws
+# the image it is given and keeps to refresh_rate; hob means nothing else by it.
 class TrmnlController < DisplayDeviceController
+  DOUBLE_CLICK = "guest_mode".freeze
+
   MAC = /\A[0-9A-F]{2}(:[0-9A-F]{2}){5}\z/
 
   def setup
@@ -43,10 +51,15 @@ class TrmnlController < DisplayDeviceController
 
       @display.seen!(battery_mv: millivolts(request.headers["Battery-Voltage"]), rssi: integer(request.headers["RSSI"]),
                      firmware: request.headers["FW-Version"].to_s.first(40))
+      # The header is `special_function`; Rails finds it only by its dashed name.
+      double_click = request.headers["Special-Function"].present?
+      Displays.advance!(@display) if double_click
       wake = Displays.wake(@display)
-      render json: { status: 0, image_url: frame_url(wake.frame), filename: wake.frame&.hex || "blank",
-                     refresh_rate: wake.sleep, reset_firmware: false, update_firmware: false, firmware_url: nil,
-                     special_function: "none" }
+      answer = { status: 0, image_url: frame_url(wake.frame), filename: wake.frame&.hex || "blank",
+                 refresh_rate: wake.sleep, reset_firmware: false, update_firmware: false, firmware_url: nil,
+                 special_function: DOUBLE_CLICK }
+      answer[:action] = DOUBLE_CLICK if double_click
+      render json: answer
     end
   end
 

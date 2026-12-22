@@ -81,6 +81,31 @@ class DisplayDevicesTest < ActionDispatch::IntegrationTest
     assert_equal frame.bytes, response.body.b
   end
 
+  test "a double-click moves the screen on to the next board, which gets its full time; a single press does not" do
+    travel_to Time.zone.at(1_800_000_000 / 600 * 600 + 100) # 100 s into the first slot
+    display = display!("desk-trmnl", max_sleep: 300)
+    frames = %w[one two].map do |name|
+      board = board!(name, kind: "html", config: { "html" => "<p>#{name}</p>" })
+      Displays::Render.ensure!(display, "board:#{board.id}")
+    end
+    Displays.set_rotation!(display, [ { "board" => "one", "seconds" => 300 }, { "board" => "two", "seconds" => 300 } ])
+
+    trmnl_display(display.token, "Update-Source" => "button")
+    assert_equal [ frames[0].hex, 200 ], body.values_at("filename", "refresh_rate")
+    assert_equal "guest_mode", body["special_function"], "what the firmware will run on a double-click"
+    assert_not body.key?("action")
+
+    # As Rack names the firmware's special_function header.
+    trmnl_display(display.token, "HTTP_SPECIAL_FUNCTION" => "true")
+    assert_equal [ frames[1].hex, 300, "guest_mode" ], body.values_at("filename", "refresh_rate", "action")
+
+    travel 60
+    trmnl_display(display.token)
+    assert_equal [ frames[1].hex, 240 ], body.values_at("filename", "refresh_rate"), "it stays moved on"
+    trmnl_display(display.token, "HTTP_SPECIAL_FUNCTION" => "true")
+    assert_equal frames[0].hex, body["filename"], "and comes round again"
+  end
+
   test "a revoked display is told to reset" do
     display = display!("desk-trmnl", status: "revoked")
     trmnl_display(display.token)

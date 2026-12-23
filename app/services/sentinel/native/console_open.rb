@@ -8,7 +8,9 @@ module Sentinel
         "name" => "console.open",
         "description" => "Open a session on one of the household's consoles: the real screen, keyboard, and mouse of a " \
                          "household computer, through a KVM, for a stated goal. Use it for what a browser can't reach: a " \
-                         "native app, a settings pane, a menu bar, a machine whose app has hung. One session at a time " \
+                         "native app, a settings pane, a menu bar, a machine whose app has hung. A console behind a desk " \
+                         "switch reaches whichever computer the desk has selected (its machine names the candidates), " \
+                         "so check the screen before acting. One session at a time " \
                          "per console, and a person opening the KVM themselves ends yours. A session ends after " \
                          "#{ConsoleSession::DEFAULT_TTL} seconds without a step (ttl), after " \
                          "#{ConsoleSession::MAX_LIFE.in_minutes.to_i} minutes regardless, or after " \

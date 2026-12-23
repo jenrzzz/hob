@@ -39,10 +39,40 @@ and is meant to be added when the console is pointed at something riskier.
 ## The JetKVM
 
 Seen on the device at `jetkvm.tailnet.ts.net`, firmware 0.5.10,
-plugged into Jenner's Mac (1920×1080 at 60 fps). Everything below was
+first plugged into Jenner's Mac (1920×1080 at 60 fps). Everything below was
 checked with a throwaway Python client (aiortc) talking to the real
 device: login, the WebRTC handshake, RPC calls, and a decoded frame
 (first frame in under a second).
+
+**Behind the desk switch (since 2026-12-23).** The JetKVM no longer sits
+on one machine. It watches the output of Jenner's desk KVM, which
+switches between the work MacBook (docked) and shootaround (the Windows
+gaming PC), through an HDMI splitter that feeds the monitor 4K120 and
+the JetKVM a 1080p copy. Its USB keyboard and mouse hang off the desk
+KVM too, so they follow the switch. The wiring and the Windows side are
+in the infra repo, `shootaround/refresh/README.md`. What it means for an
+agent:
+
+- **The computer on screen is whichever one the desk has selected.**
+  Agents can't switch it; they tell which it is from the screen (macOS
+  menu bar, Windows taskbar) and close if it's the wrong one.
+- **shootaround runs at 120 Hz, which the JetKVM can't capture**: the
+  splitter scales resolution but not refresh rate. A watcher on
+  shootaround drops the display to 60 Hz on a key press, click, or scroll
+  that comes *from the JetKVM* (matched by USB ID; it impersonates a
+  Logitech Unifying receiver, `046D:C52B`), and back to 120 on input from
+  a desk keyboard or mouse. So a black frame on shootaround is fixed by
+  `hold_key shift` for 0.2 s, then a 2 s wait. Pointer movement alone
+  doesn't count (that keeps the JetKVM's mouse jiggler from holding the
+  rate down), so a `mouse_move` won't bring the picture back. The Mac's
+  dock only outputs 60 Hz, so it needs nothing.
+- **A screen that goes black mid-session usually means a person sat
+  down** at shootaround: their first touch puts it back to 120. Like a
+  browser takeover, that is their override, and the agent closes.
+- Both machines reach the JetKVM as a 1920×1080 frame of a 4K desktop, so
+  text is small: ask for `scale` 1920 when reading matters.
+
+`Consoles::NOTICE` carries the first three to every agent.
 
 **HTTP is almost nothing.** `POST /auth/login-local { password }` sets an
 `authToken` cookie. `GET /device` and `GET /device/status` describe the
@@ -345,8 +375,12 @@ without slowing the one that doesn't.
 4. **Display sleep.** With the host's display asleep, `getVideoState`
    says `no_signal`. Should `console.open` nudge the mouse to wake it,
    or report it and let the agent decide? For now it reports: `video`
-   comes back as the device said it, and the notice says a `mouse_move`
-   may wake the display.
+   comes back as the device said it, and the notice says to press
+   `hold_key shift` and look again. That one key covers both a display
+   that's asleep and shootaround's 120 Hz (above); a `mouse_move`, the
+   old advice, covers only the first. Nudging at open would still save a
+   step, but it would also take a person's machine to 60 Hz the moment
+   an agent merely looks.
 5. **The lock screen.** A session that meets a login window is stuck by
    design: hob holds no account passwords for the machine and shouldn't.
    The agent should say so and close the session; the notice on every

@@ -379,6 +379,29 @@ presence (only his lines in the home conversation count).
 **The dream fold** stays in kat for now, on the same five-minute job, until
 the cutover moves kat's conversation to hob (phase 5).
 
+**The window** (`PersonaLife::Window`). A look at his desk now and then: he
+offered it and she asked for "a glance across the room", not a feed
+(2026-12-23). `life.window` is `{ console, odds, realm }`. One beat in
+`odds`, after the morning and any errand and never two running, goes to the
+console (KVM.md) instead of a lane or the paper: she opens it, sees what is
+on the screen, closes it, and writes the beat. The draw passes over a
+console that is in use, out of sight, or that her agent may not open, act on
+and close.
+
+- **She looks and does not operate.** In any beat, `console.act` takes only
+  `screenshot`, `wait`, and `key` or `hold_key` with shift alone
+  (`Current.console_look`, checked in `Consoles.act`), whatever the
+  sentinel rule allows: nobody is there to see her type, and anyone may
+  have written what is on the screen. A conversation is as before.
+- **Only from that beat.** A life with a window cannot open a console from
+  its other beats.
+- **It is always shut.** What her agent opened from the beat is closed when
+  the beat ends, failed or not. A session from a conversation is left alone.
+- **Where it is kept.** At `window.realm`, default the life's. The frames
+  land in the beat's conversation, so a window above the life keeps them,
+  the diary entry and the mood there. It has no chew, as any kept beat, but
+  it may whisper when her home is kept no lower than the window.
+
 ### Dreams
 
 Designed with her on 2026-12-12. One dream can be run by hand, which is how

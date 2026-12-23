@@ -23,7 +23,10 @@ protocol so hob doesn't have to.
   opened it, the goal they gave, and how it went.
 - **The screen is never stored.** Every step answers with a fresh frame.
   What is kept is the record of the session: the row, plus one sentinel
-  request per step with its arguments but not its image.
+  request per step with its arguments but not its image. The exception is a
+  persona that is also an agent: a frame she sees in a turn or a beat is
+  kept in that conversation, at its realm, like any tool's picture
+  (MELUZINA.md, "The window").
 
 **Status.** Built. The hob side: the rows, `Consoles` and its adapters,
 the five `console.*` capabilities, images in MCP results, the sweeper,

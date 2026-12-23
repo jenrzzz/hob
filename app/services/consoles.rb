@@ -41,6 +41,10 @@ module Consoles
     "scroll" => %w[x y direction], "type" => %w[text], "key" => %w[key], "hold_key" => %w[key seconds], "wait" => %w[seconds]
   }.freeze
   DIRECTIONS = %w[up down left right].freeze
+  # What a look may send (Current.console_look): nothing, or the shift that
+  # wakes a display and drops shootaround to a rate the KVM can show.
+  LOOKS = %w[screenshot wait].freeze
+  WAKE_KEYS = %w[shift shift_l shift_r].freeze
   MAX_COORDINATE = 8192
   MAX_SCROLL = 30
   MAX_TEXT = 2000
@@ -85,6 +89,8 @@ module Consoles
   def open(goal:, console: nil, ttl: nil, scale: nil, request: nil)
     raise Invalid, "goal is required: one sentence on what the session is for" if goal.blank?
 
+    raise Invalid, "the window is not open this beat; another beat will bring you to it" if Current.console_look == :closed
+
     row = console_named(console)
     ttl = ttl(ttl)
     scale = scale(scale)
@@ -106,6 +112,7 @@ module Consoles
   def act(id, arguments)
     session = locate(id)
     body = normalize_action(arguments)
+    looking!(body)
     if session.steps >= ConsoleSession::MAX_STEPS
       raise Invalid, "this session has taken its #{ConsoleSession::MAX_STEPS} steps; close it and open another for a fresh goal"
     end
@@ -164,6 +171,15 @@ module Consoles
   end
 
   # --- private-ish ---
+
+  # A persona's beat looks and does not operate (PersonaLife::Window).
+  def looking!(body)
+    return unless Current.console_look
+    return if LOOKS.include?(body["action"])
+    return if %w[key hold_key].include?(body["action"]) && WAKE_KEYS.include?(body["key"].downcase)
+
+    raise Invalid, "this is a look: only screenshot, wait, and key or hold_key with shift alone; nothing was sent"
+  end
 
   def argument(action, name, value)
     case name

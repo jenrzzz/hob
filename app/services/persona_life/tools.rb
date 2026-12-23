@@ -71,9 +71,10 @@ class PersonaLife
                                                                   "maxLength" => Errands::WHERE_MAX } } } }.freeze
 
     # `seeds`: the channel whose tray she may take from (Beat#tray_channel).
+    # `whispers`: a whisper though the beat is kept above the life (Beat#whispers?).
     # `errand`: the observation of what she said she'd go and do, on a beat
     # that brought it to her.
-    def initialize(life, rut:, lane:, now:, realm: life.realm, wake: false, seeds: nil, errand: nil)
+    def initialize(life, rut:, lane:, now:, realm: life.realm, wake: false, seeds: nil, errand: nil, whispers: false)
       @life = life
       @errand = errand
       @rut = rut
@@ -85,7 +86,9 @@ class PersonaLife
       @drafts = 0
       @done = {}
       @defs = if life.elevated?(realm) || wake
-        DEFS.select { |d| %w[diary set_mood].include?(d["name"]) }
+        offered = %w[diary set_mood]
+        offered += %w[whisper] if whispers && !life.whisper_blocked(now)
+        DEFS.select { |d| offered.include?(d["name"]) }
       else
         DEFS.reject { |d| d["name"] == "whisper" && life.whisper_blocked(now) }
       end

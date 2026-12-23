@@ -22,7 +22,9 @@
 #                                        wakes and her IRC lines stop (PersonaLife::Budget)
 #     "irc" => { "lines" => 3, "sheet" => "..." },  how she is on IRC: a woken beat is a visit, a
 #                                        stance and a few lines (PersonaLife::Visit)
-#     "sleep" => { "bedtime" => 6, "pass_out_after" => 3 } }  she sleeps, and dreams (PersonaLife::Sleep)
+#     "sleep" => { "bedtime" => 6, "pass_out_after" => 3 },  she sleeps, and dreams (PersonaLife::Sleep)
+#     "window" => { "console" => "jenner-jetkvm", "odds" => 4, "realm" => "intimate" } }  a look at his
+#                                        desk on one beat in `odds` (PersonaLife::Window)
 #
 # Every life has errands (PersonaLife::Errands): what she said in a
 # conversation she'd go and do, kept with `later`, and brought to her by
@@ -48,7 +50,7 @@ class PersonaLife
   class Invalid < StandardError; end
 
   OPTIONS = %w[instruction realm zone odds min_gap_minutes role max_iterations note unworn fold beats lane_realms paper
-               dial home wakes budget irc company sleep].freeze
+               dial home wakes budget irc company sleep window].freeze
   MAX_ITERATIONS = 60
   UNWORN_MAX = 40
   DIALS = %w[off rare daily open].freeze
@@ -114,6 +116,7 @@ class PersonaLife
     problems.concat(Visit.problems(config["irc"]))
     problems.concat(Irc::Company.problems(config["company"]))
     problems.concat(Sleep.problems(config["sleep"]))
+    problems.concat(Window.problems(config["window"], life_realm: config["realm"].presence || "personal", beats: config["beats"]))
     paper = config["paper"]
     problems << "life.paper needs a url" if paper.present? && (!paper.is_a?(Hash) || paper["url"].blank?)
     problems
@@ -176,13 +179,15 @@ class PersonaLife
   # Where a beat drawn to this lane runs and writes: its lane_realms entry,
   # else the life's realm.
   def realm_for(lane)
+    return window.realm if lane.to_s == Window::LANE && window.configured?
+
     config["lane_realms"].to_h[lane.to_s].presence || realm
   end
 
   # The highest realm the life is kept at: where a reader sees all of it
   # (the scheduler's gap, the draw that avoids recent lanes).
   def top_realm
-    ([ realm ] + config["lane_realms"].to_h.values).max_by { |r| Realm.rank_of(r) }
+    ([ realm, (window.realm if window.configured?) ].compact + config["lane_realms"].to_h.values).max_by { |r| Realm.rank_of(r) }
   end
 
   # Where a beat woken from a room at `room` runs (PersonaLife::Wake): the
@@ -339,6 +344,11 @@ class PersonaLife
   # Her sleep (PersonaLife::Sleep): whether she is under, and how the last night went.
   def sleep
     Sleep.of(persona)
+  end
+
+  # Her look at his desk (PersonaLife::Window).
+  def window
+    @window ||= Window.new(self)
   end
 
   # What she said she'd go and do (PersonaLife::Errands).

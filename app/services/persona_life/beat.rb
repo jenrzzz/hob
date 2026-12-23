@@ -48,12 +48,21 @@ class PersonaLife
       elevated? || @wake.present?
     end
 
+    # Whether a whisper has a place in this beat. A look at his desk may
+    # leave one though it is kept above the life's realm, so long as the
+    # home it lands in is kept no lower than what she saw.
+    def whispers?
+      return true unless narrow?
+
+      window? && @life.home.present? && Realm.rank_of(@life.home.realm) >= Realm.rank_of(realm)
+    end
+
     # Run at the beat's realm (PersonaLife#beat! sets the clearance).
     def run!
       @dealt = deal_seed!
       @life.errands.sent!(beat[:errand]) if beat[:errand]
       tools = Tools.new(@life, rut: rut, lane: beat[:lane], now: @now, realm: realm, wake: @wake.present?,
-                        seeds: tray_channel, errand: beat[:errand])
+                        seeds: tray_channel, errand: beat[:errand], whispers: whispers?)
       completion = Completion.new(
         role: @life.config["role"].presence || @persona.model_role || ChatTurn::DEFAULT_ROLE,
         messages: [ { "role" => "user", "content" => prompt } ],
@@ -61,7 +70,12 @@ class PersonaLife
         ref: "persona/#{@persona.key}/life", venues: [ tools ], max_iterations: @life.max_iterations,
         recall_also: recall_by_lane
       )
-      result = Current.set(irc_lines: @visit.allowance, woken: @wake.present?) { completion.call }
+      began = Time.current
+      result = begin
+        Current.set(irc_lines: @visit.allowance, woken: @wake.present?, console_look: @life.window.look(window?)) { completion.call }
+      ensure
+        @life.window.shut!(since: began)
+      end
       Rails.logger.info("life #{@persona.key}: #{tools.summary}")
       result
     end
@@ -107,6 +121,8 @@ class PersonaLife
                  "left. Nothing is asked of the dream: it can go in the diary, or stay where it is."
       elsif beat[:errand]
         parts << errand_section
+      elsif window?
+        parts << @life.window.section
       elsif beat[:direction]
         parts << "#{no_paper_line}THIS BEAT (drawn at random - go here, not back to where the last entries " \
                  "were): #{beat[:direction]}"
@@ -121,7 +137,7 @@ class PersonaLife
       parts << if @wake
         "If this moved something in you, call diary once and set_mood once. A wake that only talked needs neither."
       elsif elevated?
-        "Write the next beat: call diary once and set_mood once."
+        "Write the next beat: call diary once and set_mood once#{'; whisper only if something is worth it' if whispers?}."
       else
         "Write the next beat: call diary once and set_mood once; chew only if it moved; whisper only if " \
           "something is worth it."
@@ -142,6 +158,7 @@ class PersonaLife
       end
       return "morning: waking up, the night just gone" if morning
       return "#{Errands::LANE}: #{beat[:errand].body}" if beat[:errand]
+      return "his desk, what he is working on, what he is up to tonight" if window?
       return nil if beat[:direction].blank?
 
       "#{beat[:lane]}: #{beat[:direction]}"
@@ -164,12 +181,13 @@ class PersonaLife
     end
 
     # Where this beat comes from, decided once: the morning, then anything
-    # she said she'd go and do (PersonaLife::Errands), then the paper on a
-    # reading beat, otherwise a random lane not used lately.
+    # she said she'd go and do (PersonaLife::Errands), then a look at his
+    # desk (PersonaLife::Window), then the paper on a reading beat, otherwise a random lane not used lately.
     def beat
       @beat ||= @wake ? {} : begin
         next_beat = { lane: "morning" } if morning
         next_beat ||= (errand = @life.errands.due(@now)) && { lane: Errands::LANE, errand: errand }
+        next_beat ||= { lane: Window::LANE } if next_beat.nil? && @life.window.drawn?(@rng)
         news = reads_the_paper? ? paper_items.presence : nil unless next_beat
         next_beat ||
         if news
@@ -186,6 +204,10 @@ class PersonaLife
           end
         end
       end
+    end
+
+    def window?
+      beat[:lane] == Window::LANE
     end
 
     def reads_the_paper?
@@ -613,7 +635,7 @@ class PersonaLife
     # to judge for herself, which is when the last one went and whether he
     # has answered.
     def whisper_line
-      return nil if narrow?
+      return nil unless whispers?
 
       if (reason = @life.whisper_blocked(@now))
         return "No whisper this beat (#{reason}). Nothing is lost by it."

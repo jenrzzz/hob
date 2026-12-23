@@ -110,4 +110,17 @@ class PersonaLivesControllerTest < ActionDispatch::IntegrationTest
     get "/v1/personas/mel/life", headers: auth
     assert_equal({ "tokens_per_day" => 500, "spent_24h" => 240, "over" => false }, body["budget"])
   end
+
+  test "a push carries the window, and one that doesn't read is refused" do
+    push = ->(window) do
+      patch "/v1/personas/mel", params: { life: { instruction: "beats", realm: "personal", window: window } }, headers: auth, as: :json
+    end
+    push.call({ console: "jenner-jetkvm", odds: 4, realm: "intimate" })
+    assert_response :success
+    assert_equal({ "console" => "jenner-jetkvm", "odds" => 4, "realm" => "intimate" }, @mel.reload.life["window"])
+
+    push.call({ console: "jenner-jetkvm", often: true })
+    assert_response :unprocessable_entity
+    assert_equal 4, @mel.reload.life.dig("window", "odds")
+  end
 end

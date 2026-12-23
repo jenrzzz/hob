@@ -33,15 +33,18 @@ module Shells
   DEFAULT_READ = 64_000
   MAX_READ = 256_000
   MODE = /\A[0-7]{3,4}\z/
-  # An image goes to a model whole or not at all; Blob's limit is also the
-  # largest one hob keeps and providers take.
+  # The largest image hob keeps; the copy a model is sent is made smaller
+  # when it has to be (Gateway::ModelImage).
   MAX_IMAGE = Blob::MAX_BYTES
   # The first bytes of each kind a model can see (Blob::MEDIA_TYPES).
   IMAGE_MAGIC = {
     "image/png" => ->(b) { b.start_with?("\x89PNG\r\n\x1A\n".b) },
     "image/jpeg" => ->(b) { b.start_with?("\xFF\xD8\xFF".b) },
     "image/gif" => ->(b) { b.start_with?("GIF87a".b, "GIF89a".b) },
-    "image/webp" => ->(b) { b.byteslice(0, 4) == "RIFF".b && b.byteslice(8, 4) == "WEBP".b }
+    "image/webp" => ->(b) { b.byteslice(0, 4) == "RIFF".b && b.byteslice(8, 4) == "WEBP".b },
+    "image/avif" => ->(b) { b.byteslice(4, 4) == "ftyp".b && %w[avif avis].include?(b.byteslice(8, 4)) },
+    "image/heic" => ->(b) { b.byteslice(4, 4) == "ftyp".b && %w[heic heix heim heis hevc mif1 msf1].include?(b.byteslice(8, 4)) },
+    "image/tiff" => ->(b) { b.start_with?("II*\0".b, "MM\0*".b) }
   }.freeze
 
   # Rides on what agents are handed (Sentinel::Native::Shell*).
@@ -189,8 +192,8 @@ module Shells
 
   # An image file on the machine, as bytes and the kind its first bytes say
   # it is: -> { "host", "path", "bytes", "media_type", "data" (base64) }.
-  # Anything that is not a PNG, JPEG, GIF or WebP, or is larger than a model
-  # takes, is refused with what to do instead.
+  # Anything that is not one of those kinds, or is larger than hob keeps, is
+  # refused with what to do instead.
   def view_image(path:, host: nil)
     row = host_named(host)
     file = path(path)
@@ -204,7 +207,7 @@ module Shells
     raise Invalid, "#{file} is empty" if bytes.empty?
 
     media_type = IMAGE_MAGIC.find { |_, matches| matches.call(bytes) }&.first or
-      raise Invalid, "#{file} is not a PNG, JPEG, GIF or WebP image; `file` in shell.exec says what it is, and convert can make it one"
+      raise Invalid, "#{file} is not a PNG, JPEG, GIF, WebP, HEIC, AVIF or TIFF image; `file` in shell.exec says what it is, and convert can make it one"
     { "host" => row.name, "path" => file, "bytes" => size, "media_type" => media_type, "data" => Base64.strict_encode64(bytes) }
   end
 

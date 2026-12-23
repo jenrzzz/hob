@@ -6,8 +6,10 @@
 class Blob < ApplicationRecord
   self.primary_key = %i[realm digest]
 
-  MEDIA_TYPES = %w[image/png image/jpeg image/gif image/webp].freeze
-  MAX_BYTES = 5 * 1024 * 1024
+  # What hob keeps, not what a model takes: Gateway::ModelImage makes the
+  # copy a model is sent.
+  MEDIA_TYPES = %w[image/png image/jpeg image/gif image/webp image/heic image/heif image/avif image/tiff].freeze
+  MAX_BYTES = 25 * 1024 * 1024
 
   def self.digest_of(bytes)
     "sha256:#{Digest::SHA256.hexdigest(bytes)}"

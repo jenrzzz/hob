@@ -212,7 +212,8 @@ module Gateway
     # user / assistant text, an assistant message carrying tool calls (and
     # the thinking that preceded them), or a tool result (role "tool", which
     # each provider renders its own way). Images ride as attachments, their
-    # bytes read from Blob by digest at the last moment.
+    # bytes read from Blob by digest at the last moment and made to fit what
+    # a provider takes (ModelImage).
     def message_for(m, kind:)
       anthropic = kind == "anthropic"
       attachments = attachments_for(m)
@@ -254,8 +255,9 @@ module Gateway
     def attachments_for(m)
       Array(m["attachments"]).map do |a|
         blob = Blob.fetch!(a["digest"])
-        RubyLLM::Attachment.new(StringIO.new(blob.bytes),
-                                filename: "#{blob.digest.delete_prefix('sha256:')[0, 16]}.#{EXTENSIONS.fetch(blob.media_type)}")
+        bytes, media_type = ModelImage.for(blob.bytes, blob.media_type, digest: blob.digest)
+        RubyLLM::Attachment.new(StringIO.new(bytes),
+                                filename: "#{blob.digest.delete_prefix('sha256:')[0, 16]}.#{EXTENSIONS.fetch(media_type)}")
       end
     end
 

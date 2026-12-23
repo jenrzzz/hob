@@ -6,7 +6,9 @@
 #
 # Images are stored once per realm in Blob and the node keeps only
 # { type, media_type, digest, size }, so content-addressed nodes and prompt
-# snapshots stay small and a re-sent image costs nothing.
+# snapshots stay small and a re-sent image costs nothing. One no model could be
+# shown (Gateway::ModelImage) is refused here, before a node carries it: past
+# this point it would fail every later turn of its conversation.
 module Attachments
   MAX_PER_MESSAGE = 20
 
@@ -54,6 +56,7 @@ module Attachments
         raise Gateway::Invalid, "image data must be base64"
       end
       blob = Blob.store!(bytes: bytes, media_type: media_type, realm: realm)
+      Gateway::ModelImage.for(bytes, media_type, digest: blob.digest)
     end
     { "type" => "image", "media_type" => blob.media_type, "digest" => blob.digest, "size" => blob.size }
   end

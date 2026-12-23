@@ -156,6 +156,12 @@ copy at or below its own realm; naming an image by digest finds such a copy
 or is refused ("send its data"), so a digest never leaks an image upward or
 copies one down.
 
+hob keeps an image as it was sent: PNG, JPEG, GIF, WebP, HEIC, AVIF or TIFF,
+up to 25 MB (`Blob`). What a model is sent is made at the last moment
+(`Gateway::ModelImage`): the same bytes when a provider would take them, else
+a JPEG at most 2576 px on its long side, which is as much as a model looks
+at. An image that cannot be converted is refused on the way in.
+
 ## In a turn
 
 A chat turn or a completion opts in per persona or per request:

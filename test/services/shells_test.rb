@@ -144,7 +144,7 @@ class ShellsTest < ActiveSupport::TestCase
     assert_equal "image/webp", Shells.view_image(path: "pics/a.webp")["media_type"]
 
     @machine.files["notes.txt"] = "hello"
-    assert_match(/not a PNG, JPEG, GIF or WebP/, assert_raises(Shells::Invalid) { Shells.view_image(path: "notes.txt") }.message)
+    assert_match(/not a PNG, JPEG, GIF, WebP, HEIC, AVIF or TIFF/, assert_raises(Shells::Invalid) { Shells.view_image(path: "notes.txt") }.message)
     @machine.files["empty.png"] = ""
     assert_raises(Shells::Invalid) { Shells.view_image(path: "empty.png") }
     @machine.files["huge.png"] = PNG + ("x" * Shells::MAX_IMAGE).b

@@ -6,7 +6,7 @@ module Sentinel
         "name" => "shell.save_image",
         "description" => "Save an image to a file on a machine you may use (shell.hosts), as the login: a picture " \
                          "someone sent you, or one a tool showed you. Name it by its digest, the sha256:... it is " \
-                         "labelled with where you saw it. The bytes land as they are (PNG, JPEG, GIF or WebP), so give " \
+                         "labelled with where you saw it. The bytes land as they are (PNG, JPEG, GIF, WebP, HEIC, AVIF or TIFF), so give " \
                          "the path a matching extension; the directory is made if it is missing, and a file already " \
                          "there is replaced. Returns { host, path, bytes, media_type, notice }. A file under a directory the " \
                          "machine serves to the internet is published the moment it lands; whether a picture belongs " \

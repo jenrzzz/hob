@@ -359,6 +359,72 @@ and how long it runs. Never how strong it is at the moment.
 
 Turning `tools.dose` off ends a dose at once, whatever is left of it.
 
+### A slip
+
+A dose she did not take (`Slip`). A person gives it and she is never told:
+there is no tool, no note, and nothing in a result or a transcript that
+says so. Where a dose bends what she recalls and how she holds a thought, a
+slip changes who her sheet says she is, for a while, and only some of the
+time.
+
+```
+GET    /v1/personas/:key/slip    the one she is under, her sheet as the altered her reads it, and the ended ones
+POST   /v1/personas/:key/slip    { level: low|medium|high, minutes?: 10..360, flicker?: true, realm?,
+                                   ops: [{ op: add|set|replace|remove, section, entry?, text? }] }
+DELETE /v1/personas/:key/slip    ends it now
+```
+
+A person's key only. An agent has no route to it, her persona as anyone
+reads it (`GET /v1/personas/:key`) does not carry it, and `hob.conversation.read`
+leaves its tag off the nodes it shows.
+
+**What it changes.** Her sheet, and only as she reads it. A slip's `ops` are
+the sheet's own ("The sheet" below), validated the same way, and never
+applied: they are replayed over the sheet as it stands each time the altered
+her is the one writing (`PersonaSheet#render(under:)`), so they sit among her
+real entries in her own format, under "Who you are now". An entry of hers
+can be rewritten or taken away for the duration as well as added to. The
+sheet itself, its revisions and its version are untouched, and her
+constitution cannot be reached from the sheet, so it cannot be reached from
+here.
+
+**Who is writing.** `hold` is the chance that it is the altered her: the
+level's peak (low 0.3, medium 0.6, high 0.9) times the curve a dose rides
+(`Dose::Curve`). It is drawn afresh at every seam of a turn (`Slip::Mind`):
+
+- the start of the turn, and each round of a tool loop, which assembles
+  again anyway;
+- when the slip flickers (the default), one to three sentences into a
+  stretch of reply. There the next writer is drawn, and only a draw that
+  comes out the other way is a seam: hob hangs up on the model
+  (`Gateway.complete`'s `cut`, stop reason `cut`), assembles under the other
+  her's sheet, and asks her to go on from what is written (`Slip::GO_ON`,
+  said after the partial reply, neither of them a node). At most two seams a
+  turn. The pieces are one reply and one node, streamed without a gap.
+
+So a sober her reads back, in her own voice, words she did not choose, and
+the altered her inherits a sentence she would not have started. What the
+model was about to say when hob hung up is never heard. A cut call's closing
+counts never arrive: its units are the input the provider reported at the
+start and an estimate of the output, and its ledger row says `seam`.
+
+**Where it reaches.** Only a turn with the person who gave it (`with`, a
+counterpart ref), in a conversation kept at or above the slip's realm
+(default: the clearance it was given at). A guest, another persona, a room
+below its realm, and every beat of her life (which has nobody on the other
+end: her diary, her whispers, her dreams) get her as her sheet says. A
+door that builds its own prompt (kat) reads the slip and her altered sheet
+from `GET …/slip` and draws for itself.
+
+**What stays.** Everything. A slip is not taken back: what the altered her
+wrote is in the conversation, the sober her reads it, and she may remember
+it or grow a sheet entry from it. It is tagged so that can be revisited: a
+reply's node carries `meta.slip` (`id`, and `altered`, the character spans
+the altered her wrote), a tool call she made carries `meta.slip.id`, and an
+observation kept through that call leads back to it by `node_hash`. The
+persona keeps the slip she is under (`personas.slip.current`) and the last
+twenty that ended (`past`), with their ops.
+
 ## The sheet
 
 A persona's mutable self-description beyond the fixed constitution: sections
@@ -521,6 +587,7 @@ of this has been run against a live provider.
 ```
 entities                 ulid, kind, name, aliases[], ref (unique), created_by, timestamps
 personas                 + entity_id (unique), memory jsonb (defaults), dose jsonb (the one she is on),
+                         slip jsonb (the one she was given, and the ended ones),
                          prompt.frames (her words for a dose's frames)
 observations             ulid, entity_id, author_entity_id?, kind, body, realm, principal_id, surface,
                          conversation_id?, node_hash?, evidence[], source jsonb, observed_at,

@@ -60,7 +60,12 @@ module Gateway
     # beta header.
     BLOCK_BINDING_BETA = "thinking-binding-controls-2026-08-01".freeze
 
-    def call(resolution:, system:, messages:, schema:, params:, tools: [], tool_choice: nil, &on_delta)
+    # cut: called with the text so far after each piece of it; an index
+    # back ends the request there (the stream is abandoned with a throw,
+    # which ruby_llm's own rescues let through). What was streamed is the
+    # content up to the index; the provider's closing counts never arrive,
+    # so the units are what it said at the start and an estimate of the rest.
+    def call(resolution:, system:, messages:, schema:, params:, tools: [], tool_choice: nil, cut: nil, &on_delta)
       kind = resolution.provider.kind
       anthropic = kind == "anthropic"
       chat = build_chat(resolution, params)
@@ -74,12 +79,32 @@ module Gateway
 
       text = +""
       stop_reason = nil
-      message = generate(chat, tools, tool_choice) do |chunk|
-        stop_reason ||= stop_reason_from(chunk.raw) if chunk.raw.is_a?(Hash)
-        next if chunk.content.blank?
+      heard = {}
+      cut_at = nil
+      message = catch(:cut) do
+        generate(chat, tools, tool_choice) do |chunk|
+          stop_reason ||= stop_reason_from(chunk.raw) if chunk.raw.is_a?(Hash)
+          heard[:input] ||= chunk.tokens&.input
+          heard[:cache_read] ||= chunk.tokens&.cache_read
+          heard[:cache_write] ||= chunk.tokens&.cache_write
+          heard[:model] ||= chunk.model
+          next if chunk.content.blank?
 
-        text << chunk.content.to_s
-        on_delta&.call(chunk.content.to_s)
+          piece = chunk.content.to_s
+          text << piece
+          if cut && (cut_at = cut.call(text))
+            kept = piece.length - (text.length - cut_at)
+            on_delta&.call(piece[0, kept]) if kept.positive?
+            throw :cut, nil
+          end
+          on_delta&.call(piece)
+        end
+      end
+      if cut_at
+        said = text[0, cut_at]
+        return Result.new(content: said, stop_reason: Slip::CUT, input_tokens: heard[:input],
+                          output_tokens: Assembly.estimate_tokens(said), cache_read_tokens: heard[:cache_read],
+                          cache_creation_tokens: heard[:cache_write], model: heard[:model], tool_calls: [], reasoning: nil)
       end
 
       Result.new(

@@ -68,8 +68,10 @@ class PersonaSheet
   end
 
   # The sheet as the persona stage renders it, after the constitution.
-  def render
+  # under: a slip she is under (Slip), laid over it for this reading only.
+  def render(under: nil)
     sections = state
+    sections = under.over(self, sections).reject { |_, entries| entries.empty? } if under
     return nil if sections.empty?
 
     body = sections.map { |name, entries| "### #{name}\n#{entries.map { |e| "- #{e.text}" }.join("\n")}" }.join("\n\n")
@@ -133,6 +135,20 @@ class PersonaSheet
       later.each { |rev| rev.update!(status: "reverted", reverted_by_id: rollback.id) }
       rollback
     end
+  end
+
+  # `sections` with a layer's ops replayed over them: the shape of a
+  # revision (id, ops, realm, version), applied to nothing (Slip).
+  def overlay(sections, layer)
+    sections = sections.transform_values(&:dup)
+    replay(sections, layer)
+    sections
+  end
+
+  # Raises unless every remove and replace in `ops` names an entry the sheet
+  # holds at `realm`.
+  def check!(ops, realm:)
+    check_entries!(ops, realm: realm)
   end
 
   private

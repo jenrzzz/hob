@@ -105,6 +105,10 @@ Rails.application.routes.draw do
       get "life", to: "persona_lives#show"
       post "life/chew", to: "persona_lives#chew"
       post "life/import", to: "persona_lives#import"
+      # A slip (Slip): given by a person, never shown to her.
+      get "slip", to: "persona_slips#show"
+      post "slip", to: "persona_slips#create"
+      delete "slip", to: "persona_slips#destroy"
     end
     # The memory plane (MEMORY.md): entities, observations, recall.
     scope "memory", controller: "memory", as: "memory" do

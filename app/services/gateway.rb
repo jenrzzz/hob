@@ -31,7 +31,7 @@ module Gateway
   UnknownRoleError = Class.new(Invalid)
 
   Request = Struct.new(:role, :system, :messages, :schema, :tools, :tool_choice, :params, :operation, :ref,
-                       :metadata, :snapshot, :realm, keyword_init: true)
+                       :metadata, :snapshot, :realm, :cut, keyword_init: true)
 
   class << self
     # The provider transport. Tests inject Gateway::Fake here.
@@ -57,8 +57,11 @@ module Gateway
     # realm:    the realm the call's content belongs to; its audit payload
     #           (what the model said) is stored there. Defaults to the
     #           clearance in force.
+    # cut:      called with the reply so far as it streams; an index back
+    #           hangs up there, and the reply is what came before it, with
+    #           stop reason "cut" (Slip::Mind)
     def complete(role:, messages:, system: nil, schema: nil, tools: nil, tool_choice: nil, params: {},
-                 operation: nil, ref: nil, metadata: {}, snapshot: nil, realm: nil, &on_event)
+                 operation: nil, ref: nil, metadata: {}, snapshot: nil, realm: nil, cut: nil, &on_event)
       messages = normalize_messages(messages)
       unless %w[user tool].include?(messages.last&.dig("role"))
         raise Invalid, "messages must end with a user message or tool results"
@@ -69,7 +72,7 @@ module Gateway
                             tools: tool_defs, tool_choice: ToolDef.normalize_choice(tool_choice, tool_defs),
                             params: params.to_h.deep_stringify_keys, operation: operation, ref: ref,
                             metadata: metadata.to_h, snapshot: snapshot,
-                            realm: realm.presence || UsageEvent.content_realm)
+                            realm: realm.presence || UsageEvent.content_realm, cut: cut)
       candidates = ModelRole.find_role!(request.role).candidates
       raise NoProviderError, "no available provider for role #{role.inspect}" if candidates.empty?
 
@@ -177,7 +180,7 @@ module Gateway
       result = transport.call(
         resolution: resolution, system: request.system, messages: request.messages,
         schema: request.schema, tools: request.tools, tool_choice: request.tool_choice,
-        params: resolution.params.deep_stringify_keys.deep_merge(request.params)
+        params: resolution.params.deep_stringify_keys.deep_merge(request.params), cut: request.cut
       ) { |text| on_event&.call(:delta, text) }
       Response.from_transport(result, resolution: resolution, started: started)
     rescue Unauthorized, Unavailable, RateLimited, Invalid => e

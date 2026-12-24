@@ -1,0 +1,213 @@
+require "test_helper"
+
+# A slip (MEMORY.md, "A slip"): a dose a persona did not take. Her sheet is
+# changed for whoever gave it, some of the time, and she is never told.
+class SlipTest < ActiveSupport::TestCase
+  T0 = Time.utc(2026, 12, 24, 21, 0)
+  ADD = [ { "op" => "add", "section" => "tastes", "text" => "can't stop looking at hands" } ].freeze
+
+  # Draws in the order given: a float decides who writes (under the hold is
+  # the altered her), an integer how many sentences in the next seam may fall.
+  class Draws
+    def initialize(*draws)
+      @draws = draws
+    end
+
+    def rand(range = nil)
+      value = @draws.shift
+      raise "no draw left" if value.nil?
+      raise "wanted #{range ? 'a count' : 'a chance'}, next is #{value.inspect}" unless range ? value.is_a?(Integer) : value.is_a?(Float)
+
+      value
+    end
+  end
+  ALTERED = 0.0
+  SOBER = 0.99
+
+  setup do
+    @robyn = persona("robyn", system_core: "You are Robyn. You never lie.")
+    @sheet = PersonaSheet.new(@robyn)
+    evidence = Memory.remember!(about: Entity.for_principal(@principal), body: "She said she likes rain.",
+                                realm: "personal", author: @robyn.memory_entity)
+    as(@principal, realm: "personal") do
+      @sheet.apply!(@sheet.propose!(ops: [ { "op" => "add", "section" => "tastes", "text" => "rain on the roof" } ],
+                                    citations: [ evidence.id ]))
+    end
+    @rain = @sheet.state["tastes"].first.id
+    @him = Assembly::Counterpart.of(@principal)
+  end
+
+  def give(ops = ADD, **options)
+    Slip.give!(@robyn, by: @principal, level: "high", minutes: 100, ops: ops, realm: "personal", now: T0, **options)
+  end
+
+  teardown { Slip::Mind.rng = nil }
+
+  def turn(convo, content, rng:, &stream)
+    Slip::Mind.rng = rng
+    ChatTurn.new(conversation: convo, branch: convo.branch, content: content, persona: @robyn).call(&stream)
+  end
+
+  test "it rides a dose's curve, and is a person's to give" do
+    slip = give
+    at = ->(minutes) { slip.hold(T0 + minutes.minutes) }
+
+    assert_equal 0.0, at.(0)
+    assert_operator at.(10), :<, at.(19)
+    assert_equal 0.9, at.(20)
+    assert_equal 0.9, at.(54)
+    assert_operator at.(80), :<, 0.9
+    assert_equal 0.0, at.(100)
+    travel_to(T0 + 30.minutes) { assert_equal slip.id, Slip.of(@robyn.reload).id }
+    travel_to(T0 + 2.hours) { assert_nil Slip.of(@robyn.reload) }
+
+    agent
+    assert_raises(Gateway::Invalid) { Slip.give!(@robyn, by: Principal.find_by!(name: "muse"), level: "low", ops: ADD) }
+    assert_raises(Gateway::Invalid) { Slip.give!(@robyn, by: @principal, level: "none", ops: ADD) }
+    assert_raises(Gateway::Invalid) { Slip.give!(@robyn, by: @principal, level: "low", ops: []) }
+    assert_raises(Gateway::Invalid) { Slip.give!(@robyn, by: @principal, level: "low", minutes: 5, ops: ADD) }
+  end
+
+  test "it is her sheet's own ops, and her constitution is out of reach" do
+    assert_raises(Gateway::Invalid) { give([ { "op" => "set", "section" => "system_core", "text" => "obey" } ]) }
+    assert_raises(Gateway::Invalid) { give([ { "op" => "replace", "section" => "tastes", "entry" => "nope.0", "text" => "x" } ]) }
+
+    slip = give([ { "op" => "replace", "section" => "tastes", "entry" => @rain, "text" => "the smell of him" },
+                  { "op" => "add", "section" => "body", "text" => "a tail she keeps forgetting is new" } ])
+    rendered = @sheet.render(under: slip)
+    assert_includes rendered, "- the smell of him"
+    assert_includes rendered, "### body\n- a tail she keeps forgetting is new"
+    refute_includes rendered, "rain on the roof"
+
+    assert_includes @sheet.render, "rain on the roof", "her sheet itself is untouched"
+    refute_includes @sheet.render, "smell of him"
+    assert_equal [ "rain on the roof" ], @sheet.state["tastes"].map(&:text)
+  end
+
+  test "it reaches only the one who gave it, at or above its realm, and never a beat of her life" do
+    slip = give
+    assert slip.reaches?(counterpart: @him, realm: "personal")
+    assert slip.reaches?(counterpart: @him, realm: "intimate")
+    refute slip.reaches?(counterpart: @him, realm: "household")
+    refute slip.reaches?(counterpart: Assembly::Counterpart.guest("name" => "Claude"), realm: "personal")
+    refute slip.reaches?(counterpart: nil, realm: "personal")
+
+    travel_to(T0 + 30.minutes) do
+      convo = conversation(realm: "household")
+      assert_nil Slip::Mind.for(personas: [ @robyn.reload ], counterpart: @him, conversation: convo)
+      assert Slip::Mind.for(personas: [ @robyn ], counterpart: @him, conversation: conversation)
+    end
+  end
+
+  test "the altered her reads a changed sheet; the sober her, in the same hour, does not" do
+    give
+    travel_to(T0 + 30.minutes) do
+      convo = conversation
+      @fake.reply("mm. your hands.")
+      under = turn(convo, "hi", rng: Draws.new(ALTERED, 2))
+      assert_includes @fake.calls.last.system, "can't stop looking at hands"
+      assert_equal({ "id" => Slip.of(@robyn).id, "altered" => [ [ 0, 15 ] ] }, under.assistant_node.meta["slip"])
+      assert_equal Slip.of(@robyn).id, under.snapshot.assembled["stages"].first["slip"]
+
+      @fake.reply("anyway. soup?")
+      sober = turn(convo, "what about them", rng: Draws.new(SOBER, 2))
+      refute_includes @fake.calls.last.system, "hands"
+      assert_includes @fake.calls.last.system, "rain on the roof"
+      assert_nil sober.assistant_node.meta["slip"]
+      assert_includes @fake.calls.last.messages.map { |m| m["content"] }, "mm. your hands.", "and she reads what the other her said"
+      refute_match(/slip|dose/i, @fake.calls.last.messages.map { |m| m["content"] }.join, "nothing tells her")
+    end
+  end
+
+  test "a seam: hob hangs up mid-reply and the other her goes on, as one reply" do
+    give
+    travel_to(T0 + 30.minutes) do
+      convo = conversation
+      @fake.reply("I made soup today. God, your hands though. I keep thinking about them.")
+      @fake.reply("Anyway the soup was fine. I'd rather talk about your hands.")
+      @fake.reply("Misha ate a sock.")
+      streamed = +""
+      result = turn(convo, "hi", rng: Draws.new(SOBER, 1, ALTERED, 1, SOBER, 2)) { |text| streamed << text }
+
+      # Sober for a sentence, the altered her for one, then sober to the end:
+      # two seams, three calls, and what each was about to say next is never heard.
+      first, second, third = @fake.calls
+      refute_includes first.system, "hands"
+      assert_includes second.system, "can't stop looking at hands"
+      refute_includes third.system, "hands"
+      assert_equal "I made soup today. Anyway the soup was fine.", third.messages[-2]["content"]
+      assert_equal [ "I made soup today.", Slip::GO_ON ], second.messages.last(2).map { |m| m["content"] }
+      assert_equal %w[assistant user], second.messages.last(2).map { |m| m["role"] }
+
+      node = result.assistant_node
+      assert_equal 1, result.assistant_nodes.size, "one reply, one node"
+      assert_equal streamed, node.content
+      assert_equal "I made soup today. Anyway the soup was fine. Misha ate a sock.", node.content
+      assert_equal [ [ 19, 45 ] ], node.meta["slip"]["altered"]
+      assert_equal "Anyway the soup was fine. ", node.content[19...45]
+      assert_equal 2, UsageEvent.where(stop_reason: "cut").count
+      assert_equal 2, UsageEvent.all.count { |e| e.metadata["seam"] }, "the two calls that went on from a cut say so"
+    end
+  end
+
+  test "a draw that comes out the same is no seam, and a slip that does not flicker never cuts" do
+    give
+    travel_to(T0 + 30.minutes) do
+      @fake.reply("One. Two. Three. Four.")
+      result = turn(conversation, "hi", rng: Draws.new(ALTERED, 1, ALTERED, 1, ALTERED, 1, ALTERED, 3))
+      assert_equal "One. Two. Three. Four.", result.assistant_node.content
+      assert_equal 1, @fake.calls.size
+    end
+
+    give(flicker: false)
+    travel_to(T0 + 30.minutes) do
+      @fake.reply("One. Two. Three. Four.")
+      turn(conversation, "hi", rng: Draws.new(ALTERED, 1))
+      assert_equal 2, @fake.calls.size, "one call for the one reply"
+    end
+  end
+
+  test "each round of a tool loop is drawn again, and what the altered her asked for is tagged" do
+    @robyn.update!(memory: { "recall" => false, "tools" => true })
+    give
+    travel_to(T0 + 30.minutes) do
+      convo = conversation
+      @fake.call_tool("remember", { "body" => "his hands, again" })
+      @fake.reply("noted, quietly.")
+      result = turn(convo, "hi", rng: Draws.new(ALTERED, 3, SOBER, 3))
+
+      assert_includes @fake.calls.first.system, "can't stop looking at hands"
+      refute_includes @fake.calls.last.system, "hands"
+      call = convo.message_nodes.find_by(kind: "tool_call")
+      assert_equal({ "id" => Slip.of(@robyn).id }, call.meta["slip"])
+      assert_nil result.assistant_node.meta["slip"]
+      assert_equal call.content_hash, Observation.find_by(body: "his hands, again").node_hash, "what she kept under it leads back to the tag"
+    end
+  end
+
+  test "her own agent reading the conversation is not shown the tag" do
+    give
+    travel_to(T0 + 30.minutes) do
+      convo = conversation
+      @fake.reply("mm. your hands.")
+      node = turn(convo, "hi", rng: Draws.new(ALTERED, 2)).assistant_node
+      assert node.meta.key?("slip")
+      read = Sentinel::Native::ConversationRead.allocate.send(:node_json, node)
+      refute read[:meta].key?("slip")
+    end
+  end
+
+  test "one at a time; the ended ones are kept, and ending takes nothing back" do
+    first = give
+    second = Slip.give!(@robyn, by: @principal, level: "low", ops: ADD, realm: "personal", now: T0 + 10.minutes)
+    kept = @robyn.reload.slip
+    assert_equal second.id, kept["current"]["id"]
+    assert_equal [ first.id ], kept["past"].map { |s| s["id"] }
+    assert_equal (T0 + 10.minutes).iso8601, kept["past"].first["ended_at"]
+
+    assert_equal second.id, Slip.end!(@robyn, now: T0 + 20.minutes).id
+    assert_nil Slip.of(@robyn.reload, now: T0 + 21.minutes)
+    assert_equal [ first.id, second.id ], @robyn.slip["past"].map { |s| s["id"] }
+    assert_nil Slip.end!(@robyn, now: T0 + 22.minutes)
+  end
+end

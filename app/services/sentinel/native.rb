@@ -201,7 +201,7 @@ module Sentinel
 
       def node_json(node)
         { hash: node.content_hash, parent: node.parent_hash, role: node.role, speaker: node.speaker, kind: node.kind,
-          content: node.content, meta: node.meta, created_at: node.created_at }
+          content: node.content, meta: node.meta.except(Slip::TAG), created_at: node.created_at }
       end
     end
   end

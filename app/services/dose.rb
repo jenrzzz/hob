@@ -52,6 +52,26 @@ class Dose
                "still follows the last. It is only where they are headed that nothing is keeping."
   }.freeze
 
+  # Where a run is on its slope, 0 to 1, given how far through it is: up
+  # over the onset, level until the taper, down to nothing at the end.
+  # A slip (Slip) rides the same one.
+  module Curve
+    module_function
+
+    def at(fraction)
+      if fraction < ONSET then ease(fraction / ONSET)
+      elsif fraction < TAPER then 1.0
+      else ease((1.0 - fraction) / (1.0 - TAPER))
+      end
+    end
+
+    # Smoothstep: no edge to feel at either end of a slope.
+    def ease(x)
+      x = x.clamp(0.0, 1.0)
+      x * x * (3 - (2 * x))
+    end
+  end
+
   attr_reader :level, :taken_at, :minutes, :frame
 
   # Checks a persona's `tools` config. -> problems, empty when it reads.
@@ -179,16 +199,7 @@ class Dose
   end
 
   def curve(fraction)
-    if fraction < ONSET then ease(fraction / ONSET)
-    elsif fraction < TAPER then 1.0
-    else ease((1.0 - fraction) / (1.0 - TAPER))
-    end
-  end
-
-  # Smoothstep: no edge to feel at either end of a slope.
-  def ease(x)
-    x = x.clamp(0.0, 1.0)
-    x * x * (3 - (2 * x))
+    Curve.at(fraction)
   end
 
   # The native venue (NativeTools): the one tool, for the one persona of a

@@ -89,22 +89,41 @@ class ChatTurn
     units = Hash.new(0)
     cost = nil
     rounds = 0
+    # A slip she is under with whoever this is (Slip): which her writes is
+    # drawn each round, and may change partway through a reply.
+    mind = Slip::Mind.for(personas: @personas, counterpart: @counterpart, conversation: @conversation)
 
     loop do
       rounds += 1
-      assembly = Assembly::Pipeline.new(
-        conversation: @conversation, head: anchor, personas: @personas, context: @context,
-        instruction: @instruction, preset: @preset, situation: @situation, memory: scope, counterpart: @counterpart
-      ).assemble
+      mind&.round!
+      assembly = assemble(anchor, scope, mind)
 
       unless %w[user tool].include?(assembly.messages.last&.dig("role"))
         raise Gateway::Invalid, "nothing for the assistant to answer: give content or an instruction"
       end
 
       # An empty reply (a normal stop, nothing said) is asked once more.
-      responses = [ ask(assembly, tools, anchor, stream) ]
-      responses << ask(assembly, tools, anchor, stream, nudge: true) if responses.last.empty?
+      writer = mind&.altered?
+      responses = [ ask(assembly, tools, anchor, stream, mind: mind) ]
+      responses << ask(assembly, tools, anchor, stream, nudge: true, mind: mind) if responses.last.empty?
+
+      # hob hung up at a seam: the other her goes on from what is written,
+      # under her own sheet, and the pieces are one reply.
+      parts = []
+      while responses.last.cut?
+        parts << [ parts.empty? ? responses.last.content.lstrip : responses.last.content, writer ]
+        writer = mind.altered?
+        assembly = assemble(anchor, scope, mind)
+        responses << ask(assembly, tools, anchor, stream, mind: mind, said: parts.sum("") { |text, _| text })
+      end
       response = responses.last
+      if parts.any?
+        # Nothing more came: the reply ends where it was cut.
+        response = responses[-2] if response.refused?
+        parts << [ response.content, writer ] unless response.cut?
+        response.content = parts.sum("") { |text, _| text }
+      end
+      tag = Slip.tag(mind&.slip, parts.presence || [ [ response.content, writer ] ]) || {}
 
       if response.refused?
         raise Gateway::Refused, response.empty? ? "the model replied with nothing, twice" : "the model declined to reply"
@@ -116,7 +135,7 @@ class ChatTurn
       end
 
       parent_hash = anchor&.content_hash || MessageNode::ROOT
-      new_text = response.content.strip.empty? ? [] : append_reply(response, parent_hash: parent_hash, snapshot: assembly.snapshot)
+      new_text = response.content.strip.empty? ? [] : append_reply(response, parent_hash: parent_hash, snapshot: assembly.snapshot, tag: tag)
       assistant_nodes.concat(new_text)
       parent_hash = new_text.last.content_hash if new_text.any?
 
@@ -127,7 +146,8 @@ class ChatTurn
 
       call_nodes = ToolExchange.append_calls!(
         conversation: @conversation, parent_hash: parent_hash, calls: response.tool_calls,
-        meta: response.meta, snapshot_digest: assembly.snapshot.digest,
+        meta: response.meta.merge(writer ? { Slip::TAG => { "id" => mind.slip.id } } : {}),
+        snapshot_digest: assembly.snapshot.digest,
         reasoning: new_text.empty? ? response.reasoning : nil
       )
       @branch.advance!(call_nodes.last)
@@ -151,17 +171,34 @@ class ChatTurn
 
   private
 
+  def assemble(anchor, scope, mind)
+    Assembly::Pipeline.new(
+      conversation: @conversation, head: anchor, personas: @personas, context: @context,
+      instruction: @instruction, preset: @preset, situation: @situation, memory: scope, counterpart: @counterpart,
+      slip: mind&.over
+    ).assemble
+  end
+
   # One model call for this round. nudge: the retry after an empty reply,
   # with EMPTY_NUDGE after the assembled messages and a ledger mark.
-  def ask(assembly, tools, anchor, stream, nudge: false)
+  # mind: a slip's (Slip::Mind), which may hang up on the reply at a seam.
+  # said: what this reply had written when it was cut; the call goes on
+  # from it (Slip::GO_ON), and neither is a node.
+  def ask(assembly, tools, anchor, stream, nudge: false, mind: nil, said: nil)
     messages = assembly.messages
     messages += [ { "role" => "user", "content" => EMPTY_NUDGE } ] if nudge
+    if said
+      messages += [ { "role" => "assistant", "content" => said.rstrip }, { "role" => "user", "content" => Slip::GO_ON } ]
+    end
+    metadata = {}
+    metadata["retry"] = "empty reply" if nudge
+    metadata["seam"] = true if said
     Gateway.complete(
       role: @role, system: assembly.system, messages: messages,
       tools: tools, tool_choice: tool_choice_for(anchor, tools),
       params: @preset&.params || {}, operation: "chat",
       ref: "conversation/#{@conversation.id}", snapshot: assembly.snapshot.digest,
-      realm: @conversation.taint_realm, metadata: nudge ? { "retry" => "empty reply" } : {}
+      realm: @conversation.taint_realm, metadata: metadata, cut: mind && ->(text) { mind.cut(text) }
     ) { |type, text| stream&.call(text) if type == :delta }
   end
 
@@ -209,7 +246,7 @@ class ChatTurn
   # carries the attribution. An ensemble reply splits into a chain of
   # speaker-attributed nodes, tokens recorded on the last. The turn's thinking
   # blocks ride on the first node (Transcript replays them).
-  def append_reply(response, parent_hash:, snapshot:)
+  def append_reply(response, parent_hash:, snapshot:, tag: {})
     keys = @personas.map(&:key)
     segments = Assembly::Ensemble.split(response.content, keys)
     segments = [ [ nil, response.content.strip ] ] if segments.empty?
@@ -219,6 +256,8 @@ class ChatTurn
       meta = last ? response.meta : response.meta.except(*UNIT_KEYS)
       meta = meta.merge("segment" => index + 1, "segments" => segments.size) if segments.size > 1
       meta = meta.merge("reasoning" => response.reasoning) if index.zero? && response.reasoning
+      # Which characters the altered her wrote only holds for a reply kept whole.
+      meta = meta.merge(segments.one? ? tag : tag.transform_values { |t| t.slice("id") })
       node = MessageNode.append!(
         conversation: @conversation, parent_hash: parent_hash,
         role: "assistant", speaker: speaker, content: text, meta: meta,

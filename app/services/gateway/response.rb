@@ -32,6 +32,12 @@ module Gateway
       end
     end
 
+    # hob hung up mid-reply on purpose (Gateway.complete's `cut`): what came
+    # before the cut is the content, and nothing after it was heard.
+    def cut?
+      stop_reason.to_s == Slip::CUT
+    end
+
     def schema_failed?
       stop_reason.to_s == SCHEMA_FAILED
     end

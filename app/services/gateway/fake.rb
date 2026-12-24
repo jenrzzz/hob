@@ -64,7 +64,7 @@ module Gateway
       self
     end
 
-    def call(resolution:, system:, messages:, schema:, params:, tools: [], tool_choice: nil, &on_delta)
+    def call(resolution:, system:, messages:, schema:, params:, tools: [], tool_choice: nil, cut: nil, &on_delta)
       @calls << Call.new(resolution: resolution, system: system, messages: messages, schema: schema, params: params,
                          tools: tools.map(&:to_h), tool_choice: tool_choice)
       raise Gateway::Error, "Gateway::Fake: no scripted reply left" if @queue.empty?
@@ -72,8 +72,23 @@ module Gateway
       next_item = @queue.shift
       raise next_item if next_item.is_a?(Exception)
 
-      # Stream in small pieces so the delta path is exercised.
-      next_item.content.to_s.scan(/.{1,7}/m).each { |piece| on_delta&.call(piece) } if on_delta
+      # Stream in small pieces so the delta path is exercised. A cut hangs
+      # up as the transport does: the reply is what came before it.
+      text = +""
+      next_item.content.to_s.scan(/.{1,7}/m).each do |piece|
+        text << piece
+        if cut && (at = cut.call(text))
+          kept = piece.length - (text.length - at)
+          on_delta&.call(piece[0, kept]) if kept.positive?
+          return next_item.dup.tap do |r|
+            r.content = text[0, at]
+            r.stop_reason = Slip::CUT
+            r.tool_calls = []
+            r.model ||= resolution.model
+          end
+        end
+        on_delta&.call(piece)
+      end
       next_item.dup.tap { |r| r.model ||= resolution.model }
     end
   end

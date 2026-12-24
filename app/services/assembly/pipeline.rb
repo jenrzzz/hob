@@ -27,8 +27,10 @@ module Assembly
     # instruction: trailing user-turn text; falls back to the persona's (B3)
     # memory: a Memory::Scope (nil: no recall stage this turn)
     # counterpart: who the turn is with (Counterpart; nil: nobody)
+    # slip: a slip the one persona is under, when the altered her is the one
+    # writing this stretch (Slip::Mind#over; nil: she is as her sheet says)
     def initialize(conversation:, head:, personas: [], context: nil, instruction: nil, preset: nil, situation: nil,
-                   memory: nil, counterpart: nil)
+                   memory: nil, counterpart: nil, slip: nil)
       @conversation = conversation
       @head = head
       @personas = Array(personas).compact
@@ -38,6 +40,7 @@ module Assembly
       @preset = preset
       @memory = memory
       @counterpart = counterpart
+      @slip = slip
       @stage_config = preset&.stage_config || STAGE_DEFAULTS
       # A preset written before the counterpart stage existed still says who
       # she is talking to: right after the persona, ahead of anything volatile.
@@ -114,7 +117,9 @@ module Assembly
         # Read at the conversation's realm: the sheet lands in its snapshot.
         realm = [ Clearance.current, @conversation.realm ].compact.min_by { |r| Realm.rank_of(r) }
         sheet = PersonaSheet.new(voiced.first)
-        rendered, version = Clearance.with(realm) { [ sheet.render, sheet.version ] }
+        # A slip (Slip) is laid over it here and nowhere else: her sheet as
+        # the altered her knows it, said in the sheet's own words.
+        rendered, version = Clearance.with(realm) { [ sheet.render(under: @slip), sheet.version ] }
         if rendered.present?
           text = "#{text}\n\n#{rendered}"
           sheets[voiced.first.key] = version
@@ -126,7 +131,7 @@ module Assembly
         end
       end
       { "name" => "persona", "persona" => voiced.map(&:key), "sheet" => sheets.presence,
-        tokens: Assembly.estimate_tokens(text), system: text }.compact
+        "slip" => (@slip.id if @slip && voiced.one?), tokens: Assembly.estimate_tokens(text), system: text }.compact
     end
 
     # Who the one persona of this turn is talking to, and what they are to

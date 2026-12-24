@@ -98,6 +98,12 @@ which sends these searches and `recall` wide of the mark for a while, and
 may loosen or tighten the frame she speaks inside (MEMORY.md, "A dose").
 kat may push her own wording of the two frames as `prompt.frames`.
 
+A slip (MEMORY.md, "A slip") is the other kind: one he gives her, from
+kat's observatory, that she is never told of. It rewrites her sheet as she
+reads it, some of the time and mid-message, with him only: on Discord hob
+does it in the turn, and the dream-side, which builds its own prompt, reads
+the same slip from hob and does the same.
+
 The archive's records are kat's archive chunks (`Meluzina::ArchiveIndexer`
 `chunks_for`): `{ chunk, kind: dm | story, title, fiction, started_at,
 ended_at, text }`, keyed by the chunk's first message hash, the text being

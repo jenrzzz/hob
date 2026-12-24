@@ -317,9 +317,10 @@ what runs rather than what the registry has now.
 
 ### Posture, as built
 
-- **Tier 0**: a `ward.audit` mission for the worker; a
-  `ward-threat-<id>` schedule running the exposure audit every 6 hours
-  (`HOB_WARD_WATCH_CRON`) until the threat resolves; an inventory refresh
+- **Tier 0**: a `ward.audit` mission for the worker; the
+  `ward-threat-watch` schedule, one for all open threats, running the
+  exposure audit every 6 hours (`HOB_WARD_WATCH_CRON`) until the last of
+  them resolves; an inventory refresh
   and a `ward.probe` mission when a match has no version; a note on
   any open finding about a matched asset, and a step up in severity.
 - **Tier 1**: a task through Todos (`HOB_WARD_TODO_BACKEND`,

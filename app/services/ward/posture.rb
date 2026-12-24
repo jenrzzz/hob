@@ -20,6 +20,7 @@ module Ward
   module Posture
     TAGS = { "critical" => "rotating_light", "high" => "warning", "medium" => "shield", "low" => "shield", "none" => "white_check_mark" }.freeze
     WATCH_CRON = "0 */6 * * *"
+    WATCH_SCHEDULE = "ward-threat-watch".freeze
 
     module_function
 
@@ -109,8 +110,9 @@ module Ward
       end
     end
 
-    # The exposure audit at a higher cadence while the threat is open: a
-    # schedule of its own, removed when the threat resolves.
+    # The exposure audit at a higher cadence while any threat is open: one
+    # schedule they all share, since one scan answers for every one of them,
+    # removed when the last of them resolves.
     def watch(threat)
       return if threat.schedule_id && Schedule.exists?(threat.schedule_id)
 
@@ -118,11 +120,11 @@ module Ward
         worker = Principal.find_by(name: ENV.fetch("HOB_WARD_PRINCIPAL", "ward"), kind: "worker")
         next "skipped: no ward worker" if worker.nil? || !WardCheck.exists?(slug: "exposure")
 
-        schedule = Schedule.find_or_initialize_by(created_by: nil, name: "ward-threat-#{threat.id.downcase}")
-        schedule.update!(description: "the ward's raised exposure cadence for threat #{threat.id} (THREATS.md)",
+        schedule = Schedule.find_or_initialize_by(created_by: nil, name: WATCH_SCHEDULE)
+        schedule.update!(description: "the ward's raised exposure cadence while a threat is open (THREATS.md)",
                          cron: ENV.fetch("HOB_WARD_WATCH_CRON", WATCH_CRON), time_zone: ENV.fetch("HOB_TIME_ZONE", "Etc/UTC"),
                          assignee: worker, realm: "personal", title: "ward: run exposure (threat watch)", enabled: true,
-                         payload: { "kind" => Sentinel::Native::WardAuditRun::KIND, "check" => "exposure", "threat" => threat.id })
+                         payload: { "kind" => Sentinel::Native::WardAuditRun::KIND, "check" => "exposure" })
         threat.update!(schedule_id: schedule.id)
         [ "exposure every #{schedule.cron}", schedule.id ]
       end
@@ -132,8 +134,12 @@ module Ward
       return if threat.schedule_id.blank?
 
       act(threat, 0, "restore scan cadence") do
-        Schedule.find_by(id: threat.schedule_id)&.destroy!
+        schedule_id = threat.schedule_id
         threat.update!(schedule_id: nil)
+        others = WardThreat.where(schedule_id: schedule_id).count
+        next "kept for #{others} other open threat#{'s' unless others == 1}" if others.positive?
+
+        Schedule.find_by(id: schedule_id)&.destroy!
         "removed"
       end
     end

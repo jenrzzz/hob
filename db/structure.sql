@@ -6409,6 +6409,7 @@ ALTER TABLE public.usage_payloads ENABLE ROW LEVEL SECURITY;
 SET search_path TO "$user", public;
 
 INSERT INTO "schema_migrations" (version) VALUES
+('20261224000002'),
 ('20261224000001'),
 ('20261222000001'),
 ('20261221000001'),

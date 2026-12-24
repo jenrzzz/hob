@@ -258,6 +258,43 @@ class WardThreatsTest < ActiveSupport::TestCase
     assert_match(/reopened/, @pings.last.first)
   end
 
+  test "open threats share one raised cadence, which goes with the last of them" do
+    sync!
+    first, _ = Ward::Threats.report!(PHP, by: @skipsy)
+    second, _ = Ward::Threats.report!({ "kind" => "actor", "actor" => "h4x0r", "target" => "feedcurator" }, by: @skipsy)
+    schedule = Schedule.where("name LIKE 'ward-threat%'").sole
+    assert_equal [ schedule.id ] * 2, [ first, second ].map { |t| t.reload.schedule_id }
+    assert_equal({ "kind" => "ward.audit", "check" => "exposure" }, schedule.payload)
+
+    Ward::Posture.unwatch(first)
+    assert_nil first.reload.schedule_id
+    assert Schedule.exists?(schedule.id), "the other threat still watches"
+    assert_equal "kept for 1 other open threat", first.posture.last["result"]
+
+    Ward::Posture.unwatch(second.reload)
+    refute Schedule.exists?(schedule.id)
+    assert_equal "removed", second.posture.last["result"]
+  end
+
+  test "the migration folds the old schedule per threat into one" do
+    require Rails.root.join("db/migrate/20261224000002_share_ward_threat_watch.rb")
+    threats = 3.times.map do |i|
+      threat = WardThreat.create!(kind: "actor", title: "t#{i}", status: "monitoring")
+      schedule = Schedule.create!(name: "ward-threat-#{threat.id.downcase}", cron: "0 */6 * * *", assignee: @worker, realm: "personal", title: "watch",
+                                  payload: { "kind" => "ward.audit", "check" => "exposure", "threat" => threat.id }, created_at: (3 - i).hours.ago)
+      threat.update!(schedule_id: schedule.id)
+      schedule.fire!
+      threat
+    end
+    keep = threats.first.schedule_id
+    2.times { ActiveRecord::Migration.suppress_messages { ShareWardThreatWatch.new.up } }
+
+    schedule = Schedule.where("name LIKE 'ward-threat%'").sole
+    assert_equal [ keep, "ward-threat-watch", { "kind" => "ward.audit", "check" => "exposure" } ], [ schedule.id, schedule.name, schedule.payload ]
+    assert_equal [ keep ], threats.map { |t| t.reload.schedule_id }.uniq
+    assert_equal 3, schedule.missions.count
+  end
+
   test "a report naming an open CVE merges into it, and a person's word on exploitation is taken" do
     sync!
     first, _ = Ward::Threats.report!(PHP.merge("component" => nil, "fixed_versions" => nil), by: @skipsy)

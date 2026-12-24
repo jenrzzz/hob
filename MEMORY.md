@@ -371,7 +371,10 @@ time.
 GET    /v1/personas/:key/slip    the one she is under, her sheet as the altered her reads it, and the ended ones
 POST   /v1/personas/:key/slip    { level: low|medium|high, minutes?: 10..360, flicker?: true, realm?,
                                    ops: [{ op: add|set|replace|remove, section, entry?, text? }] }
+                                   or { recipe: name, level?, minutes? }: one off the shelf
 DELETE /v1/personas/:key/slip    ends it now
+PUT    /v1/personas/:key/slip/shelf   { name, level, minutes?, flicker?, realm?, ops } writes one down to give again
+DELETE /v1/personas/:key/slip/shelf/:name   forgets it
 ```
 
 A person's key only. An agent has no route to it, her persona as anyone
@@ -424,6 +427,16 @@ the altered her wrote), a tool call she made carries `meta.slip.id`, and an
 observation kept through that call leads back to it by `node_hash`. The
 persona keeps the slip she is under (`personas.slip.current`) and the last
 twenty that ended (`past`), with their ops.
+
+**The shelf.** A slip worth giving twice is written down under a name
+(`Slip::Shelf`, `personas.slip.shelf`, up to forty): everything it is given
+with, and nothing in force. Writing one over a name replaces it. Giving by
+`recipe` takes it as written, or with this giving's own `level` and
+`minutes`, and the slip carries the recipe's `name` into `past`. A recipe is
+checked against her sheet when it is written and again when it is given, so
+one that rewrites an entry she has since lost is refused then. Every answer
+of the slip API carries the shelf, as far as the reader's clearance goes: a
+recipe written for a higher realm is not listed below it.
 
 ## The sheet
 
@@ -587,7 +600,7 @@ of this has been run against a live provider.
 ```
 entities                 ulid, kind, name, aliases[], ref (unique), created_by, timestamps
 personas                 + entity_id (unique), memory jsonb (defaults), dose jsonb (the one she is on),
-                         slip jsonb (the one she was given, and the ended ones),
+                         slip jsonb (the one she was given, the ended ones, and the shelf),
                          prompt.frames (her words for a dose's frames)
 observations             ulid, entity_id, author_entity_id?, kind, body, realm, principal_id, surface,
                          conversation_id?, node_hash?, evidence[], source jsonb, observed_at,

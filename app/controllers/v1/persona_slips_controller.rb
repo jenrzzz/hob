@@ -8,7 +8,16 @@ module V1
   #   POST   /v1/personas/:key/slip   { level: low|medium|high, minutes?: 10..360, flicker?: true,
   #                                     realm?, ops: [{ op: add|set|replace|remove, section, entry?, text? }] }
   #                                   gives one, ending any that is running
+  #                                   or { recipe: name, level?, minutes? }: one from the shelf, as written
+  #                                   or turned up or down for this once
   #   DELETE /v1/personas/:key/slip   ends it now; what she wrote under it stays
+  #
+  # The shelf (Slip::Shelf): slips written down to give again. Every answer
+  # here carries it (`shelf`), as far as this clearance may read.
+  #
+  #   PUT    /v1/personas/:key/slip/shelf   { name, level, minutes?, flicker?, realm?, ops } writes one down,
+  #                                         over any of that name; nothing is given
+  #   DELETE /v1/personas/:key/slip/shelf/:name   forgets one
   class PersonaSlipsController < ApplicationController
     before_action :require_trusted!
     before_action { @persona = Persona.find_by!(key: params[:persona_key]) }
@@ -18,10 +27,18 @@ module V1
     end
 
     def create
-      ops = Array(params[:ops]).map { |op| op.respond_to?(:permit) ? op.permit(:op, :section, :entry, :text).to_h : op.to_h }
-      slip = Slip.give!(@persona, by: Current.principal, level: params.require(:level), minutes: params[:minutes],
-                                  ops: ops, realm: params[:realm], flicker: params[:flicker] != false && params[:flicker] != "false")
+      slip = Slip.give!(@persona, by: Current.principal, **given)
       render json: shown(slip), status: :created
+    end
+
+    def keep
+      Slip::Shelf.keep!(@persona, by: Current.principal, name: params.require(:name), **written)
+      render json: shown(Slip.of(@persona))
+    end
+
+    def forget
+      Slip::Shelf.drop!(@persona, params.require(:name)) or raise ActiveRecord::RecordNotFound
+      render json: shown(Slip.of(@persona))
     end
 
     def destroy
@@ -31,8 +48,25 @@ module V1
 
     private
 
+    # What the request gives: a slip written out, or a recipe off the shelf
+    # with whatever of it this giving turns up or down.
+    def given
+      return written if params[:recipe].blank?
+
+      recipe = Slip::Shelf.find(@persona, params[:recipe]) or raise ActiveRecord::RecordNotFound
+      { level: params[:level].presence || recipe["level"], minutes: params[:minutes].presence || recipe["minutes"],
+        ops: recipe["ops"], realm: recipe["realm"], flicker: recipe["flicker"], name: recipe["name"] }
+    end
+
+    def written
+      ops = Array(params[:ops]).map { |op| op.respond_to?(:permit) ? op.permit(:op, :section, :entry, :text).to_h : op.to_h }
+      { level: params.require(:level), minutes: params[:minutes], ops: ops, realm: params[:realm],
+        flicker: params[:flicker] != false && params[:flicker] != "false" }
+    end
+
     def shown(slip)
-      { slip: slip&.as_json(persona: @persona), past: Array(@persona.reload.slip.to_h["past"]) }
+      { slip: slip&.as_json(persona: @persona), past: Array(@persona.reload.slip.to_h["past"]),
+        shelf: Slip::Shelf.of(@persona) }
     end
   end
 end

@@ -109,6 +109,8 @@ Rails.application.routes.draw do
       get "slip", to: "persona_slips#show"
       post "slip", to: "persona_slips#create"
       delete "slip", to: "persona_slips#destroy"
+      put "slip/shelf", to: "persona_slips#keep"
+      delete "slip/shelf/:name", to: "persona_slips#forget", constraints: { name: %r{[^/]+} }
     end
     # The memory plane (MEMORY.md): entities, observations, recall.
     scope "memory", controller: "memory", as: "memory" do

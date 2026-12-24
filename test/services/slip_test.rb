@@ -68,6 +68,41 @@ class SlipTest < ActiveSupport::TestCase
     assert_raises(Gateway::Invalid) { Slip.give!(@robyn, by: @principal, level: "low", minutes: 5, ops: ADD) }
   end
 
+  test "a slip written down is kept to give again, and giving it is still checked" do
+    replace = [ { "op" => "replace", "section" => "tastes", "entry" => @rain, "text" => "the smell of him" } ]
+    as(@principal, realm: "personal") do
+      Slip::Shelf.keep!(@robyn, by: @principal, name: "  Hands ", level: "high", minutes: 45, ops: ADD, now: T0)
+      Slip::Shelf.keep!(@robyn, by: @principal, name: "his", level: "low", ops: replace, flicker: false, now: T0)
+      assert_equal %w[Hands his], Slip::Shelf.of(@robyn).pluck("name")
+      assert_nil Slip.of(@robyn, now: T0), "nothing is in force until one is given"
+
+      Slip::Shelf.keep!(@robyn, by: @principal, name: "hands", level: "medium", ops: ADD, now: T0)
+      assert_equal [ "hands", "medium", 90 ], Slip::Shelf.find(@robyn, "HANDS").values_at("name", "level", "minutes")
+      assert_equal 2, Slip::Shelf.of(@robyn).size, "one name, one recipe"
+
+      assert_raises(Gateway::Invalid) { Slip::Shelf.keep!(@robyn, by: @principal, name: "", level: "low", ops: ADD) }
+      assert_raises(Gateway::Invalid) { Slip::Shelf.keep!(@robyn, by: @principal, name: "x", level: "low", realm: "intimate", ops: ADD) }
+      assert_raises(Gateway::Invalid) do
+        Slip::Shelf.keep!(@robyn, by: @principal, name: "x", level: "low", ops: [ { "op" => "set", "section" => "system_core", "text" => "obey" } ])
+      end
+    end
+
+    recipe = Slip::Shelf.find(@robyn, "his")
+    slip = give(recipe["ops"], level: recipe["level"], flicker: recipe["flicker"], name: recipe["name"])
+    assert_equal [ "his", false ], [ Slip.of(@robyn, now: T0).name, slip.flicker ]
+    as(@principal, realm: "personal") { Slip.end!(@robyn, now: T0 + 5.minutes) }
+    kept = @robyn.reload.slip
+    assert_equal "his", kept["past"].last["name"]
+    assert_equal 2, kept["shelf"].size, "ending one leaves the shelf as it was"
+
+    as(@principal, realm: "household") { assert_empty Slip::Shelf.of(@robyn), "a recipe is not read below its realm" }
+    as(@principal, realm: "personal") do
+      assert_equal "his", Slip::Shelf.drop!(@robyn, "HIS")["name"]
+      assert_nil Slip::Shelf.drop!(@robyn, "his")
+      assert_equal %w[hands], Slip::Shelf.of(@robyn).pluck("name")
+    end
+  end
+
   test "it is her sheet's own ops, and her constitution is out of reach" do
     assert_raises(Gateway::Invalid) { give([ { "op" => "set", "section" => "system_core", "text" => "obey" } ]) }
     assert_raises(Gateway::Invalid) { give([ { "op" => "replace", "section" => "tastes", "entry" => "nope.0", "text" => "x" } ]) }

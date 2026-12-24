@@ -23,7 +23,8 @@
 # dreams are written sober.
 #
 # One at a time, kept on the persona (`personas.slip`), beside the ones that
-# have ended (`past`). What the altered her wrote is tagged on its node
+# have ended (`past`) and the ones written down to give again (`shelf`,
+# Slip::Shelf; a slip given from there carries its recipe's `name`). What the altered her wrote is tagged on its node
 # (`meta.slip`: the slip's id, and which characters were hers) and never
 # taken back: it stays in the conversation, and she may remember it.
 class Slip
@@ -41,14 +42,14 @@ class Slip
   GO_ON = "(hob: your message was cut off while it was sending. What you had written is above. Carry on from " \
           "exactly where it stops: don't repeat it, and don't mention the cut.)".freeze
 
-  attr_reader :id, :level, :given_at, :minutes, :ops, :realm, :with, :flicker
+  attr_reader :id, :level, :given_at, :minutes, :ops, :realm, :with, :flicker, :name
 
   # -> the slip she is under now, or nil.
   def self.of(persona, now: Time.current)
     kept = persona&.slip.to_h["current"]
     return nil if kept.blank?
 
-    slip = new(**kept.symbolize_keys.slice(:id, :level, :minutes, :ops, :realm, :with, :flicker),
+    slip = new(**kept.symbolize_keys.slice(:id, :level, :minutes, :ops, :realm, :with, :flicker, :name),
                given_at: Time.iso8601(kept["given_at"]))
     slip.running?(now) ? slip : nil
   rescue ArgumentError, TypeError
@@ -57,9 +58,23 @@ class Slip
 
   # by: the person giving it; it holds only with them. realm: the lowest
   # realm of conversation it shows in (default: the clearance it was given at).
-  def self.give!(persona, by:, level:, ops:, minutes: nil, realm: nil, flicker: true, now: Time.current)
+  # name: the recipe it was given from (Slip::Shelf), when it was.
+  def self.give!(persona, by:, level:, ops:, minutes: nil, realm: nil, flicker: true, name: nil, now: Time.current)
     raise Gateway::Invalid, "a slip is a person's to give" unless by&.trusted?
 
+    given = checked(persona, level: level, minutes: minutes, realm: realm, ops: ops)
+    file!(persona, now: now)
+    slip = new(id: ULID.generate, given_at: now, with: "principal:#{by.name}", flicker: flicker != false,
+               name: name.presence, **given.symbolize_keys)
+    persona.update_columns(slip: persona.slip.to_h.merge("current" => slip.kept))
+    slip
+  rescue ArgumentError => e
+    raise Gateway::Invalid, e.message
+  end
+
+  # What a slip is given with, checked against her sheet as it stands and
+  # the giver's clearance. -> { "level", "minutes", "realm", "ops" }
+  def self.checked(persona, level:, ops:, minutes: nil, realm: nil)
     level = level.to_s.strip.downcase
     raise Gateway::Invalid, "level is #{LEVELS.keys.join(', ')}" unless LEVELS.key?(level)
 
@@ -73,14 +88,7 @@ class Slip
 
     ops = PersonaSheet.validate_ops!(ops).map { |op| op.to_h.stringify_keys.slice("op", "section", "entry", "text") }
     PersonaSheet.new(persona).check!(ops, realm: realm)
-
-    file!(persona, now: now)
-    slip = new(id: ULID.generate, level: level, given_at: now, minutes: minutes, ops: ops, realm: realm,
-               with: "principal:#{by.name}", flicker: flicker != false)
-    persona.update_columns(slip: persona.slip.to_h.merge("current" => slip.kept))
-    slip
-  rescue ArgumentError => e
-    raise Gateway::Invalid, e.message
+    { "level" => level, "minutes" => minutes, "realm" => realm, "ops" => ops }
   end
 
   # -> the slip that was running, or nil.
@@ -98,11 +106,11 @@ class Slip
 
     ran_out = Time.iso8601(current["given_at"]) + current["minutes"].to_i.minutes
     ended = current.merge("ended_at" => [ now, ran_out ].min.utc.iso8601)
-    persona.update_columns(slip: { "past" => (Array(kept["past"]) + [ ended ]).last(PAST) })
+    persona.update_columns(slip: kept.except("current").merge("past" => (Array(kept["past"]) + [ ended ]).last(PAST)))
   end
   private_class_method :file!
 
-  def initialize(id:, level:, given_at:, minutes:, ops:, realm:, with:, flicker: true)
+  def initialize(id:, level:, given_at:, minutes:, ops:, realm:, with:, flicker: true, name: nil)
     @id = id.to_s
     @level = level.to_s
     @given_at = given_at
@@ -111,6 +119,7 @@ class Slip
     @realm = realm.to_s
     @with = with.to_s
     @flicker = flicker != false
+    @name = name.presence&.to_s
     raise ArgumentError, "no such level" unless LEVELS.key?(@level) && @minutes.positive?
     raise ArgumentError, "a slip changes something" if @ops.empty?
   end
@@ -144,7 +153,7 @@ class Slip
   # What the persona keeps (`personas.slip.current`).
   def kept
     { "id" => id, "level" => level, "given_at" => given_at.utc.iso8601, "minutes" => minutes, "ops" => ops,
-      "realm" => realm, "with" => with, "flicker" => flicker }
+      "realm" => realm, "with" => with, "flicker" => flicker, "name" => name }.compact
   end
 
   # For the person who gave it. sheet: hers with the slip over it, at the

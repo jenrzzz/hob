@@ -4,8 +4,12 @@ module V1
   #
   #   POST /v1/ward/runs                { check, exit_code, lines | output, started_at?, finished_at?, mission? }   a worker or a person
   #   GET  /v1/ward/runs?check=&limit=
+  #   GET  /v1/ward/runs/:id
   #   GET  /v1/ward/status
+  #   POST /v1/ward/checks/:slug/run    queue the check for the worker now; one at a time
   #   GET  /v1/ward/findings?state=open|acknowledged|resolved|all&check=
+  #   GET  /v1/ward/findings/:id        with the notes on its subject
+  #   POST /v1/ward/findings/ack        { ids, note?, until? }   several at once; resolved ones are passed over
   #   POST /v1/ward/findings/:id/ack    { note?, until? }
   #   POST /v1/ward/findings/:id/unack
   #   GET  /v1/ward/notes?subject=  ·  POST /v1/ward/notes { subject, body }
@@ -27,6 +31,7 @@ module V1
   class WardController < ApplicationController
     WORKER_ACTIONS = %i[create_run create_observation].freeze
     OBSERVATION_DATA_KEYS = 12
+    ACK_LIMIT = 500
 
     before_action :require_worker_or_person!, only: WORKER_ACTIONS
     before_action :require_trusted!, except: WORKER_ACTIONS
@@ -50,6 +55,15 @@ module V1
       render json: rows.map(&:as_json_for_ward)
     end
 
+    def run
+      render json: WardRun.find(params[:id]).as_json_for_ward
+    end
+
+    def run_check
+      mission, before = Ward.run_check!(WardCheck.find(params[:slug]), by: Current.principal)
+      render json: { mission: mission.id, status: mission.status, queued_before: before }, status: before ? :ok : :created
+    end
+
     def status
       render json: Ward.status
     end
@@ -61,10 +75,33 @@ module V1
       render json: rows.map(&:as_json_for_ward)
     end
 
+    def finding
+      finding = WardFinding.find(params[:id])
+      render json: finding.as_json_for_ward.merge("notes" => WardNote.about(finding.subject).recent.limit(20).map(&:as_json_for_ward))
+    end
+
     def ack
       finding = WardFinding.find(params[:id])
-      finding.acknowledge!(by: Current.principal, note: params[:note], until_at: time_param(:until))
+      raise Ward::Invalid, "that finding has resolved; there is nothing to acknowledge" if finding.resolved?
+
+      finding.acknowledge!(by: Current.principal, note: params[:note], until_at: ack_until)
       render json: finding.as_json_for_ward
+    end
+
+    # A list picked on a phone may be a few minutes old, so one that has
+    # resolved since is passed over rather than failing the rest.
+    def ack_many
+      ids = params[:ids]
+      raise Ward::Invalid, "ids, a list of findings, is required" unless ids.is_a?(Array) && ids.any?
+      raise Ward::Invalid, "at most #{ACK_LIMIT} findings at once" if ids.size > ACK_LIMIT
+
+      until_at = ack_until
+      findings = WardFinding.transaction do
+        WardFinding.unresolved.where(id: ids.map(&:to_s)).by_severity.lock.to_a.each do |finding|
+          finding.acknowledge!(by: Current.principal, note: params[:note], until_at: until_at)
+        end
+      end
+      render json: findings.map(&:as_json_for_ward)
     end
 
     def unack
@@ -222,6 +259,10 @@ module V1
       raise Ward::Invalid, "lines (an array) or output (text) is required" if lines.blank?
 
       Array(lines)
+    end
+
+    def ack_until
+      time_param(:until).tap { |at| raise Ward::Invalid, "until must be in the future" if at && at <= Time.current }
     end
 
     def time_param(name)

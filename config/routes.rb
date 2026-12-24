@@ -192,8 +192,12 @@ Rails.application.routes.draw do
     namespace :ward do
       post "runs", action: :create_run
       get "runs", action: :runs
+      get "runs/:id", action: :run
       get "status", action: :status
+      post "checks/:slug/run", action: :run_check
       get "findings", action: :findings
+      post "findings/ack", action: :ack_many
+      get "findings/:id", action: :finding
       post "findings/:id/ack", action: :ack
       post "findings/:id/unack", action: :unack
       get "notes", action: :notes

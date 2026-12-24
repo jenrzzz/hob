@@ -245,11 +245,18 @@ struct PingResult: Decodable {
 enum Route: Hashable {
     case petition(String)
     case request(String)
+    case ward
+    case wardRun(String)
+    case wardFinding(String)
+    case wardThreat(String)
 
     init?(kind: String, id: String) {
         switch kind {
         case "petition": self = .petition(id)
         case "request": self = .request(id)
+        case "ward-run": self = .wardRun(id)
+        case "ward-finding": self = .wardFinding(id)
+        case "ward-threat": self = .wardThreat(id)
         default: return nil
         }
     }

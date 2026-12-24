@@ -58,6 +58,44 @@ struct HobClient: Sendable {
         try await post("/v1/sentinel/requests/\(id)/decide", body: decision)
     }
 
+    // MARK: Ward
+
+    func wardStatus() async throws -> WardStatus {
+        try await get("/v1/ward/status")
+    }
+
+    func wardFindings(state: String) async throws -> [WardFinding] {
+        try await get("/v1/ward/findings", query: [URLQueryItem(name: "state", value: state)])
+    }
+
+    func wardFinding(_ id: String) async throws -> WardFinding {
+        try await get("/v1/ward/findings/\(id)")
+    }
+
+    func wardRun(_ id: String) async throws -> WardRun {
+        try await get("/v1/ward/runs/\(id)")
+    }
+
+    func acknowledge(_ acknowledgement: WardAcknowledgement) async throws -> [WardFinding] {
+        try await post("/v1/ward/findings/ack", body: acknowledgement)
+    }
+
+    func unacknowledge(_ id: String) async throws -> WardFinding {
+        try await post("/v1/ward/findings/\(id)/unack", body: Empty())
+    }
+
+    func runWardCheck(_ slug: String) async throws -> WardCheckRun {
+        try await post("/v1/ward/checks/\(slug)/run", body: Empty())
+    }
+
+    func wardThreat(_ id: String) async throws -> WardThreat {
+        try await get("/v1/ward/threats/\(id)")
+    }
+
+    func decide(threat id: String, proposal: String, _ decision: String) async throws -> WardThreat {
+        try await post("/v1/ward/threats/\(id)/proposals/\(proposal)/\(decision)", body: WardDecision())
+    }
+
     // MARK: Missions
 
     /// The newest hundred missions this key can see: the share sheet's

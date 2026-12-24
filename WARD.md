@@ -38,9 +38,6 @@ The horizon, so v1's shapes are chosen with it in mind:
   `confirm` rule, so nothing new is needed to gate them.
   [THREATS.md](THREATS.md) gives it the trigger: a **threat**, something
   the ward is told rather than scans for, is what it acts *on*.
-- **A screen.** The companion app (clients/ios) shows petitions and
-  requests; a ward screen with acknowledge-from-the-phone is the obvious
-  next surface.
 
 ## Threat model
 
@@ -233,8 +230,12 @@ Agents get 403 everywhere here; they ask the sentinel.
 POST /v1/ward/runs                  { check, exit_code, lines | output, started_at?, finished_at?, mission? }   worker or person
                                     → 201 { id, check, complete, counts, changes: { new: [finding…], reopened, resolved, expired_acks }, summary, triage }
 GET  /v1/ward/runs?check=&limit=    person
+GET  /v1/ward/runs/:id              person
+POST /v1/ward/checks/:slug/run      person   queue the check for the worker now
 GET  /v1/ward/status                person   checks, staleness, open and acknowledged findings, latest triage (sweeps first)
 GET  /v1/ward/findings?state=open|acknowledged|resolved|all&check=
+GET  /v1/ward/findings/:id          with the notes on its subject
+POST /v1/ward/findings/ack          { ids, note?, until? }   several at once
 POST /v1/ward/findings/:id/ack      { note?, until? }  ·  POST /v1/ward/findings/:id/unack
 GET  /v1/ward/notes?subject=  ·  POST /v1/ward/notes { subject, body }
 ```
@@ -284,9 +285,10 @@ Not realm-scoped: one class of data, read by people and by a
    messages are stable per subject. A `--json` mode in `audit.py` with an
    explicit subject and code would make fingerprints immune to wording
    changes. Not needed yet.
-3. **Acknowledging from the phone.** The companion app has no ward screen;
-   `Push.link_for` knows petitions and requests. A `hob://ward/finding/<id>`
-   link and a screen with ack-with-note is the next surface.
+3. **Acknowledging from the phone.** Settled: a ward notification opens its
+   run in the companion app (`hob://ward-run/<id>`, `ward-threat/<id>`),
+   which lists the findings and acknowledges them, one or many
+   ([clients/ios](clients/ios/README.md)).
 4. **A digest.** The ward is quiet when nothing changes, which is right for
    pings and wrong for a monthly "here is where the house stands". A
    scheduled digest through the same triage role, now that there is a

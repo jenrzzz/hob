@@ -13,6 +13,7 @@ final class Session {
 
     var petitions: [Petition] = []
     var requests: [SentinelRequest] = []
+    var ward: WardStatus?
     var loading = false
     var loadError: String?
     var lastRefresh: Date?
@@ -77,6 +78,7 @@ final class Session {
         client = nil
         petitions = []
         requests = []
+        ward = nil
         registeredDevice = nil
         path = []
         pendingRoute = nil
@@ -88,6 +90,7 @@ final class Session {
         guard let client else { return }
         loading = true
         defer { loading = false }
+        async let ward: Void = refreshWard()
         do {
             async let petitions = client.petitions()
             async let requests = client.requests()
@@ -98,6 +101,7 @@ final class Session {
         } catch {
             loadError = error.localizedDescription
         }
+        await ward
     }
 
     /// Decided petitions and requests from the last `days`, for the History
@@ -180,6 +184,57 @@ final class Session {
 
     private func store(_ row: SentinelRequest) {
         if let index = requests.firstIndex(where: { $0.id == row.id }) { requests[index] = row } else { requests.insert(row, at: 0) }
+    }
+
+    // MARK: Ward
+
+    /// The ward's row in the inbox. Kept as it was when the ward cannot be
+    /// read: the inbox is about petitions and requests first.
+    func refreshWard() async {
+        guard let client, let status = try? await client.wardStatus() else { return }
+        ward = status
+    }
+
+    func wardFindings(state: String) async throws -> [WardFinding] {
+        try await connected().wardFindings(state: state)
+    }
+
+    func wardFinding(_ id: String) async throws -> WardFinding {
+        try await connected().wardFinding(id)
+    }
+
+    func wardRun(_ id: String) async throws -> WardRun {
+        try await connected().wardRun(id)
+    }
+
+    func wardThreat(_ id: String) async throws -> WardThreat {
+        try await connected().wardThreat(id)
+    }
+
+    func acknowledge(_ findings: [WardFinding], note: String, until: Date?) async throws {
+        let trimmed = note.trimmingCharacters(in: .whitespacesAndNewlines)
+        _ = try await connected().acknowledge(WardAcknowledgement(
+            ids: findings.map(\.id), note: trimmed.isEmpty ? nil : trimmed, until: until.map { ISO8601DateFormatter().string(from: $0) }
+        ))
+        await refreshWard()
+    }
+
+    func unacknowledge(_ id: String) async throws {
+        _ = try await connected().unacknowledge(id)
+        await refreshWard()
+    }
+
+    func runWardCheck(_ slug: String) async throws -> WardCheckRun {
+        try await connected().runWardCheck(slug)
+    }
+
+    func decide(threat id: String, proposal: String, _ decision: String) async throws -> WardThreat {
+        try await connected().decide(threat: id, proposal: proposal, decision)
+    }
+
+    private func connected() throws -> HobClient {
+        guard let client else { throw HobClient.Failure(status: 0, message: "Not connected.") }
+        return client
     }
 
     // MARK: Push

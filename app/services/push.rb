@@ -154,6 +154,8 @@ module Push
     case about
     when Petition then { kind: "petition", id: about.id, status: about.status }
     when SentinelRequest then { kind: "request", id: about.id, status: about.status }
+    when WardRun then { kind: "ward-run", id: about.id }
+    when WardThreat then { kind: "ward-threat", id: about.id, status: about.status }
     when Hash then about.symbolize_keys
     end
   end

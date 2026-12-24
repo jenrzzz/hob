@@ -166,12 +166,24 @@ about every petition and request, because any person may decide.
 | the forge starts a build | `hob: forging <capability> for <agent>` |
 | a pull request is ready | `hob: PR ready for <capability>` |
 | a build fails | `hob: build failed for <capability>` |
+| a ward check's run changed something | `ward: <headline>` |
+| a threat the ward watches moves, or it proposes something | `ward: exposed: <title>`, `ward: proposes: …` |
 
-The payload carries `hob: { kind: petition|request, id, status }`; tapping
+The payload carries `hob: { kind: petition|request|ward-run|ward-threat, id, status }`; tapping
 opens that item. The ntfy message hob posts to `HOB_NOTIFY_URL` carries the
 same item as its click action, `hob://petition/<id>`, so the ntfy app's
 notification opens this app too. Banners for the same item collapse, so the latest state
 replaces the last.
+
+## The ward
+
+A `ward:` notification opens the run it is about: the triage, its next
+steps, and the findings that changed. **All Findings** (or the inbox's Ward
+row) lists everything open; **Select** acknowledges several at once, with a
+note and a date to be asked again. Acknowledging changes nothing on a
+server. **Check Now** queues an audit (`POST /v1/ward/checks/:slug/run`).
+A threat's screen shows what the ward proposes, to confirm or decline. See
+[WARD.md](../../WARD.md) and [THREATS.md](../../THREATS.md).
 
 ## Layout
 
@@ -185,7 +197,8 @@ Hob/
   HobClient.swift       hob's API with a person's key
   Models.swift          Petition, SentinelRequest, JSONValue, decisions
   Config.swift          server URL in defaults, key in the keychain
-  Views/                Inbox, Petition, Request, Settings
+  WardModels.swift      findings, runs, checks, threats
+  Views/                Inbox, Petition, Request, Ward, Settings
 HobShare/               the share extension (compiles Config, HobClient, Models too)
   ShareViewController   the extension's entry: hosts ShareView
   ShareModel.swift      what was shared, who it is for, sending the mission

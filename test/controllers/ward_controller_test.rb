@@ -49,6 +49,51 @@ class WardControllerTest < ActionDispatch::IntegrationTest
     assert_response :unprocessable_entity
   end
 
+  test "a person opens a run and a finding, acknowledges several, and asks for another run" do
+    run = Ward::Ingest.call(check: "exposure", exit_code: 1, lines: REPORT, triage: false)
+    fail, warn = run.diff_findings("new").to_a
+    WardNote.create!(subject: "mise", body: "public on purpose", author: @principal)
+
+    get "/v1/ward/runs/#{run.id}", headers: auth
+    assert_equal [ fail.id, warn.id ], body.dig("changes", "new").map { |f| f["id"] }
+    get "/v1/ward/findings/#{warn.id}", headers: auth
+    assert_equal [ "mise", [ "public on purpose" ] ], [ body["subject"], body["notes"].map { |n| n["body"] } ]
+    get "/v1/ward/findings/nope", headers: auth
+    assert_response :not_found
+    get "/v1/ward/findings/#{warn.id}", headers: worker_auth
+    assert_response :forbidden
+
+    gone = WardFinding.create!(check_slug: "exposure", fingerprint: "x", level: "warn", subject: "old", message: "old: gone",
+                               first_seen_at: 1.day.ago, last_seen_at: 1.day.ago, resolved_at: Time.current)
+    until_at = 30.days.from_now.utc.iso8601
+    post "/v1/ward/findings/ack", params: { ids: [ fail.id, warn.id, gone.id ], note: "reviewed", until: until_at }, headers: auth, as: :json
+    assert_response :ok
+    assert_equal [ fail.id, warn.id ], body.map { |f| f["id"] }, "a resolved one is passed over"
+    assert_equal [ [ "acknowledged", "reviewed", until_at ] ], body.map { |f| f.values_at("state", "ack_note", "ack_until") }.uniq
+    assert_nil gone.reload.acknowledged_at
+
+    [ {}, { ids: [] }, { ids: [ warn.id ], until: 1.day.ago.iso8601 } ].each do |params|
+      post "/v1/ward/findings/ack", params: params, headers: auth, as: :json
+      assert_response :unprocessable_entity
+    end
+    post "/v1/ward/findings/#{gone.id}/ack", headers: auth, as: :json
+    assert_response :unprocessable_entity
+    post "/v1/ward/findings/ack", params: { ids: [ warn.id ] }, headers: worker_auth, as: :json
+    assert_response :forbidden
+
+    post "/v1/ward/checks/exposure/run", headers: auth, as: :json
+    assert_response :created
+    assert_equal [ @worker.id, "ward.audit" ], Mission.find(body["mission"]).then { |m| [ m.assignee_id, m.payload["kind"] ] }
+    post "/v1/ward/checks/exposure/run", headers: auth, as: :json
+    assert_response :ok
+    assert body["queued_before"]
+    Ward::Patches.check
+    post "/v1/ward/checks/patches/run", headers: auth, as: :json
+    assert_response :unprocessable_entity
+    get "/v1/ward/status", headers: auth
+    assert_equal({ "exposure" => true, "patches" => false }, body["checks"].to_h { |c| c.values_at("slug", "on_demand") })
+  end
+
   test "agents and surfaces cannot post or read; a person can post too" do
     _muse, agent_token = agent("muse", clearance: "personal")
     post "/v1/ward/runs", params: { check: "exposure", exit_code: 0, output: "OK fine" }, headers: { "Authorization" => "Bearer #{agent_token}" }, as: :json

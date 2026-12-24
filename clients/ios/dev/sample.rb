@@ -98,6 +98,28 @@ Clearance.with("intimate") do
   request.call("muse", 4.days, unlock, { "minutes" => 5 }, reason: "The dog walker is outside", status: "failed",
                decision: "allow", decided_at: 4.days.ago, executed_at: 4.days.ago, error: "The lock did not answer within 30 seconds.", **by_person)
 
+  # The ward: a triaged run, findings in every state, a threat with a proposal
+  WardThreatEvent.delete_all
+  [ WardThreat, WardFinding, WardRun, WardNote, WardCheck ].each(&:delete_all)
+  Principal.find_or_create_by!(name: "ward") { |p| p.kind = "worker"; p.max_clearance = "personal" }
+  WardCheck.create!(slug: "exposure", description: "Routes, sign-in gates and open ports")
+  ingest = ->(lines, at) { Ward::Ingest.call(check: "exposure", exit_code: 1, lines: lines, finished_at: at, triage: false) }
+  standing = [ "FAIL photos: private route photos.example.com resolves publicly", "FAIL grafana: private route grafana.example.com resolves publicly",
+               "WARN notepad: review — open notepad; intended public access still needs review.",
+               "WARN media-server-with-a-rather-long-resource-name-k3j4h5: private service publishes host ports; verify edge/LAN restrictions" ]
+  ingest.call(standing + [ "FAIL old-app: undeclared applications resource (abc123)" ], 20.days.ago)
+  run = ingest.call(standing + [ "FAIL renderer: undeclared applications resource (def456)", "FAIL cadance 203.0.113.9:8888: unexpected public TCP port" ], 3.hours.ago)
+  run.update!(triage: { "severity" => "attention", "headline" => "Port 8888 is open on cadance; 1 undeclared app",
+                        "summary" => "A proxy port that was closed last week now answers from outside. A new app, renderer, is not in the inventory.",
+                        "next_steps" => [ "Close 8888 on cadance, or bind it to the tailnet.", "Declare renderer in exposure.yaml if it is yours." ] })
+  WardFinding.find_by!(subject: "notepad").acknowledge!(by: jenner, note: "Public on purpose", until_at: 60.days.from_now)
+  WardNote.create!(subject: "grafana", body: "Has its own login; moving it to the tailnet is on the list.", author: jenner)
+  threat = WardThreat.create!(kind: "cve", title: "Invented remote code execution in PHP", status: "awaiting_upstream", cve_ids: [ "CVE-2026-00000" ],
+                              component: "php", assessed_severity: "high", confidence: "verified",
+                              affected: [ { "name" => "coolify", "component" => "php", "version" => "8.3.1", "verdict" => "vulnerable", "exposure" => "public" } ])
+  threat.update!(proposals: [ { "id" => "sample01", "tier" => 2, "action" => "upgrade", "title" => "Upgrade to v9.9.9", "detail" => "A fixed image is out.",
+                                "blast_radius" => "coolify restarts during the upgrade", "state" => "proposed" } ])
+
   puts "sample: #{Petition.count} petitions, #{SentinelRequest.count} requests"
 
   # The simulator's key: kept across reseeds, minted when the file or its row is gone.

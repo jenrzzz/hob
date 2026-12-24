@@ -174,7 +174,7 @@ case "$command" in
   look)     on_mac xcrun simctl ui "$(udid)" appearance "${1:?dark or light}"
             [[ -z "${2:-}" ]] || on_mac xcrun simctl ui "$(udid)" content_size "$2" ;;
   log)      on_mac xcrun simctl spawn "$(udid)" log show --last "${1:-2m}" --style compact --predicate 'process == "Hob"' ;;
-  items)    psql -d hob_ios_development -At -F '  ' -c "SELECT 'petition/' || id, status, left(want, 60) FROM petitions UNION ALL SELECT 'request/' || r.id, r.status, c.name FROM sentinel_requests r JOIN capabilities c ON c.id = r.capability_id ORDER BY 2, 1" ;;
+  items)    psql -d hob_ios_development -At -F '  ' -c "SELECT 'petition/' || id, status, left(want, 60) FROM petitions UNION ALL SELECT 'request/' || r.id, r.status, c.name FROM sentinel_requests r JOIN capabilities c ON c.id = r.capability_id UNION ALL SELECT 'ward-run/' || id, check_slug, coalesce(triage->>'headline', '') FROM ward_runs UNION ALL SELECT 'ward-threat/' || id, status, title FROM ward_threats ORDER BY 2, 1" ;;
   server)   server ;;
   seed)     seed ;;
   down)     [[ ! -s "$state/udid-$name" ]] || on_mac xcrun simctl shutdown "$(udid)" 2>/dev/null || true

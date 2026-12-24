@@ -130,11 +130,11 @@ module Ward
     def notify(verdict)
       steps = verdict["next_steps"].each_with_index.map { |step, i| "#{i + 1}. #{step}" }
       body = [ verdict["summary"], steps.presence&.join("\n") ].compact.join("\n\n")
-      Notify.person(title: "ward: #{verdict['headline']}", body: body, tags: TAGS[verdict["severity"]])
+      Notify.person(title: "ward: #{verdict['headline']}", body: body, tags: TAGS[verdict["severity"]], about: @run)
     end
 
     def notify_mechanical(why)
-      Notify.person(title: "ward: #{@run.mechanical_summary}", body: "#{why}; bin/rails hob:ward:status", tags: "warning")
+      Notify.person(title: "ward: #{@run.mechanical_summary}", body: "#{why}; bin/rails hob:ward:status", tags: "warning", about: @run)
     end
 
     def outcome_line

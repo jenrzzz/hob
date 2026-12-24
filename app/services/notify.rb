@@ -15,7 +15,8 @@ module Notify
   module_function
 
   # A person: the household topic, and every phone running the companion app
-  # (Push). `about:` is the petition or request the phone should open.
+  # (Push). `about:` is what the phone should open: a petition,
+  # a request, a ward run or a threat.
   def person(title:, body:, tags: nil, about: nil, url: ENV["HOB_NOTIFY_URL"], token: ENV["HOB_NOTIFY_TOKEN"])
     posted = post_to(url, title: title, body: body, tags: tags, token: token, click: Push.deep_link(about))
     pushed = Push.people(title: title, body: body, about: about)

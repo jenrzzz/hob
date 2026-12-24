@@ -4,7 +4,7 @@ import os
 
 /// Owns the APNs side: the permission prompt, the device token, foreground
 /// presentation, and where a tapped notification lands. hob's payload carries
-/// `hob: { kind: petition|request, id }`; a tap opens that item.
+/// `hob: { kind: petition|request|ward-run|ward-threat, id }`; a tap opens that item.
 final class PushCenter: NSObject {
     static let shared = PushCenter()
 

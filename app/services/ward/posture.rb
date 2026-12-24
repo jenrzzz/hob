@@ -224,7 +224,7 @@ module Ward
       title = "ward: #{headline}".squish.truncate(120)
       act(threat, 1, "notify") do
         Notify.person(title: title, body: [ body.presence, "bin/rails \"hob:ward:threat:show[#{threat.id}]\"" ].compact.join("\n\n"),
-                      tags: quiet ? "shield" : TAGS.fetch(threat.assessed_severity.to_s, "shield"))
+                      tags: quiet ? "shield" : TAGS.fetch(threat.assessed_severity.to_s, "shield"), about: threat)
         "sent: #{title}"
       end
       ENV["HOB_WARD_TELL"].to_s.split(",").map(&:strip).compact_blank.each do |name|

@@ -5,7 +5,8 @@ class WardTriageTest < ActiveSupport::TestCase
   setup do
     @check = WardCheck.create!(slug: "exposure", description: "the audit")
     @pings = []
-    Notify.transport = ->(url, title, body, _h) { @pings << [ url, title, body ]; "200" }
+    @clicks = []
+    Notify.transport = ->(url, title, body, headers) { @pings << [ url, title, body ]; @clicks << headers["Click"]; "200" }
     ENV["HOB_NOTIFY_URL"] = "https://ntfy.test/hob"
   end
 
@@ -41,6 +42,7 @@ class WardTriageTest < ActiveSupport::TestCase
     @fake.reply({ severity: "urgent", headline: "Port 8888 is open to the internet on cadance",
                   summary: "The proxy's admin port answers publicly.", next_steps: [ "Bind 8888 to the tailnet", "Re-run the audit" ] }.to_json)
     Ward::Triage.call(run)
+    assert_equal [ "hob://ward-run/#{run.id}" ], @clicks, "tapping the ping opens the run"
 
     run.reload
     assert_equal "urgent", run.triage["severity"]

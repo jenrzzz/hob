@@ -27,6 +27,11 @@ struct InboxView: View {
                     }
                 }
             }
+            if let ward = session.ward {
+                Section("Ward") {
+                    NavigationLink(value: Route.ward) { WardRow(ward: ward) }
+                }
+            }
             if !session.recent.isEmpty {
                 Section("Recent") {
                     ForEach(session.recent) { item in
@@ -51,6 +56,35 @@ struct InboxView: View {
         .task { await session.refresh() }
         .onChange(of: scenePhase) { _, phase in
             if phase == .active { Task { await session.refresh() } }
+        }
+    }
+}
+
+/// The ward in a line: how much is open, and what it last said.
+struct WardRow: View {
+    let ward: WardStatus
+
+    var body: some View {
+        Label {
+            VStack(alignment: .leading, spacing: 4) {
+                Text(title)
+                if let headline = ward.triage?.headline, ward.openCount > 0 {
+                    Text(headline).font(.caption).foregroundStyle(.secondary).lineLimit(2)
+                }
+            }
+        } icon: {
+            Image(systemName: ward.openCount > 0 || stale ? "exclamationmark.shield" : "checkmark.shield")
+                .foregroundStyle(ward.openCount > 0 || stale ? .orange : .green)
+        }
+    }
+
+    private var stale: Bool { ward.checks.contains { $0.enabled && $0.stale } }
+
+    private var title: String {
+        switch ward.openCount {
+        case 0: return stale ? "A check is overdue" : "Nothing open"
+        case 1: return "1 open finding"
+        default: return "\(ward.openCount) open findings"
         }
     }
 }

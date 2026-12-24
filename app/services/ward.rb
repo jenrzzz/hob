@@ -47,6 +47,18 @@ module Ward
     [ mission, false ]
   end
 
+  # Checks the worker runs when asked; hob posts `patches` itself.
+  def on_demand?(check)
+    check.enabled? && check.slug != Patches::SLUG
+  end
+
+  # A person asking for a check now, from the app. -> [mission, queued_before]
+  def run_check!(check, by:)
+    raise Invalid, "#{check.slug} is not run on demand" unless on_demand?(check)
+
+    queue_audit!(check, by: by, reason: "asked for by #{by.name}")
+  end
+
   # A ward.probe mission: the worker reads the versions its probes.yaml
   # names now and posts them as observations (THREATS.md). One at a time;
   # an open one is the answer. -> [mission, queued_before]
@@ -87,7 +99,7 @@ module Ward
     checks = WardCheck.order(:slug).map do |check|
       last = check.latest_run
       {
-        "slug" => check.slug, "description" => check.description, "enabled" => check.enabled?,
+        "slug" => check.slug, "description" => check.description, "enabled" => check.enabled?, "on_demand" => on_demand?(check),
         "interval_seconds" => check.interval_seconds, "grace_seconds" => check.grace_seconds,
         "last_completed_at" => check.last_completed_at&.utc&.iso8601, "stale" => check.stale?,
         "deadline" => check.deadline.utc.iso8601,

@@ -35,6 +35,19 @@ class PushTest < ActiveSupport::TestCase
     assert_not_nil mine.reload.last_pushed_at
   end
 
+  test "a ward run and a threat open in the app" do
+    WardCheck.create!(slug: "exposure")
+    run = WardRun.create!(check_slug: "exposure", exit_code: 1, complete: true, lines: [], counts: {})
+    assert_equal "hob://ward-run/#{run.id}", Push.deep_link(run)
+    assert_equal({ kind: "ward-run", id: run.id }, Push.notification(title: "t", body: "b", about: run)[:hob])
+    threat = WardThreat.create!(kind: "actor", title: "someone", status: "monitoring")
+    assert_equal "hob://ward-threat/#{threat.id}", Push.deep_link(threat)
+
+    phone
+    Ward::Posture.tell(threat, "watching: someone", "body")
+    assert_equal "ward-threat", @sent.last.last[:hob][:kind]
+  end
+
   test "a dead token is forgotten; an error is logged; unconfigured is silent" do
     dead = phone(name: "old phone")
     live = phone(name: "new phone")

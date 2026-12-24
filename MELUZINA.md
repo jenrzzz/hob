@@ -1,7 +1,7 @@
 # meluzina
 
 *Robyn in the other branch: a persona hob keeps, talked to every day from
-Discord and, for the intimate register, from kat.*
+Discord, kink included, and, for staged scenes and in-depth roleplay, from kat.*
 
 **Status.** Phases 1 (the clock), 2 (searchable collections and corpus
 tools), 3 (her life and following a conversation) and 4 (the Discord
@@ -297,6 +297,14 @@ keeps nothing and leaves the stretch for a later try. What is kept sits at
 the home's realm (the DM's `intimate`), so she recalls it there and not in
 her `personal` beats, as with the rest of the dream-side.
 
+A person can call a visit over without waiting for the quiet
+(`hob:persona:fold[meluzina]` at the box; `Fold#run!(close: true)`):
+everything unfolded is folded then, however recently it was said. `GUIDANCE`
+is a note of theirs on how that stretch is to be kept, shown to her after the
+stretch for that one fold and stored nowhere. Her history is still not
+touched: the lines stay in her window until newer ones push them out, and
+her clock calls them a finished stretch only once the visit gap has passed.
+
 **The whisper gate.** The dial is `off`, `rare`, `daily` or `open`. On
 `open` (kat's default since 2026-11-23) there is no meter: a whisper may go
 on any beat, and the beat tells her when her last one went, whether he has
@@ -556,7 +564,8 @@ Its own small app, `parlour`, holding a Discord bot token and a hob key for
 the `parlour` surface at `personal`. One hob conversation per DM channel,
 remembered in a small JSON file. On a burst of his lines (2.5 s settle) it
 calls `chat` with `persona: "meluzina"`, `memory: true`, a `door` context
-block (the everyday door: scenes and the erotic register live in kat), and
+block (the everyday door, friend talk and kink alike, in chat register: staged
+scenes and in-depth roleplay live in kat), and
 two client tools: `read_paper`, and `react`, which puts an emoji on his last
 line (with a reply, or as the whole reply: when she has nothing to add,
 hob's "nothing, twice" refusal ends the turn instead of failing it). Her

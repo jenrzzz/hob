@@ -17,6 +17,11 @@ class PersonaLife
   # `where_things_stand` with `source.via: fold`, and the newest one's node
   # is where the next fold starts. No other state is kept.
   #
+  # A person can also call a visit over by hand (`run!(close: true)`, the
+  # `hob:persona:fold` task): everything unfolded is folded now, however
+  # recently it was said, and a note of theirs on how the stretch is to be
+  # kept (`guidance`) is read with it, for that one fold.
+  #
   #   life.fold: { "instruction" => "...", "about" => "principal:jenner", "quiet_hours" => 6 }
   class Fold
     OPTIONS = %w[instruction about quiet_hours].freeze
@@ -103,15 +108,17 @@ class PersonaLife
 
     # Fold one stretch. -> Result, or nil when there was nothing to fold or
     # the model did not answer in the shape asked (tried again later).
-    def run!
+    # close: the visit is called over now, so the stretch is whatever is
+    # unfolded, quiet or not. guidance: a note on this stretch, for this fold.
+    def run!(close: false, guidance: nil)
       return nil unless configured?
 
       @life.at_home do
         Current.set(surface: "fold") do
-          nodes = stretch
+          nodes = close ? chunk(unfolded) : stretch
           next nil if nodes.empty?
 
-          answer = ask(nodes)
+          answer = ask(nodes, guidance: guidance)
           if answer.nil?
             Rails.cache.write(rest_key, true, expires_in: RETRY_AFTER)
             Rails.logger.warn("fold #{@persona.key}: no answer in the shape asked; resting #{RETRY_AFTER.inspect}")
@@ -221,10 +228,10 @@ class PersonaLife
     end
 
     # -> { "kept" => [..], "where_things_stand" => ".." }, or nil.
-    def ask(nodes)
+    def ask(nodes, guidance: nil)
       result = Completion.new(
         role: @life.config["role"].presence || @persona.model_role || ChatTurn::DEFAULT_ROLE,
-        messages: [ { "role" => "user", "content" => page(nodes) } ],
+        messages: [ { "role" => "user", "content" => page(nodes, guidance: guidance) } ],
         system: @config["instruction"], persona: @persona, realm: realm, operation: "fold",
         ref: "persona/#{@persona.key}/fold", schema: SCHEMA, memory: false
       ).call
@@ -235,13 +242,14 @@ class PersonaLife
       nil
     end
 
-    def page(nodes)
+    def page(nodes, guidance: nil)
       parts = []
       held = already
       parts << "ALREADY IN YOUR MEMORY (do not keep these again):\n#{held.map { |o| "- #{o.body.squish.truncate(300)}" }.join("\n")}" if held.any?
       stood = standing
       parts << "WHERE THINGS STOOD (you will replace this):\n#{stood.body}" if stood
       parts << "THE STRETCH LEAVING LIVING PRESENCE (oldest first):\n#{nodes.map { |n| line(n) }.join("\n\n")}"
+      parts << "A NOTE ON THIS STRETCH (for this fold only):\n#{guidance.to_s.strip}" if guidance.present?
       parts << "Fold it: the memories worth keeping, and where things stand now."
       parts.join("\n\n")
     end

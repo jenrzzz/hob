@@ -111,6 +111,31 @@ class PersonaFoldTest < ActiveSupport::TestCase
     assert fold(now + 7.hours).due?, "until it is"
   end
 
+  test "a person calls a visit over by hand: what is unfolded is folded now, with their note on how to keep it" do
+    say("user", "one more to try later", at: T0)
+    last = say("assistant", "hit me", at: T0 + 1.minute)
+    now = T0 + 10.minutes
+    refute fold(now).due?, "left alone, a visit this warm is not folded"
+    assert_nil fold(now).run!
+
+    answer([ "he tried something and it is finished." ], "nothing open from it.")
+    result = fold(now).run!(close: true, guidance: "  This conversation is over.\n")
+    assert_equal [ 2, last.content_hash ], [ result.nodes, result.through.content_hash ]
+    page = @fake.calls.last.messages.last["content"]
+    assert_includes page, "A NOTE ON THIS STRETCH (for this fold only):\nThis conversation is over.\n\nFold it:"
+    assert_equal "nothing open from it.", hers("where_things_stand").sole.body
+    assert_equal last.created_at.to_i, hers("kept").sole.observed_at.to_i, "dated to the stretch's last line, not to the closing"
+
+    calls = @fake.calls.size
+    assert_nil fold(now).run!(close: true), "nothing is left to close"
+    assert_equal calls, @fake.calls.size
+
+    say("user", "hello again", at: now + 1.minute)
+    answer([], "still nothing.")
+    fold(now + 2.minutes).run!(close: true)
+    refute_includes @fake.calls.last.messages.last["content"], "A NOTE ON THIS STRETCH", "a note is for the one fold it came with"
+  end
+
   test "an answer in the wrong shape keeps nothing and leaves the stretch for later" do
     say("user", "hello", at: T0)
     2.times { @fake.reply("not json at all") }

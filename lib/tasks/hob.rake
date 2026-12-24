@@ -2258,6 +2258,25 @@ namespace :hob do
       end
     end
 
+    desc "Call a persona's visit over now and fold what is unfolded of her home conversation into her memory " \
+         "(MELUZINA.md, \"The fold\"): bin/rails \"hob:persona:fold[meluzina]\". GUIDANCE=\"...\" is a note on how " \
+         "this stretch is to be kept, read by this fold only. Prints what she kept."
+    task :fold, [ :persona ] => :environment do |_task, args|
+      persona = Persona.find_by(key: args[:persona]) or abort "usage: bin/rails \"hob:persona:fold[persona]\""
+      life = PersonaLife.new(persona)
+      abort "#{persona.key} has no fold, or no home conversation to fold" unless PersonaLife::Fold.new(life).configured?
+
+      folds = 0
+      # A long backlog takes several folds; each reads on from the last.
+      while (result = PersonaLife::Fold.new(life).run!(close: true, guidance: ENV["GUIDANCE"].presence))
+        folds += 1
+        puts "folded #{result.nodes} lines through #{result.through.content_hash[0, 8]}"
+        result.kept.each { |memory| puts "  kept: #{memory.body}" }
+        puts "  where things stand: #{result.stand.body}"
+      end
+      puts "nothing unfolded, or she did not answer in the shape asked" if folds.zero?
+    end
+
     desc "Run one beat of a persona's life now, whatever the odds: bin/rails \"hob:persona:beat[meluzina]\""
     task :beat, [ :persona ] => :environment do |_task, args|
       # A wrong key used to run whoever else was due and then fail; an

@@ -105,7 +105,7 @@ class ChatTurn
       # An empty reply (a normal stop, nothing said) is asked once more.
       writer = mind&.altered?
       responses = [ ask(assembly, tools, anchor, stream, mind: mind) ]
-      responses << ask(assembly, tools, anchor, stream, nudge: true, mind: mind) if responses.last.empty?
+      responses << ask(assembly, tools, anchor, stream, nudge: true, mind: mind) if responses.last.empty? && !responses.last.cut?
 
       # hob hung up at a seam: the other her goes on from what is written,
       # under her own sheet, and the pieces are one reply.
@@ -187,12 +187,12 @@ class ChatTurn
   def ask(assembly, tools, anchor, stream, nudge: false, mind: nil, said: nil)
     messages = assembly.messages
     messages += [ { "role" => "user", "content" => EMPTY_NUDGE } ] if nudge
-    if said
+    if said.present?
       messages += [ { "role" => "assistant", "content" => said.rstrip }, { "role" => "user", "content" => Slip::GO_ON } ]
     end
     metadata = {}
     metadata["retry"] = "empty reply" if nudge
-    metadata["seam"] = true if said
+    metadata["seam"] = true unless said.nil?
     Gateway.complete(
       role: @role, system: assembly.system, messages: messages,
       tools: tools, tool_choice: tool_choice_for(anchor, tools),

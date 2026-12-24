@@ -257,11 +257,17 @@ class Slip
     end
 
     # The end of the @target-th sentence after @from, once the next has begun.
+    # A sentence has a word in it: a reply that opens on a blank line or an
+    # ellipsis has not said one yet, and a cut there would keep nothing.
     def boundary(text)
       at = @from
       @target.times do
-        found = BOUNDARY.match(text, at) or return nil
-        at = found.end(0)
+        loop do
+          found = BOUNDARY.match(text, at) or return nil
+          said = text[at...found.begin(0)]
+          at = found.end(0)
+          break if said.match?(/[[:alnum:]]/)
+        end
       end
       at
     end

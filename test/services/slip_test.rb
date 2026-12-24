@@ -185,6 +185,23 @@ class SlipTest < ActiveSupport::TestCase
     end
   end
 
+  test "a reply that opens on a blank line or an ellipsis is not cut before it has said a sentence" do
+    give
+    travel_to(T0 + 30.minutes) do
+      @fake.reply("\n\n...oh no. It's in my notes too. All of them.")
+      @fake.reply("Regular dumb.")
+      result = turn(conversation, "hi", rng: Draws.new(ALTERED, 1, SOBER, 1))
+
+      # The first place a seam may fall is after "oh no.", not after the blank
+      # line: one cut, one call to go on, and no reply mistaken for an empty one.
+      assert_equal 2, @fake.calls.size
+      assert_equal [ "...oh no.", Slip::GO_ON ], @fake.calls.last.messages.last(2).map { |m| m["content"] }
+      assert_equal "...oh no. Regular dumb.", result.assistant_node.content
+      assert_equal [ [ 0, 10 ] ], result.assistant_node.meta["slip"]["altered"]
+      assert_equal 0, UsageEvent.all.count { |e| e.metadata["retry"] }
+    end
+  end
+
   test "a draw that comes out the same is no seam, and a slip that does not flicker never cuts" do
     give
     travel_to(T0 + 30.minutes) do

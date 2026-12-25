@@ -287,6 +287,16 @@ struct HobClient: Sendable {
         try await post("/v1/metrics/points", body: report)
     }
 
+    func record(_ reading: MetricReading) async throws -> MetricReceipt {
+        try await post("/v1/metrics/points", body: reading)
+    }
+
+    // MARK: Todos
+
+    func capture(_ todo: TodoDraft) async throws -> Todo {
+        try await post("/v1/todos", body: todo)
+    }
+
     // MARK: Location
 
     func locations(from: Date, to: Date) async throws -> LocationTrail {

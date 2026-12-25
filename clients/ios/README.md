@@ -181,7 +181,7 @@ replaces the last.
 the admin home page: the ward, model usage, missions, schedules, agents, open
 loops, your situation and the board (`GET /v1/dashboard`, `Dashboard`).
 **Ward** is the findings, and **More** the rest: grants, history, people,
-records, keys, usage, the forge, settings. A
+records, keys, usage, the forge, shortcuts, settings. A
 notification opens its item in the tab it belongs to.
 
 ## Deciding
@@ -229,6 +229,28 @@ read while the phone is locked, so a report can be hours late. Opening the app
 always reports. Forgetting the key, or signing in as someone else, turns it
 all off. Health never tells an app that reading was refused: it looks like no
 data.
+
+## Shortcuts and Siri
+
+Four actions run without opening the app, from Siri, Spotlight, the Shortcuts
+app, the Action Button, or a personal automation (a time, an alarm, CarPlay,
+an NFC tag). **More → Hob shortcuts** opens them in Shortcuts. Each uses the
+app's key, so it does what you may do; signed out, it says to sign in.
+
+| action | does | gives back |
+|---|---|---|
+| **Capture a Todo** ("Capture in Hob") | `POST /v1/todos`: a title, and a note or a flag if set, into the inbox of your primary backend ([TODOS.md](../../TODOS.md)) | the todo's id |
+| **Ask an Agent** | `POST /v1/missions`, as the share sheet does without photos: the first line is the title | the mission's id |
+| **Record a Number** | one point, timed now, on a metric you pick ([METRICS.md](../../METRICS.md)), with `source: "shortcut"` | the number |
+| **What's Waiting** ("What's waiting in Hob") | counts what the inbox is waiting on you for and names the newest three | how many |
+
+- Record a Number offers every metric your key sees that is not retired. Each
+  run is its own point, so a summed metric adds them up; one that Health
+  reports by the day is better left to Health.
+- Ask an Agent offers the household's agents that are not frozen, the last
+  one asked first.
+- hob's own words come back when it refuses: no todo backend, a mission above
+  an agent's clearance, a retired metric.
 
 ## Open loops
 
@@ -338,6 +360,8 @@ Hob/
   SentinelModels.swift  what a request would do, grants, history
   WardModels.swift      findings, runs, checks, threats
   MetricModels.swift    metrics, as reported to and read from hob
+  TodoModels.swift      a todo, as captured
+  Shortcuts/            the actions Siri and Shortcuts run, and what they pick from
   DaybookModels.swift   a person's day, and what is reported for it
   Daybook/              motion, workouts and sleep for the daybook, and the Focus filter
   LocationModels.swift  a person's trail, as reported and read

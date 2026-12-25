@@ -129,6 +129,7 @@ targets:
       - path: Hob/UsageModels.swift
       - path: Hob/KeyModels.swift
       - path: Hob/MetricModels.swift
+      - path: Hob/TodoModels.swift
       - path: Hob/LocationModels.swift
       - path: Hob/DaybookModels.swift
     settings:

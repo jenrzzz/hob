@@ -1,3 +1,4 @@
+import AppIntents
 import SwiftUI
 
 /// Everything that is looked up rather than watched.
@@ -25,6 +26,11 @@ struct MoreView: View {
             Section("Machinery") {
                 NavigationLink(value: Route.usage(UsageQuery())) { Label("Usage", systemImage: "chart.bar") }
                 NavigationLink(value: Route.forge) { Label("Forge", systemImage: "hammer") }
+            }
+            Section {
+                ShortcutsLink()
+            } footer: {
+                Text("Capture a todo, ask an agent, record a number or hear what is waiting, from Siri, Shortcuts or the Action Button.")
             }
             Section {
                 NavigationLink(value: Route.settings) { Label("Settings", systemImage: "gearshape") }

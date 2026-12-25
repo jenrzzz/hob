@@ -65,6 +65,19 @@ struct MetricReport: Encodable {
     }
 }
 
+/// One number, as it happens (a shortcut): with no `at` hob times it now, so
+/// each is a point of its own and a summed metric adds them up.
+struct MetricReading: Encodable {
+    let metric: String
+    let points: [Point]
+
+    struct Point: Encodable {
+        let value: Double
+        var note: String?
+        let source: String
+    }
+}
+
 struct MetricReceipt: Decodable {
     let changed: Int
 }

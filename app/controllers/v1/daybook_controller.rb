@@ -4,7 +4,7 @@ module V1
   # Agents read it with daybook.read, granted by name.
   #
   # GET    /v1/daybook?from=&to=       { person, settings, entries }
-  # PATCH  /v1/daybook                 { presence?, log? }
+  # PATCH  /v1/daybook                 { presence?, log?, lastfm?, steam? }
   # DELETE /v1/daybook?from=&to=       for good; after a fresh passkey
   # POST   /v1/daybook/spans           { person, kind, from, to, spans }
   # PATCH  /v1/daybook/entries/:id     { entry: { label?, activity?, from?, to? } }

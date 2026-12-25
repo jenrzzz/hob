@@ -591,7 +591,8 @@ CREATE TABLE public.daybook_entries (
     removed_at timestamp(6) without time zone,
     realm character varying NOT NULL,
     created_at timestamp(6) without time zone NOT NULL,
-    updated_at timestamp(6) without time zone NOT NULL
+    updated_at timestamp(6) without time zone NOT NULL,
+    details character varying[] DEFAULT '{}'::character varying[] NOT NULL
 );
 
 ALTER TABLE ONLY public.daybook_entries FORCE ROW LEVEL SECURITY;
@@ -609,7 +610,11 @@ CREATE TABLE public.daybook_settings (
     log_from timestamp(6) without time zone,
     realm character varying NOT NULL,
     created_at timestamp(6) without time zone NOT NULL,
-    updated_at timestamp(6) without time zone NOT NULL
+    updated_at timestamp(6) without time zone NOT NULL,
+    steam_id character varying,
+    steam_name character varying,
+    lastfm_name character varying,
+    lastfm_from timestamp(6) without time zone
 );
 
 ALTER TABLE ONLY public.daybook_settings FORCE ROW LEVEL SECURITY;
@@ -6890,6 +6895,7 @@ ALTER TABLE public.usage_payloads ENABLE ROW LEVEL SECURITY;
 SET search_path TO "$user", public;
 
 INSERT INTO "schema_migrations" (version) VALUES
+('20261225000005'),
 ('20261225000004'),
 ('20261225000003'),
 ('20261225000002'),

@@ -296,6 +296,8 @@ recording, and **Always**.
   `personal`. Mark one place as home first.
 - **Keep a log of my days**: for you, and agents granted `daybook.read`. iOS
   asks about motion, workouts and sleep; what you refuse is left out.
+- **Music and games**: link Last.fm and Steam, and hob asks them itself. Each
+  needs the household's key first (`LASTFM_API_KEY`, `STEAM_API_KEY`).
 - Tap a line to name its place, mark it private, correct it, or take it out.
 - **Settings → Focus → a Focus → Add Filter → Hob** says you are busy while
   that Focus is on.

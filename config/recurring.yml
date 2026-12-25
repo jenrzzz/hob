@@ -39,6 +39,14 @@ production:
   weather_discussion:
     class: WeatherDiscussionJob
     schedule: every 30 minutes
+  # What those who linked an account are playing and listening to
+  # (DAYBOOK.md); without STEAM_API_KEY and LASTFM_API_KEY they do nothing.
+  lastfm:
+    class: LastfmJob
+    schedule: every 2 minutes
+  steam:
+    class: SteamJob
+    schedule: every 2 minutes
   situation_sweep:
     class: SituationSweepJob
     schedule: every day at 3:17am

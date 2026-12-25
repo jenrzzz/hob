@@ -28,6 +28,8 @@ module Situation
     "company" => 3.hours,
     "availability" => 2.hours,
     "activity" => 1.hour,
+    "music" => 10.minutes,
+    "game" => 10.minutes,
     "energy" => 6.hours,
     "mood" => 6.hours,
     "health" => 24.hours,
@@ -40,6 +42,8 @@ module Situation
     "company" => "household",
     "availability" => "household",
     "activity" => "personal",
+    "music" => "personal",
+    "game" => "personal",
     "energy" => "personal",
     "mood" => "personal",
     "health" => "personal",
@@ -267,6 +271,9 @@ module Situation
       value = known!(value, %w[doing since], "activity value field")
       value = value.merge("doing" => short_text!(value["doing"], "activity.doing", 80),
                           "since" => since!(value["since"], observed_at))
+    when "music", "game"
+      value = known!(value, %w[title since], "#{kind} value field")
+      value = value.merge("title" => short_text!(value["title"], "#{kind}.title", 200), "since" => since!(value["since"], observed_at))
     when "energy"
       value = known!(value, %w[level], "energy value field")
       value = { "level" => choice!(value["level"], %w[low ok high], "energy.level") }

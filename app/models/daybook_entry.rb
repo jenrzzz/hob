@@ -1,11 +1,11 @@
 # One line of a person's day (DAYBOOK.md): somewhere they stayed, how they
-# got from there, a workout, a night's sleep, or a stretch nothing is known
+# got from there, a workout, a night's sleep, music, a game, or a stretch nothing is known
 # of. It holds no coordinates: its place is a row only the person can see,
 # and `label` is what anyone else is told.
 class DaybookEntry < ApplicationRecord
   # Put together from the trail, in one line with no overlaps; the rest lie alongside.
   TRACK = %w[stay trip gap].freeze
-  KINDS = (TRACK + %w[workout sleep]).freeze
+  KINDS = (TRACK + %w[workout sleep music game]).freeze
   UNNAMED = "somewhere unnamed".freeze
 
   belongs_to :principal
@@ -22,7 +22,7 @@ class DaybookEntry < ApplicationRecord
   # As an agent reads it.
   def as_json(*)
     { "kind" => kind, "from" => started_at.utc.iso8601, "to" => ended_at&.utc&.iso8601, "ongoing" => (true if ended_at.nil?),
-      "minutes" => minutes, "place" => (label || UNNAMED if kind == "stay"), "activity" => activity,
+      "minutes" => minutes, "place" => (label || UNNAMED if kind == "stay"), "activity" => activity, "details" => details.presence,
       "distance_m" => distance&.round, "corrected" => (true if edited_at) }.compact
   end
 end

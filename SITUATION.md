@@ -142,6 +142,7 @@ be a second topic list wearing a schema.
 | `company` | `{ with: ["tessa", "kids", "guests", ...] \| [] }` | `household` | 3h | home presence, a person, a surface |
 | `availability` | `{ state: "free" \| "busy" \| "do_not_disturb", until?, why? }` | `household` | 2h | Focus mode, calendar, a person |
 | `activity` | `{ doing: "working" \| "driving" \| "walking" \| "exercising" \| "cooking" \| "resting" \| "out" \| <short text>, since }` | `personal` | 1h | phone motion, a surface, a person |
+| `music`, `game` | `{ title, since }` | `personal` | 10m | Last.fm and Steam, for who linked them ([DAYBOOK.md](DAYBOOK.md)) |
 | `device` | `{ using: "phone" \| "tablet" \| "desk" \| "watch" \| "voice" }` | derived from the request's surface | the request | hob |
 | `energy` | `{ level: "low" \| "ok" \| "high" }` | `personal` | 6h | a person, an agent |
 | `mood` | `{ text }`, 60 chars | `personal` | 6h | a person, an agent, an intimate surface |

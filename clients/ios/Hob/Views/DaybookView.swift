@@ -12,6 +12,8 @@ struct DaybookView: View {
     @State private var changing = false
     @State private var editing: DaybookEntry?
     @State private var deletingAll = false
+    @State private var linking: DaybookAccount?
+    @State private var account = ""
     @State private var loadError: String?
     @State private var actionError: String?
 
@@ -19,6 +21,7 @@ struct DaybookView: View {
         Form {
             if let loadError { Label(loadError, systemImage: "exclamationmark.triangle").foregroundStyle(.red) }
             sharing
+            accounts
             entries
             if daybook != nil {
                 Section {
@@ -32,6 +35,13 @@ struct DaybookView: View {
         .navigationTitle("My day")
         .navigationBarTitleDisplayMode(.inline)
         .failure("Not done", $actionError)
+        .alert("Link \(linking?.title ?? "")", isPresented: Binding(get: { linking != nil }, set: { if !$0 { linking = nil } }), presenting: linking) { service in
+            TextField("Name or profile address", text: $account)
+                .textInputAutocapitalization(.never)
+                .autocorrectionDisabled()
+            Button("Cancel", role: .cancel) {}
+            Button("Link") { change(service.linking(account)) }
+        } message: { Text($0.advice) }
         .refreshable {
             await tracker.send()
             await sync.sync(force: true)
@@ -65,16 +75,46 @@ struct DaybookView: View {
     }
 
     private func setting(_ path: KeyPath<DaybookSettings, Bool?>, _ change: @escaping (Bool) -> DaybookSettings) -> Binding<Bool> {
-        Binding(get: { sync.settings[keyPath: path] == true }, set: { on in
-            changing = true
-            Task {
-                defer { changing = false }
-                do {
-                    try await sync.set(change(on))
-                    await load()
-                } catch { actionError = error.localizedDescription }
+        Binding(get: { sync.settings[keyPath: path] == true }, set: { self.change(change($0)) })
+    }
+
+    private func change(_ settings: DaybookSettings) {
+        changing = true
+        Task {
+            defer { changing = false }
+            do {
+                try await sync.set(settings)
+                await load()
+            } catch { actionError = error.localizedDescription }
+        }
+    }
+
+    /// Music and games, which hob asks the services for itself.
+    @ViewBuilder private var accounts: some View {
+        if let settings = daybook?.settings {
+            Section {
+                ForEach(DaybookAccount.allCases) { service in
+                    LabeledContent {
+                        if let name = settings[keyPath: service.name] {
+                            Menu(name) {
+                                Button("Unlink \(service.title)", role: .destructive) { change(service.linking("")) }
+                            }
+                        } else if settings[keyPath: service.available] == true {
+                            Button("Link") {
+                                account = ""
+                                linking = service
+                            }
+                            .accessibilityLabel("Link \(service.title)")
+                        } else {
+                            Text("hob has no key")
+                        }
+                    } label: { Label(service.title, systemImage: service.symbol) }
+                }
+            } header: { Text("Music and games") } footer: {
+                Text("What you listen to and play joins your log, and what agents cleared for personal are told of now, whichever of the two is on above.")
             }
-        })
+            .disabled(changing)
+        }
     }
 
     private var entries: some View {
@@ -118,6 +158,25 @@ struct DaybookView: View {
     }
 }
 
+private enum DaybookAccount: String, CaseIterable, Identifiable {
+    case lastfm, steam
+
+    var id: Self { self }
+    var title: String { self == .lastfm ? "Last.fm" : "Steam" }
+    var symbol: String { self == .lastfm ? "music.note" : "gamecontroller" }
+    var name: KeyPath<DaybookSettings, String?> { self == .lastfm ? \.lastfm : \.steam }
+    var available: KeyPath<DaybookSettings, Bool?> { self == .lastfm ? \.lastfmAvailable : \.steamAvailable }
+    var advice: String {
+        self == .lastfm
+            ? "The last two weeks come first. Recent listening must not be hidden in Last.fm's privacy settings."
+            : "Your profile and its game details must be public in Steam's privacy settings."
+    }
+
+    func linking(_ account: String) -> DaybookSettings {
+        self == .lastfm ? DaybookSettings(lastfm: account) : DaybookSettings(steam: account)
+    }
+}
+
 private struct DaybookRow: View {
     let entry: DaybookEntry
 
@@ -130,6 +189,7 @@ private struct DaybookRow: View {
                     if entry.at?.private == true { Image(systemName: "eye.slash").font(.caption).foregroundStyle(.secondary).accessibilityLabel("Private") }
                 }
                 Text(entry.times).font(.footnote).foregroundStyle(.secondary)
+                if let songs = entry.details { Text(songs.formatted(.list(type: .and, width: .narrow))).font(.footnote).foregroundStyle(.secondary).lineLimit(2) }
             }
             Spacer(minLength: 0)
         }
@@ -161,6 +221,8 @@ extension DaybookEntry {
         case ("stay", _): return at?.home == true ? "house" : "mappin.and.ellipse"
         case ("gap", _): return "questionmark"
         case ("sleep", _): return "bed.double"
+        case ("music", _): return "music.note"
+        case ("game", _): return "gamecontroller"
         case (_, "driving"): return "car"
         case (_, "cycling"): return "bicycle"
         case (_, "walking"), (_, "hiking"): return "figure.walk"
@@ -222,6 +284,9 @@ private struct DaybookEntryView: View {
         NavigationStack {
             Form {
                 if let at = entry.at { place(at) }
+                if let songs = entry.details {
+                    Section("Songs") { ForEach(songs, id: \.self) { Text($0) } }
+                }
                 if entry.to != nil {
                     Section {
                         if entry.kind != "gap" {

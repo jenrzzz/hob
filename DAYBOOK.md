@@ -20,7 +20,8 @@ it on (in the companion app, "My day"):
 | home or away | now | now | then | yes |
 | a place they named | | now | then | yes |
 | how they are moving | | now | then | yes |
-| workouts and sleep | | | then | yes |
+| the song or game going on | | now | | yes |
+| workouts, sleep, music and games | | | then | yes |
 | a place not named | "away" | "away" | "somewhere unnamed" | on a map |
 | a private place | "away" | "away" | "away" | its name, and on a map |
 | coordinates | | | | yes |
@@ -48,6 +49,8 @@ the same day comes out in whatever order it arrives.
 | `trip` | from leaving one to arriving at the next, 150 m or more, and how: by the phone's motion sensor, else "walking" or "travelling" by speed |
 | `gap` | fifteen minutes' silence that ended over a kilometre away. The phone may have been off, or on a plane |
 | `workout`, `sleep` | as Apple Health has them, alongside the rest |
+| `music` | songs with no more than fifteen minutes between them, named in `details` (the first hundred) |
+| `game` | a game, for as long as Steam said it was being played |
 
 A still phone says so in its last fix (`still`) and then nothing until it
 leaves, so silence after that is staying.
@@ -72,12 +75,35 @@ What it said is ended when it is turned off, and nobody else's word is.
   busy or do not disturb, at `personal`, while presence is on. iOS does not
   say which Focus.
 
+## Music and games
+
+A person links an account in the app, and hob asks the service itself, every
+two minutes (`LastfmJob`, `SteamJob`); no phone is involved. What comes back
+goes to the log and to presence, whichever is on. Unlinking stops it and ends
+what presence said, and leaves the log.
+
+| | Last.fm | Steam |
+|---|---|---|
+| hob's key | `LASTFM_API_KEY` ([make one](https://www.last.fm/api/account/create)) | `STEAM_API_KEY` ([make one](https://steamcommunity.com/dev/apikey)) |
+| the account | recent listening not hidden | profile and game details public |
+| the past | two weeks on linking, and whatever a phone scrobbles late | none: Steam says only what is being played now |
+| times | when a song began; hob takes each to be four minutes long | within two minutes |
+
+Both keys are the household's, and both the web and the jobs processes need
+them. Without one, that service can't be linked. Each request sends the
+service the account's name and nothing else of the person's.
+
+A song is whatever was scrobbled, from any device. Taking a line of music or a
+game out, or deleting the log, deletes the songs and games it was made of too,
+and Last.fm is not asked for that time again: a song scrobbled late from before
+then is not picked up.
+
 ## The surface
 
 | | |
 |---|---|
 | `GET /v1/daybook?from=&to=` | `{ person, settings, home_known, entries }`, with places |
-| `PATCH /v1/daybook` | `{ presence?, log? }` |
+| `PATCH /v1/daybook` | `{ presence?, log?, lastfm?, steam? }`: the last two a name or a profile's address to link, or empty to unlink |
 | `DELETE /v1/daybook?from=&to=` | for good. Needs a fresh passkey |
 | `POST /v1/daybook/spans` | `{ person, kind: motion\|workout\|sleep, from, to, spans: [{ activity, from, to, distance? }] }`: all of that kind in that stretch, in place of what was there |
 | `PATCH /v1/daybook/entries/:id` | `{ entry: { label?, activity?, from?, to? } }` |
@@ -87,5 +113,5 @@ What it said is ended when it is turned off, and nobody else's word is.
 
 ## Not yet
 
-Games, music, the computers and browsing would be further kinds of span. None
-is collected.
+The computers and browsing would be further kinds of span. Neither is
+collected.

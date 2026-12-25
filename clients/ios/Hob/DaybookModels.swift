@@ -15,6 +15,12 @@ struct DaybookSettings: Codable, Equatable {
     var presence: Bool?
     /// Their days are written down, for granted agents to read.
     var log: Bool?
+    /// The accounts linked, by name. Sent, one to link, or empty to unlink.
+    var lastfm: String?
+    var steam: String?
+    /// Whether this hob has a key to ask each service with.
+    var lastfmAvailable: Bool?
+    var steamAvailable: Bool?
 }
 
 struct DaybookEntry: Decodable, Identifiable, Hashable {
@@ -25,6 +31,8 @@ struct DaybookEntry: Decodable, Identifiable, Hashable {
     let minutes: Int
     var place: String?
     var activity: String?
+    /// The songs of a stretch of music.
+    var details: [String]?
     var distanceM: Double?
     var corrected: Bool?
     /// Where, for its own person only.

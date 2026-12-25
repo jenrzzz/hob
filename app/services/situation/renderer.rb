@@ -31,6 +31,7 @@ module Situation
       when "availability"
         [ value["state"], ("until #{clock(value['until'])}" if value["until"]), value["why"] ].compact.join(" — ")
       when "activity" then "#{value['doing']}#{since(value)}"
+      when "music", "game" then "#{value['title']}#{since(value)}"
       when "energy" then value["level"]
       when "mood", "health" then value["text"]
       when "plans"

@@ -6,7 +6,7 @@ module Sentinel
       CAPABILITY = {
         "name" => "situation.get",
         "description" => "Read a household person's present situation: expiring facets such as location, sleep, " \
-                         "company, availability, activity, energy, mood, health, and plans; attributed topics; and " \
+                         "company, availability, activity, music, game, energy, mood, health, and plans; attributed topics; and " \
                          "derived local time and device. Give person for their facets and topics. Omit it for every " \
                          "visible person's facets, with topics withheld. Every item carries its basis, writer, age, " \
                          "in seconds, and realm. Returns { as_of, people: [{ person, facets, topics, derived }], notice }.",

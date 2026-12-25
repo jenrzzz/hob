@@ -257,6 +257,10 @@ struct PingResult: Decodable {
     var error: String?
 }
 
+enum Tab: Hashable {
+    case inbox, overview, ward, more
+}
+
 /// Where a notification or a row leads.
 enum Route: Hashable {
     case petition(String)
@@ -267,6 +271,17 @@ enum Route: Hashable {
     case wardThreat(String)
     case grants
     case grant(Int)
+    case history
+    case settings
+
+    /// The tab it opens in, from a notification or a link.
+    var tab: Tab {
+        switch self {
+        case .petition, .request: return .inbox
+        case .ward, .wardRun, .wardFinding, .wardThreat: return .ward
+        case .grants, .grant, .history, .settings: return .more
+        }
+    }
 
     init?(kind: String, id: String) {
         switch kind {

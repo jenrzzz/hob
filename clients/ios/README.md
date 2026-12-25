@@ -175,6 +175,14 @@ same item as its click action, `hob://petition/<id>`, so the ntfy app's
 notification opens this app too. Banners for the same item collapse, so the latest state
 replaces the last.
 
+## The tabs
+
+**Inbox** is what waits on you, then what was settled lately. **Overview** is
+the admin home page: the ward, model usage, missions, schedules, agents, open
+loops, your situation and the board (`GET /v1/dashboard`, `Dashboard`).
+**Ward** is the findings, and **More** the rest: grants, history, settings. A
+notification opens its item in the tab it belongs to.
+
 ## Deciding
 
 A request's screen shows what allowing it would do, laid out by hob
@@ -186,14 +194,14 @@ that** denies the request and freezes the agent.
 
 A petition's grant can be given its own guidance and constraints, or none of
 the proposed ones. **Grants** lists what every agent holds; each can be
-edited, and shows every change made to it. **History** (the clock) is
+edited, and shows every change made to it. **History** is
 everything ever asked, filtered by hob and loaded as you scroll.
 
 ## The ward
 
 A `ward:` notification opens the run it is about: the triage, its next
-steps, and the findings that changed. **All Findings** (or the inbox's Ward
-row) lists everything open; **Select** acknowledges several at once, with a
+steps, and the findings that changed. **All Findings** (or the Ward
+tab) lists everything open; **Select** acknowledges several at once, with a
 note and a date to be asked again. Acknowledging changes nothing on a
 server. **Check Now** queues an audit (`POST /v1/ward/checks/:slug/run`).
 A threat's screen shows what the ward proposes, to confirm or decline. See
@@ -211,9 +219,10 @@ Hob/
   HobClient.swift       hob's API with a person's key
   Models.swift          Petition, SentinelRequest, JSONValue, decisions
   Config.swift          server URL in defaults, key in the keychain
+  DashboardModels.swift the Overview's numbers
   SentinelModels.swift  what a request would do, grants, history
   WardModels.swift      findings, runs, checks, threats
-  Views/                Inbox, Petition, Request, Ward, Settings
+  Views/                Inbox, Overview, Ward and More (the tabs), and what they open
 HobShare/               the share extension (compiles Config, HobClient, Models too)
   ShareViewController   the extension's entry: hosts ShareView
   ShareModel.swift      what was shared, who it is for, sending the mission

@@ -5,7 +5,6 @@ import UserNotifications
 /// Where hob is, whose key this is, and whether this phone can be reached.
 struct SettingsView: View {
     @Environment(Session.self) private var session
-    @Environment(\.dismiss) private var dismiss
     @Environment(\.webAuthenticationSession) private var webAuthenticationSession
     @State private var serverURL = Config.serverURL
     @State private var apiKey = Config.apiKey ?? ""
@@ -112,11 +111,6 @@ struct SettingsView: View {
             }
         }
         .navigationTitle("Settings")
-        .toolbar {
-            if session.isConfigured {
-                ToolbarItem(placement: .topBarTrailing) { Button("Done") { dismiss() } }
-            }
-        }
         .task { authorization = await PushCenter.shared.authorizationStatus() }
     }
 
@@ -163,6 +157,5 @@ struct SettingsView: View {
         authorization = await PushCenter.shared.authorizationStatus()
         if authorization == .notDetermined { await session.enableNotifications() }
         authorization = await PushCenter.shared.authorizationStatus()
-        if session.path.isEmpty { dismiss() }
     }
 }

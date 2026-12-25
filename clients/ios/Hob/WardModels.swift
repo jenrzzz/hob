@@ -86,6 +86,8 @@ struct WardStatus: Decodable, Hashable {
     var triage: WardTriage?
 
     var openCount: Int { checks.reduce(0) { $0 + $1.open } }
+    var overdue: Bool { checks.contains { $0.enabled && $0.stale } }
+    var needsLooking: Bool { openCount > 0 || overdue }
 }
 
 /// A risk the ward was told about (THREATS.md). The status lists carry the

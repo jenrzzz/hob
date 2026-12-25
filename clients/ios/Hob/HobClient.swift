@@ -81,6 +81,10 @@ struct HobClient: Sendable {
         try await post("/v1/sentinel/policies/\(id)/revise", body: change)
     }
 
+    func dashboard() async throws -> Dashboard {
+        try await get("/v1/dashboard")
+    }
+
     // MARK: Ward
 
     func wardStatus() async throws -> WardStatus {

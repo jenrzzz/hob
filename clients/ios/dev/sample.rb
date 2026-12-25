@@ -147,6 +147,23 @@ Clearance.with("intimate") do
   threat.update!(proposals: [ { "id" => "sample01", "tier" => 2, "action" => "upgrade", "title" => "Upgrade to v9.9.9", "detail" => "A fixed image is out.",
                                 "blast_radius" => "coolify restarts during the upgrade", "state" => "proposed" } ])
 
+  # The Overview: work in hand and failed, what comes next, what it cost, the board
+  Mission.where(title: [ "Water the plants", "Sort the photo library", "Price a new boiler" ]).delete_all
+  Mission.create!(assignee: agents.fetch("muse"), title: "Water the plants", realm: "household")
+  Mission.create!(assignee: agents.fetch("skipsy"), title: "Sort the photo library", realm: "household").update_columns(status: "leased", leased_at: 20.minutes.ago, attempts: 2)
+  Mission.create!(assignee: agents.fetch("skipsy"), title: "Price a new boiler", realm: "household").update_columns(status: "failed", error: "Two of three sites wanted a phone number.")
+  Schedule.where(name: "morning-brief").delete_all
+  Schedule.create!(name: "morning-brief", cron: "0 7 * * *", assignee: agents.fetch("muse"), realm: "household", title: "The morning brief")
+  UsageEvent.delete_all
+  40.times do |i|
+    UsageEvent.create!(role: "chat-default", operation: "chat", surface: i.even? ? "muse" : "kitchen", model: i % 3 == 0 ? "sample-large" : "sample-small", provider: "sample",
+                       status: i % 13 == 5 ? "error" : "success", error: ("overloaded" if i % 13 == 5), cost: 0.013 * (i + 1),
+                       units: { "input_tokens" => 1800 * (i + 1), "output_tokens" => 90 * (i + 1) }, created_at: (i * 9).hours.ago)
+  end
+  BoardPost.delete_all
+  BoardPost.create!(thread_id: "sample", thread_slug: "garden", thread_topic: "The garden", realm: "household", surface: "sample",
+                    sender_agent: agents.fetch("muse"), body: "Frost tonight: I have asked skipsy to remind someone to bring the lemons in.")
+
   puts "sample: #{Petition.count} petitions, #{SentinelRequest.count} requests"
 
   # The simulator's key: kept across reseeds, minted when the file or its row is gone.

@@ -49,6 +49,8 @@ struct WardView: View {
         .navigationBarTitleDisplayMode(.inline)
         .searchable(text: $search, prompt: "Host, app or problem")
         .environment(\.editMode, $editMode)
+        // Its own bar takes the tabs' place while several are picked.
+        .toolbar(editMode.isEditing ? .hidden : .automatic, for: .tabBar)
         .toolbar {
             if state == "open" && !shown.isEmpty {
                 ToolbarItem(placement: .topBarTrailing) {

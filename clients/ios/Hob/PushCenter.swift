@@ -97,7 +97,7 @@ extension PushCenter: UNUserNotificationCenterDelegate {
             log.info("notification tapped without a hob link; opening the inbox")
         }
         Task { @MainActor in
-            if let route { Session.shared.open(route) } else { Session.shared.path = [] }
+            if let route { Session.shared.open(route) } else { Session.shared.show(.inbox) }
             completionHandler()
         }
     }

@@ -4,7 +4,6 @@ import SwiftUI
 struct InboxView: View {
     @Environment(Session.self) private var session
     @Environment(\.scenePhase) private var scenePhase
-    @State private var showSettings = false
 
     var body: some View {
         List {
@@ -27,13 +26,10 @@ struct InboxView: View {
                     }
                 }
             }
-            if let ward = session.ward {
+            if let ward = session.ward, ward.needsLooking {
                 Section("Ward") {
-                    NavigationLink(value: Route.ward) { WardRow(ward: ward) }
+                    Button { session.show(.ward) } label: { WardRow(ward: ward) }.tint(.primary)
                 }
-            }
-            Section {
-                NavigationLink(value: Route.grants) { Label("Grants", systemImage: "key") }
             }
             if !session.recent.isEmpty {
                 Section("Recent") {
@@ -45,15 +41,9 @@ struct InboxView: View {
         }
         .navigationTitle("Hob")
         .toolbar {
-            ToolbarItem(placement: .topBarLeading) {
-                NavigationLink { HistoryView() } label: { Image(systemName: "clock.arrow.circlepath") }
-            }
             ToolbarItem(placement: .topBarTrailing) {
-                Button { showSettings = true } label: { Image(systemName: "gearshape") }
+                NavigationLink(value: Route.history) { Label("History", systemImage: "clock.arrow.circlepath") }
             }
-        }
-        .sheet(isPresented: $showSettings) {
-            NavigationStack { SettingsView() }
         }
         .refreshable { await session.refresh() }
         .task { await session.refresh() }
@@ -76,16 +66,14 @@ struct WardRow: View {
                 }
             }
         } icon: {
-            Image(systemName: ward.openCount > 0 || stale ? "exclamationmark.shield" : "checkmark.shield")
-                .foregroundStyle(ward.openCount > 0 || stale ? .orange : .green)
+            Image(systemName: ward.needsLooking ? "exclamationmark.shield" : "checkmark.shield")
+                .foregroundStyle(ward.needsLooking ? .orange : .green)
         }
     }
 
-    private var stale: Bool { ward.checks.contains { $0.enabled && $0.stale } }
-
     private var title: String {
         switch ward.openCount {
-        case 0: return stale ? "A check is overdue" : "Nothing open"
+        case 0: return ward.overdue ? "A check is overdue" : "Nothing open"
         case 1: return "1 open finding"
         default: return "\(ward.openCount) open findings"
         }

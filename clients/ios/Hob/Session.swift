@@ -18,14 +18,17 @@ final class Session {
     var loadError: String?
     var lastRefresh: Date?
 
-    /// The navigation stack; a tapped notification replaces it with its item.
-    var path: [Route] = []
+    var tab = Tab.inbox
+    /// Each tab's navigation stack; a tapped notification replaces the one
+    /// for its tab with its item.
+    var paths: [Tab: [Route]] = [:]
 
-    /// Set once `RootView`'s `NavigationStack` has appeared. A route opened
-    /// before then — the whole point of a cold launch from a notification —
-    /// is held here instead of touching `path`, which can crash pushing into
-    /// a stack that SwiftUI has not yet attached to the view hierarchy.
-    private var navigationReady = false
+    /// The tabs whose `NavigationStack` has appeared. A route opened before
+    /// then — a cold launch from a notification, or a tab not visited yet —
+    /// is held in `pendingRoute` instead of touching `paths`, which can crash
+    /// pushing into a stack that SwiftUI has not yet attached to the view
+    /// hierarchy.
+    private var readyTabs = Set<Tab>()
     private var pendingRoute: Route?
 
     // Push
@@ -80,7 +83,9 @@ final class Session {
         requests = []
         ward = nil
         registeredDevice = nil
-        path = []
+        tab = .inbox
+        paths = [:]
+        readyTabs = []
         pendingRoute = nil
     }
 
@@ -146,25 +151,34 @@ final class Session {
 
     /// A tap on a notification or a `hob://` link: not signed in is a no-op
     /// (there is no inbox to open into), and before the stack exists yet the
-    /// route waits for `navigationStackAppeared()`.
+    /// route waits for `stackAppeared(_:)`.
     func open(_ route: Route) {
         guard isConfigured else { return }
-        guard navigationReady else {
+        tab = route.tab
+        guard readyTabs.contains(route.tab) else {
             pendingRoute = route
             return
         }
-        path = [route]
+        pendingRoute = nil
+        paths[route.tab] = [route]
         Task { await refresh() }
     }
 
-    /// `RootView`'s `NavigationStack` has appeared: open whatever route a
-    /// notification tap brought along before it existed (a cold launch).
-    func navigationStackAppeared() {
-        navigationReady = true
-        if let route = pendingRoute {
-            pendingRoute = nil
-            open(route)
-        }
+    /// A tab's `NavigationStack` has appeared: open whatever route was
+    /// brought along for it before it existed.
+    func stackAppeared(_ tab: Tab) {
+        readyTabs.insert(tab)
+        if let route = pendingRoute, route.tab == tab { open(route) }
+    }
+
+    /// A tab, at its first screen.
+    func show(_ tab: Tab) {
+        if readyTabs.contains(tab) { paths[tab] = [] }
+        self.tab = tab
+    }
+
+    func dashboard() async throws -> Dashboard {
+        try await connected().dashboard()
     }
 
     func petition(_ id: String) async throws -> Petition {

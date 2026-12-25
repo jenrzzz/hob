@@ -134,6 +134,7 @@ Rails.application.routes.draw do
     post "irc/seeds", to: "irc#plant"
     resources :prices, only: %i[index show update destroy], param: :model, constraints: { model: /[^\/]+/ }
     get "usage", to: "usage#show"
+    get "dashboard", to: "dashboard#show"
     # A signed-in person's present moment (SITUATION.md); agents ask the sentinel.
     resource :situation, only: %i[show create], controller: "situation" do
       post :end, action: :end_observation

@@ -1,4 +1,4 @@
-# One edit to a gofer key's domains (BROWSE.md), from GoferKeysController.
+# One edit to a gofer key's domains (BROWSE.md), from GoferKeys.
 # `domains_before` is best-effort: gofer has no endpoint to read a key's
 # current domains, so it is the previous change's `domains_after` for this
 # browser and key, or null the first time hob touches one.

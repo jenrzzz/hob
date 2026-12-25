@@ -58,7 +58,9 @@ struct OverviewView: View {
                 }
             }
             ForEach(waiting.frozen) { agent in
-                row("\(agent.name) is frozen", [ago(agent.since), agent.reason].compactMap { $0 }.joined(separator: " · "))
+                NavigationLink(value: Route.principal(agent.id)) {
+                    row("\(agent.name) is frozen", [ago(agent.since), agent.reason].compactMap { $0 }.joined(separator: " · "))
+                }
             }
         }
     }
@@ -183,11 +185,13 @@ struct OverviewView: View {
     private func agents(_ agents: [Dashboard.Agent]) -> some View {
         Section("Agents") {
             ForEach(agents) { agent in
-                HStack {
-                    row(agent.name, [agent.clearance, agent.lastSeenAt.map { "seen \(ago($0))" } ?? "never seen"].joined(separator: " · "))
-                    if agent.frozen {
-                        Spacer()
-                        Label("Frozen", systemImage: "snowflake").font(.caption).foregroundStyle(.red)
+                NavigationLink(value: Route.principal(agent.id)) {
+                    HStack {
+                        row(agent.name, [agent.clearance, agent.lastSeenAt.map { "seen \(ago($0))" } ?? "never seen"].joined(separator: " · "))
+                        if agent.frozen {
+                            Spacer()
+                            Label("Frozen", systemImage: "snowflake").font(.caption).foregroundStyle(.red)
+                        }
                     }
                 }
             }

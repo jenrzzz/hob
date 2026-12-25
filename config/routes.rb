@@ -136,6 +136,19 @@ Rails.application.routes.draw do
     post "irc/seeds", to: "irc#plant"
     resources :prices, only: %i[index show update destroy], param: :model, constraints: { model: /[^\/]+/ }
     get "usage", to: "usage#show"
+    # Who holds hob's keys, and gofer's and herald's, for a person to manage.
+    get "principals", to: "principals#index"
+    post "principals", to: "principals#create"
+    post "principals/:id/unfreeze", to: "principals#unfreeze"
+    post "principals/:id/keys", to: "principals#mint"
+    post "keys/:id/rotate", to: "principals#rotate"
+    post "keys/:id/revoke", to: "principals#revoke"
+    get "gofer_keys", to: "gofer_keys#index"
+    get "gofer_keys/current", to: "gofer_keys#current"
+    post "gofer_keys", to: "gofer_keys#update"
+    get "herald_keys", to: "herald_keys#index"
+    get "herald_keys/:backend", to: "herald_keys#show", constraints: { backend: %r{[^/]+} }
+    post "herald_keys", to: "herald_keys#update"
     # The household's ledger and the forge's work, for a person to look through.
     get "usage/report", to: "usage_calls#report"
     get "usage/calls", to: "usage_calls#calls"

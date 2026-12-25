@@ -51,7 +51,7 @@
           Key name
           <%= f.text_field :key_name, value: @key_name, placeholder: "hob-family", "aria-label": "Key name" %>
         </label>
-        <% Admin::HeraldKeysController::PERMISSIONS.each do |permission| %>
+        <% HeraldKeys::PERMISSIONS.each do |permission| %>
           <label><%= check_box_tag "permissions[]", permission, @permissions.include?(permission), id: "permission_#{permission}" %> <%= permission %></label>
         <% end %>
       </div>

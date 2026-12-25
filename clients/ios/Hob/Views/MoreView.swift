@@ -12,6 +12,11 @@ struct MoreView: View {
                 NavigationLink(value: Route.people) { Label("People", systemImage: "person.2") }
                 NavigationLink(value: Route.records) { Label("Records", systemImage: "archivebox") }
             }
+            Section("Keys") {
+                NavigationLink(value: Route.principals) { Label("Principals and keys", systemImage: "person.badge.key") }
+                NavigationLink(value: Route.goferKeys) { Label("Gofer keys", systemImage: "globe") }
+                NavigationLink(value: Route.heraldKeys) { Label("Herald keys", systemImage: "message") }
+            }
             Section("Machinery") {
                 NavigationLink(value: Route.usage(UsageQuery())) { Label("Usage", systemImage: "chart.bar") }
                 NavigationLink(value: Route.forge) { Label("Forge", systemImage: "hammer") }

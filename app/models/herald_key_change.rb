@@ -1,5 +1,5 @@
 # One edit to a herald key's permissions or scope (TEXTS.md), from
-# HeraldKeysController. Unlike gofer, herald can say what a key is, so
+# HeraldKeys. Unlike gofer, herald can say what a key is, so
 # `key_before` is what herald answered just before the change, not a guess.
 class HeraldKeyChange < ApplicationRecord
   belongs_to :text_backend

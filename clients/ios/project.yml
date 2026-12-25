@@ -114,6 +114,7 @@ targets:
       - path: Hob/DashboardModels.swift
       - path: Hob/HouseModels.swift
       - path: Hob/UsageModels.swift
+      - path: Hob/KeyModels.swift
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: place.amber.hob.share

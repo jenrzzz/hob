@@ -127,6 +127,57 @@ struct HobClient: Sendable {
         try await send("/v1/records/r/\(id)/purge", body: Empty())
     }
 
+    // MARK: Principals and keys
+
+    func principals() async throws -> PrincipalList {
+        try await get("/v1/principals")
+    }
+
+    func add(principal: NewPrincipal) async throws -> Principal {
+        try await post("/v1/principals", body: principal)
+    }
+
+    func unfreeze(principal id: Int) async throws -> Principal {
+        try await post("/v1/principals/\(id)/unfreeze", body: Empty())
+    }
+
+    func mint(for principal: Int, _ key: NewKey) async throws -> MintedKey {
+        try await post("/v1/principals/\(principal)/keys", body: key)
+    }
+
+    func rotate(key id: Int) async throws -> MintedKey {
+        try await post("/v1/keys/\(id)/rotate", body: Empty())
+    }
+
+    func revoke(key id: Int) async throws {
+        try await send("/v1/keys/\(id)/revoke", body: Empty())
+    }
+
+    func goferKeys() async throws -> GoferKeys {
+        try await get("/v1/gofer_keys")
+    }
+
+    func goferKey(of browser: String) async throws -> GoferKey {
+        try await get("/v1/gofer_keys/current", query: [URLQueryItem(name: "browser", value: browser)])
+    }
+
+    func update(gofer edit: GoferKeyEdit) async throws -> KeyChange {
+        try await post("/v1/gofer_keys", body: edit)
+    }
+
+    func heraldKeys() async throws -> HeraldKeys {
+        try await get("/v1/herald_keys")
+    }
+
+    func heraldKeys(on herald: String) async throws -> [HeraldKey] {
+        let list: HeraldKeyList = try await get("/v1/herald_keys/\(herald)")
+        return list.keys
+    }
+
+    func update(herald edit: HeraldKeyEdit) async throws -> KeyChange {
+        try await post("/v1/herald_keys", body: edit)
+    }
+
     // MARK: Usage and the forge
 
     func usageReport(_ query: UsageQuery) async throws -> UsageReport {

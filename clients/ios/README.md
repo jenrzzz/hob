@@ -181,7 +181,7 @@ replaces the last.
 the admin home page: the ward, model usage, missions, schedules, agents, open
 loops, your situation and the board (`GET /v1/dashboard`, `Dashboard`).
 **Ward** is the findings, and **More** the rest: grants, history, people,
-records, usage, the forge, settings. A
+records, keys, usage, the forge, settings. A
 notification opens its item in the tab it belongs to.
 
 ## Deciding
@@ -202,7 +202,9 @@ everything ever asked, filtered by hob and loaded as you scroll.
 
 The app's key does not expire, so on its own it cannot do what could not be
 undone or would outlast it. hob answers those with `403` and `status:
-"elevation_required"`: purging records, for now. The app then opens
+"elevation_required"`: purging records, adding a principal, minting and
+rotating keys, unfreezing an agent, and editing gofer and herald keys.
+Revoking a key only takes away and may be urgent, so it asks nothing. The app then opens
 `/app/sign_in?purpose=elevate` in a browser sheet that keeps no cookies, hob
 asks the provider for a login now (`prompt=login`) and checks the ID token's
 `auth_time` is within two minutes, and the one-time code that comes back
@@ -233,6 +235,7 @@ Hob/
   Config.swift          server URL in defaults, key in the keychain
   DashboardModels.swift the Overview's numbers
   HouseModels.swift     people and records
+  KeyModels.swift       principals, and hob's, gofer's and herald's keys
   UsageModels.swift     model usage and the forge
   SentinelModels.swift  what a request would do, grants, history
   WardModels.swift      findings, runs, checks, threats

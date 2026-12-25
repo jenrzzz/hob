@@ -276,6 +276,10 @@ enum Route: Hashable {
     case person(String)
     case records
     case collection(String)
+    case principals
+    case principal(Int)
+    case goferKeys
+    case heraldKeys
     case usage(UsageQuery)
     case usageCall(String)
     case forge
@@ -289,7 +293,7 @@ enum Route: Hashable {
         case .petition, .request: return .inbox
         case .ward, .wardRun, .wardFinding, .wardThreat: return .ward
         case .grants, .grant, .history, .people, .person, .records, .collection,
-             .usage, .usageCall, .forge, .forgeMission, .forgeSession, .settings: return .more
+             .principals, .principal, .goferKeys, .heraldKeys, .usage, .usageCall, .forge, .forgeMission, .forgeSession, .settings: return .more
         }
     }
 

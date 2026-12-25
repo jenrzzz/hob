@@ -46,6 +46,19 @@ struct Field: View {
     }
 }
 
+/// What hob's reviewers spent on a decision, and the way to their calls.
+struct DecidingCostRow: View {
+    let usage: DecidingCost?
+
+    var body: some View {
+        if let usage, usage.calls > 0, let ref = usage.ref {
+            NavigationLink(value: Route.usage(UsageQuery(period: "all", filters: ["ref": ref]))) { Field("Cost of deciding", usage.text) }
+        } else {
+            Field("Cost of deciding", usage?.text)
+        }
+    }
+}
+
 /// Pretty-printed JSON in a scrolling monospace block; hidden when empty.
 struct JSONBlock: View {
     let label: String

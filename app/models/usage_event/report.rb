@@ -145,8 +145,8 @@ class UsageEvent < ApplicationRecord
           Arel.sql("AVG(duration_ms) FILTER (WHERE status = 'success')"),
           Arel.sql("COUNT(*) FILTER (WHERE status = 'success' AND cost IS NULL)")
         )
-        { calls: calls, refused: refused, empty: empty, failed: failed, cost: cost.to_f, input_tokens: input, output_tokens: output,
-          cache_read_tokens: cache_read, avg_duration_ms: avg&.round, unpriced: unpriced }
+        { calls: calls, refused: refused, empty: empty, failed: failed, cost: cost.to_f, input_tokens: input.to_i, output_tokens: output.to_i,
+          cache_read_tokens: cache_read.to_i, avg_duration_ms: avg&.round, unpriced: unpriced }
       end
     end
 
@@ -257,7 +257,7 @@ class UsageEvent < ApplicationRecord
         Arel.sql("COALESCE(SUM(COALESCE((units->>'input_tokens')::bigint, 0) + COALESCE((units->>'output_tokens')::bigint, 0)), 0)"),
         Arel.sql("AVG(duration_ms)")
       ).map do |key, cost, calls, refused, failed, tokens, avg|
-        { key: key.presence, cost: cost.to_f, calls: calls, refused: refused, failed: failed, tokens: tokens,
+        { key: key.presence, cost: cost.to_f, calls: calls, refused: refused, failed: failed, tokens: tokens.to_i,
           avg_duration_ms: avg&.round }
       end
     end

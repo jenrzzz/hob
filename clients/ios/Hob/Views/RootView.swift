@@ -65,6 +65,11 @@ struct RootView: View {
         case .person(let id): PersonView(id: id)
         case .records: RecordsView()
         case .collection(let name): CollectionView(name: name)
+        case .usage(let query): UsageView(query: query)
+        case .usageCall(let id): UsageCallView(id: id)
+        case .forge: ForgeView()
+        case .forgeMission(let id): ForgeMissionView(id: id)
+        case .forgeSession(let mission, let item): ForgeSessionView(mission: mission, item: item)
         case .settings: SettingsView()
         }
     }

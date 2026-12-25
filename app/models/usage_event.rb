@@ -64,6 +64,12 @@ class UsageEvent < ApplicationRecord
 
   def failed? = %w[error rate_limited].include?(status)
 
+  # One line of the ledger, for the app.
+  def row_json
+    { id: id.to_s, at: created_at, operation: operation.presence, role: role, model: model, surface: surface, who: principal&.name, status: status,
+      tokens: tokens, cost: cost&.to_f, duration_ms: duration_ms, tools: tool_names, error: error&.truncate(200).presence }.compact
+  end
+
   # What hob spent on one thing: the reviewer's, steward's or claim check's
   # model calls carry the ref of the row they decided.
   def self.spent_on(ref)

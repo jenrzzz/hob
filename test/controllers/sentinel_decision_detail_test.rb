@@ -109,7 +109,7 @@ class SentinelDecisionDetailTest < ActionDispatch::IntegrationTest
     get "/v1/sentinel/requests/#{request.id}", headers: auth
     assert_equal "confirm", body.dig("grant", "effect")
     assert_equal({ "quote" => "yes do it", "status" => "spot_checked", "spot_checked" => true }, body["claim"])
-    assert_equal({ "calls" => 1, "cost" => 0.01 }, body["usage"])
+    assert_equal({ "calls" => 1, "cost" => 0.01, "ref" => request.ref }, body["usage"])
     assert_equal [ first.id ], body["related"].pluck("id")
 
     post "/v1/sentinel/requests/#{request.id}/decide", params: { decision: "deny", fabricated: true }, headers: auth, as: :json

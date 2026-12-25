@@ -181,7 +181,7 @@ replaces the last.
 the admin home page: the ward, model usage, missions, schedules, agents, open
 loops, your situation and the board (`GET /v1/dashboard`, `Dashboard`).
 **Ward** is the findings, and **More** the rest: grants, history, people,
-records, settings. A
+records, usage, the forge, settings. A
 notification opens its item in the tab it belongs to.
 
 ## Deciding
@@ -233,6 +233,7 @@ Hob/
   Config.swift          server URL in defaults, key in the keychain
   DashboardModels.swift the Overview's numbers
   HouseModels.swift     people and records
+  UsageModels.swift     model usage and the forge
   SentinelModels.swift  what a request would do, grants, history
   WardModels.swift      findings, runs, checks, threats
   Views/                Inbox, Overview, Ward and More (the tabs), and what they open

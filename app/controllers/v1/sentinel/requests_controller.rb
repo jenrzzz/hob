@@ -90,7 +90,7 @@ module V1
         grant = row.held_grant
         claim = row.authorization_claim
         {
-          surface: row.surface, context: ::Sentinel::DecisionContext.card(row), usage: UsageEvent.spent_on(row.ref).slice(:calls, :cost),
+          surface: row.surface, context: ::Sentinel::DecisionContext.card(row), usage: UsageEvent.spent_on(row.ref),
           grant: grant && { id: grant.id, effect: grant.effect, guidance: grant.guidance, bounds: grant.bounds }.compact,
           claim: claim && { quote: claim.quote, status: claim.status, spot_checked: claim.spot_checked? },
           related: row.related.includes(:decider).limit(10).map do |other|

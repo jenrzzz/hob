@@ -1,7 +1,5 @@
 <%= render "styles" %>
 <% e = @event %>
-<% visible = ->(realm) { realm.blank? || Current.clearance.blank? || Realm.rank_of(realm) <= Realm.rank_of(Current.clearance) } %>
-<% hidden_note = "Recorded at #{e.realm}, above your clearance (#{Current.clearance})." %>
 
 <p><%= link_to "← Usage", admin_usage_path %></p>
 <h1><code><%= e.operation.presence || "(no operation)" %></code> <%= usage_status(e) %></h1>
@@ -107,8 +105,8 @@
         <% end %>
       </div>
     <% end %>
-  <% elsif !visible.(e.realm) %>
-    <p class="muted"><%= hidden_note %></p>
+  <% elsif !@detail.visible? %>
+    <p class="muted"><%= @detail.hidden_note %></p>
   <% elsif e.status.in?(%w[error rate_limited]) && e.units.to_h["output_tokens"].to_i.zero? %>
     <p class="muted">No response: the call failed before one came back.</p>
   <% else %>
@@ -148,8 +146,8 @@
     <% else %>
       <%= render partial: "message", collection: messages %>
     <% end %>
-  <% elsif e.snapshot_digest.present? && !visible.(e.realm) %>
-    <p class="muted"><%= hidden_note %></p>
+  <% elsif e.snapshot_digest.present? && !@detail.visible? %>
+    <p class="muted"><%= @detail.hidden_note %></p>
   <% elsif e.operation.to_s.start_with?("memory.") || e.metadata.to_h.key?("texts") %>
     <p class="muted">An embedding of <%= pluralize(e.metadata.to_h["texts"].to_i, "text") %>; the texts aren't kept here.</p>
   <% else %>

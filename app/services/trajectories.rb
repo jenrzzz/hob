@@ -124,6 +124,18 @@ module Trajectories
     line.to_s.gsub(/\s+/, " ").strip.truncate(160)
   end
 
+  # A tool call's arguments with every long string in them cut.
+  def clip_values(value, limit = CLIP)
+    case value
+    when Hash then value.transform_values { |v| clip_values(v, limit) }
+    when Array then value.map { |v| clip_values(v, limit) }
+    when String
+      shown, more = clip(value, limit)
+      more.positive? ? "#{shown}\n… #{more} more characters" : shown
+    else value
+    end
+  end
+
   # -> [what a page shows of `text`, how many characters it left out]
   def clip(text, limit = CLIP)
     text = text.to_s

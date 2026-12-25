@@ -136,6 +136,14 @@ Rails.application.routes.draw do
     post "irc/seeds", to: "irc#plant"
     resources :prices, only: %i[index show update destroy], param: :model, constraints: { model: /[^\/]+/ }
     get "usage", to: "usage#show"
+    # The household's ledger and the forge's work, for a person to look through.
+    get "usage/report", to: "usage_calls#report"
+    get "usage/calls", to: "usage_calls#calls"
+    get "usage/calls/:id", to: "usage_calls#show"
+    get "forge", to: "forge#index"
+    get "forge/:id", to: "forge#show"
+    get "forge/:id/sessions/:session", to: "forge#steps"
+    get "forge/:id/sessions/:session/raw", to: "forge#raw"
     get "dashboard", to: "dashboard#show"
     # Who the household knows and what its agents keep, for a person to read
     # (and restore, and purge); agents ask the sentinel.

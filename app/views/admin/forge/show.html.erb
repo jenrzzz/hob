@@ -51,7 +51,7 @@
     </div>
     <% if @trajectories.size > 1 %>
       <p id="sessions">
-        <% @trajectories.each_with_index do |t, i| %><%= " · " if i.positive? %><%= link_to (t.side? ? t.path.split("/").last.delete_suffix(".jsonl") : "session #{t.session.first(8)}"), admin_forge_mission_path(@mission, session: t.id), class: ("current" if t.id == @trajectory.id) %><% if t.attempt != @mission.attempts %> <span class="muted">(attempt <%= t.attempt %>)</span><% end %><% end %>
+        <% @trajectories.each_with_index do |t, i| %><%= " · " if i.positive? %><%= link_to ForgeWork.session_name(t), admin_forge_mission_path(@mission, session: t.id), class: ("current" if t.id == @trajectory.id) %><% if t.attempt != @mission.attempts %> <span class="muted">(attempt <%= t.attempt %>)</span><% end %><% end %>
       </p>
     <% end %>
 

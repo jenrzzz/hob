@@ -63,7 +63,7 @@ struct PetitionView: View {
                 Field("Action", [petition.action, petition.recommendation.map { "(recommended \($0))" }].compactMap { $0 }.joined(separator: " "))
                 Field("Rationale", petition.rationale)
                 Field("Decided by", [petition.decidedBy, petition.decider].compactMap { $0 }.joined(separator: " · "))
-                Field("Cost of deciding", petition.usage?.text)
+                DecidingCostRow(usage: petition.usage)
                 if let review = petition.review, !review.isEmpty {
                     DisclosureGroup("Steward's notes") { JSONBlock("Review", review) }
                 }

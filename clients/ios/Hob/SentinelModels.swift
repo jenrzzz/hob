@@ -57,6 +57,8 @@ struct AuthorizationClaim: Codable, Hashable {
 struct DecidingCost: Codable, Hashable {
     let calls: Int
     let cost: Double
+    /// What to filter usage by to see them. Absent from an older hob.
+    var ref: String?
 
     var text: String {
         guard calls > 0 else { return "No model calls" }

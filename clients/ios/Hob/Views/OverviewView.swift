@@ -97,21 +97,25 @@ struct OverviewView: View {
     private func usage(_ usage: Dashboard.Usage) -> some View {
         Section("Model usage") {
             ForEach(usage.periods) { period in
-                VStack(alignment: .leading, spacing: 2) {
-                    LabeledContent(period.label, value: Money.text(period.cost) + (period.priced ? "" : "+"))
-                    Text([calls(period.calls), "\(compact(period.inputTokens)) in, \(compact(period.outputTokens)) out",
-                          period.failed > 0 ? "\(period.failed.formatted()) failed" : nil].compactMap { $0 }.joined(separator: " · "))
-                        .font(.caption).foregroundStyle(.secondary)
+                NavigationLink(value: Route.usage(UsageQuery(period: period.period))) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        LabeledContent(period.label, value: Money.text(period.cost) + (period.priced ? "" : "+"))
+                        Text([calls(period.calls), "\(compact(period.inputTokens)) in, \(compact(period.outputTokens)) out",
+                              period.failed > 0 ? "\(period.failed.formatted()) failed" : nil].compactMap { $0 }.joined(separator: " · "))
+                            .font(.caption).foregroundStyle(.secondary)
+                    }
                 }
             }
             if !usage.models.isEmpty {
                 DisclosureGroup("By model, 30 days") {
                     ForEach(usage.models) { model in
-                        LabeledContent {
-                            Text(Money.text(model.cost))
-                        } label: {
-                            Text(model.model).font(.subheadline)
-                            Text(calls(model.calls))
+                        NavigationLink(value: Route.usage(UsageQuery(period: "30d", filters: ["model": model.model == "—" ? "none" : model.model]))) {
+                            LabeledContent {
+                                Text(Money.text(model.cost))
+                            } label: {
+                                Text(model.model).font(.subheadline)
+                                Text(calls(model.calls))
+                            }
                         }
                     }
                 }
@@ -119,8 +123,10 @@ struct OverviewView: View {
             if !usage.errors.isEmpty {
                 DisclosureGroup("Failures, last 24 hours") {
                     ForEach(usage.errors) { failure in
-                        row([words(failure.status), failure.model].compactMap { $0 }.joined(separator: " · "),
-                            [failure.surface, ago(failure.createdAt), failure.error].compactMap { $0 }.joined(separator: " · "))
+                        NavigationLink(value: Route.usageCall(failure.id)) {
+                            row([words(failure.status), failure.model].compactMap { $0 }.joined(separator: " · "),
+                                [failure.surface, ago(failure.createdAt), failure.error].compactMap { $0 }.joined(separator: " · "))
+                        }
                     }
                 }
             }
@@ -131,17 +137,24 @@ struct OverviewView: View {
         Section("Missions") {
             Stats(items: [("queued", missions.counts["queued"] ?? 0), ("in hand", missions.counts["leased"] ?? 0), ("done", missions.counts["completed"] ?? 0)])
             ForEach(missions.open) { mission in
-                row(mission.title, [mission.status == "leased" ? "working" : "queued", mission.assignee, ago(mission.at),
-                                    mission.attempts > 1 ? "try \(mission.attempts)" : nil].compactMap { $0 }.joined(separator: " · "))
+                missionRow(mission, [mission.status == "leased" ? "working" : "queued", mission.assignee, ago(mission.at),
+                                     mission.attempts > 1 ? "try \(mission.attempts)" : nil])
             }
             if !missions.failed.isEmpty {
                 DisclosureGroup("Failed this week") {
                     ForEach(missions.failed) { mission in
-                        row(mission.title, [mission.assignee, ago(mission.at), mission.error].compactMap { $0 }.joined(separator: " · "))
+                        missionRow(mission, [mission.assignee, ago(mission.at), mission.error])
                     }
                 }
             }
         }
+    }
+
+    /// The forge's missions have a page; the others are only what this says.
+    @ViewBuilder
+    private func missionRow(_ mission: Dashboard.Missions.Row, _ detail: [String?]) -> some View {
+        let text = row(mission.title, detail.compactMap { $0 }.joined(separator: " · "))
+        if mission.forge == true { NavigationLink(value: Route.forgeMission(mission.id)) { text } } else { text }
     }
 
     private func sentinel(_ sentinel: Dashboard.Sentinel) -> some View {

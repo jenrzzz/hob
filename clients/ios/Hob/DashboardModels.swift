@@ -118,6 +118,8 @@ struct Dashboard: Decodable {
             let status: String
             let attempts: Int
             var error: String?
+            /// The forge's own, with a page of its own. Absent from an older hob.
+            var forge: Bool?
             let at: Date
         }
     }

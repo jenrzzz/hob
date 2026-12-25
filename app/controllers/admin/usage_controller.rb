@@ -22,32 +22,19 @@ module Admin
 
     def show
       @event = UsageEvent.includes(:principal).find(params[:id])
-      @payload = @event.payload
-      @snapshot = @event.snapshot_digest && PromptSnapshot.find_by(digest: @event.snapshot_digest)
-      @conversation = @event.conversation_id && Conversation.find_by(id: @event.conversation_id)
-      # A dream's prompt and replies are hers (DreamDoor); the admin shows that it ran and what it cost.
-      @snapshot = @payload = nil if DreamDoor.conversation?(@conversation)
-      @tool_results = tool_results
-      # Same prompt, more than one attempt: a structured retry or a fallback.
-      @attempts = @event.snapshot_digest ? UsageEvent.where(snapshot_digest: @event.snapshot_digest).order(:created_at, :id).to_a : []
-      @related = @event.ref.present? ? UsageEvent.where(ref: @event.ref).recent.limit(40).to_a : []
+      @detail = UsageEvent::Detail.new(@event)
+      @payload = @detail.payload
+      @snapshot = @detail.snapshot
+      @conversation = @detail.conversation
+      @tool_results = @detail.tool_results
+      @attempts = @detail.attempts
+      @related = @detail.related
     end
 
     private
 
     def distinct(column)
       UsageEvent.where(created_at: 90.days.ago..).where.not(column => [ nil, "" ]).distinct.order(column).pluck(column)
-    end
-
-    # The answers to this call's tool calls, from the conversation's DAG:
-    # tool_call_id -> tool_result node. Native tools answered in the same
-    # request; a client's answer arrives with its next one.
-    def tool_results
-      ids = Array(@payload&.tool_calls).filter_map { |c| c["id"] }
-      return {} if ids.empty? || @conversation.nil?
-
-      @conversation.message_nodes.where(kind: "tool_result").where("meta->>'tool_call_id' IN (?)", ids)
-                   .index_by { |n| n.meta["tool_call_id"] }
     end
   end
 end

@@ -68,7 +68,7 @@ module V1
         return {} if Current.principal.agent?
 
         held = row.held_grant
-        { surface: row.surface, usage: UsageEvent.spent_on(row.ref).slice(:calls, :cost),
+        { surface: row.surface, usage: UsageEvent.spent_on(row.ref),
           held: held && { id: held.id, effect: held.effect, guidance: held.guidance, constraints: held.constraints.presence, bounds: held.bounds }.compact }.compact
       end
 

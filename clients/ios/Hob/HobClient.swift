@@ -127,6 +127,39 @@ struct HobClient: Sendable {
         try await send("/v1/records/r/\(id)/purge", body: Empty())
     }
 
+    // MARK: Usage and the forge
+
+    func usageReport(_ query: UsageQuery) async throws -> UsageReport {
+        try await get("/v1/usage/report", query: query.items)
+    }
+
+    func usageCalls(_ query: UsageQuery, before: String?) async throws -> UsageCalls {
+        try await get("/v1/usage/calls", query: query.items + (before.map { [URLQueryItem(name: "before", value: $0)] } ?? []))
+    }
+
+    func usageCall(_ id: String) async throws -> UsageCallDetail {
+        try await get("/v1/usage/calls/\(id)")
+    }
+
+    func forge(kind: String, status: String, before: String?) async throws -> ForgeList {
+        let items = [URLQueryItem(name: "kind", value: kind), URLQueryItem(name: "status", value: status), URLQueryItem(name: "before", value: before)]
+        return try await get("/v1/forge", query: items.filter { !($0.value ?? "").isEmpty })
+    }
+
+    func forgeMission(_ id: String) async throws -> ForgeMissionDetail {
+        try await get("/v1/forge/\(id)")
+    }
+
+    func forgeSteps(mission: String, session: String, from: Int) async throws -> ForgeSteps {
+        try await get("/v1/forge/\(mission)/sessions/\(session)", query: [URLQueryItem(name: "from", value: String(from))])
+    }
+
+    func forgeSessionFile(mission: String, session: String) async throws -> Data {
+        var request = build("/v1/forge/\(mission)/sessions/\(session)/raw")
+        request.timeoutInterval = 120
+        return try await data(for: request)
+    }
+
     // MARK: Ward
 
     func wardStatus() async throws -> WardStatus {

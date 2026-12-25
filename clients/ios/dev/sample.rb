@@ -160,6 +160,25 @@ Clearance.with("intimate") do
                        status: i % 13 == 5 ? "error" : "success", error: ("overloaded" if i % 13 == 5), cost: 0.013 * (i + 1),
                        units: { "input_tokens" => 1800 * (i + 1), "output_tokens" => 90 * (i + 1) }, created_at: (i * 9).hours.ago)
   end
+  # A failure today, a call that says what it saw and did, and a forge mission with its session
+  UsageEvent.create!(role: "chat-default", operation: "chat", surface: "muse", model: "sample-small", provider: "sample", status: "rate_limited", error: "Too many requests", created_at: 2.hours.ago)
+  UsagePayload.where.missing(:usage_event).delete_all
+  UsageEvent.record(principal_id: agents.fetch("muse").id, role: "chat-default", operation: "mail.sort", surface: "muse", model: "sample-large", provider: "sample", status: "success", cost: 0.0123, realm: "household",
+                    duration_ms: 2300, stop_reason: "tool_use", tool_names: %w[mail.search], ref: "sample/mail", units: { "input_tokens" => 2100, "output_tokens" => 120, "cache_read_tokens" => 900 },
+                    payload: { request: { "system" => "You sort the household's mail.", "messages" => [ { "role" => "user", "content" => "Is there anything from the library?" } ], "tools" => [ { "name" => "mail.search" } ] },
+                               response: { "content" => "I'll look.", "tool_calls" => [ { "id" => "t1", "name" => "mail.search", "arguments" => { "from" => "library" } } ] } })
+  Mission.where("payload->>'kind' LIKE 'forge.%'").where(title: [ "Commission: a tide clock", "Upkeep: hob" ]).destroy_all
+  clock = Mission.create!(assignee: agents.fetch("muse"), title: "Commission: a tide clock", realm: "household", payload: { "kind" => "forge.commission", "brief" => "A page that shows the next high tide." })
+  clock.update_columns(status: "completed", leased_at: 14.minutes.ago, result: { "summary" => "Built the tide clock and opened a pull request.", "cost" => 1.84, "pull_request" => "https://example.com/pull/1", "tests" => "12 passed" })
+  said = ->(*blocks) { { "type" => "assistant", "message" => { "content" => blocks } } }
+  session = [ { "type" => "user", "message" => { "content" => "Build a page that shows the next high tide." } }, said.({ "type" => "thinking", "thinking" => "Where do tides come from?" }),
+              said.({ "type" => "text", "text" => "I'll look at what is here first." }, { "type" => "tool_use", "id" => "a", "name" => "Bash", "input" => { "command" => "ls app/views" } }),
+              { "type" => "user", "message" => { "content" => [ { "type" => "tool_result", "tool_use_id" => "a", "content" => "clock.html\ntide.html" } ] } },
+              said.({ "type" => "tool_use", "id" => "b", "name" => "Bash", "input" => { "command" => "bin/test" } }),
+              { "type" => "user", "message" => { "content" => [ { "type" => "tool_result", "tool_use_id" => "b", "content" => "1 failed", "is_error" => true } ] } }, { "type" => "mode" } ]
+  session += Array.new(120) { |i| said.({ "type" => "text", "text" => "Step #{i + 1}." }) }
+  Trajectories.store!(clock, Forge::Trajectory.gzip({ "format" => 1, "sessions" => [ { "session" => "5a3p1e00", "path" => "5a3p1e00.jsonl", "jsonl" => session.map { |l| "#{l.to_json}\n" }.join } ] }.to_json))
+  Mission.create!(assignee: agents.fetch("skipsy"), title: "Upkeep: hob", realm: "household", payload: { "kind" => "forge.upkeep" })
   BoardPost.delete_all
   BoardPost.create!(thread_id: "sample", thread_slug: "garden", thread_topic: "The garden", realm: "household", surface: "sample",
                     sender_agent: agents.fetch("muse"), body: "Frost tonight: I have asked skipsy to remind someone to bring the lemons in.")

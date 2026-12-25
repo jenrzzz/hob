@@ -63,7 +63,7 @@ struct RequestView: View {
                 Field("Decision", request.decision)
                 Field("Rationale", request.rationale)
                 Field("Decided by", [request.decidedBy, request.decider].compactMap { $0 }.joined(separator: " · "))
-                Field("Cost of deciding", request.usage?.text)
+                DecidingCostRow(usage: request.usage)
                 if let review = request.review, !review.isEmpty {
                     DisclosureGroup("Reviewer's notes") { JSONBlock("Review", review) }
                 }

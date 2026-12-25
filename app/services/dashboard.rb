@@ -105,11 +105,11 @@ class Dashboard
         { label: label, period: PERIODS.fetch(label), failed: u[:calls] - u[:by_status]["success"].to_i }.merge(u.slice(:calls, :input_tokens, :output_tokens, :cost, :priced))
       end,
       models: d[:models].map { |model, calls, cost| { model: model || "—", calls: calls, cost: cost.to_f } },
-      errors: d[:usage_errors].map { |e| { id: e.id, status: e.status, model: e.model, surface: e.surface, error: e.error&.truncate(200), created_at: e.created_at }.compact } }
+      errors: d[:usage_errors].map { |e| { id: e.id.to_s, status: e.status, model: e.model, surface: e.surface, error: e.error&.truncate(200), created_at: e.created_at }.compact } }
   end
 
   def missions_json(d)
-    row = ->(m) { { id: m.id, title: m.title, assignee: m.assignee.name, status: m.status, attempts: m.attempts, error: m.error&.truncate(200) }.compact }
+    row = ->(m) { { id: m.id, title: m.title, assignee: m.assignee.name, status: m.status, attempts: m.attempts, error: m.error&.truncate(200), forge: ForgeWork.forge?(m) }.compact }
     { counts: d[:missions], open: d[:open_missions].map { |m| row.(m).merge(at: m.leased_at || m.created_at) },
       failed: d[:failed_missions].map { |m| row.(m).merge(at: m.updated_at) } }
   end

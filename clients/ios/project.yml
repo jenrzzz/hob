@@ -113,6 +113,7 @@ targets:
       - path: Hob/SentinelModels.swift
       - path: Hob/DashboardModels.swift
       - path: Hob/HouseModels.swift
+      - path: Hob/UsageModels.swift
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: place.amber.hob.share

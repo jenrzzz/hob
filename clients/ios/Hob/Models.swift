@@ -84,7 +84,7 @@ enum JSONValue: Codable, Hashable {
     var pretty: String {
         if case .string(let value) = self { return value }
         guard JSONSerialization.isValidJSONObject(any) || !(self.isContainer),
-              let data = try? JSONSerialization.data(withJSONObject: any, options: [.prettyPrinted, .sortedKeys, .fragmentsAllowed]),
+              let data = try? JSONSerialization.data(withJSONObject: any, options: [.prettyPrinted, .sortedKeys, .fragmentsAllowed, .withoutEscapingSlashes]),
               let text = String(data: data, encoding: .utf8)
         else { return "\(any)" }
         return text
@@ -276,6 +276,11 @@ enum Route: Hashable {
     case person(String)
     case records
     case collection(String)
+    case usage(UsageQuery)
+    case usageCall(String)
+    case forge
+    case forgeMission(String)
+    case forgeSession(mission: String, session: ForgeSession)
     case settings
 
     /// The tab it opens in, from a notification or a link.
@@ -283,7 +288,8 @@ enum Route: Hashable {
         switch self {
         case .petition, .request: return .inbox
         case .ward, .wardRun, .wardFinding, .wardThreat: return .ward
-        case .grants, .grant, .history, .people, .person, .records, .collection, .settings: return .more
+        case .grants, .grant, .history, .people, .person, .records, .collection,
+             .usage, .usageCall, .forge, .forgeMission, .forgeSession, .settings: return .more
         }
     }
 

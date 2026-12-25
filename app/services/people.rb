@@ -51,6 +51,17 @@ module People
   HANDLE_ATTRIBUTES = %w[person handle kind label reason].freeze
   MERGE_ATTRIBUTES = %w[into from reason].freeze
   DISMISS_ATTRIBUTES = %w[loop reason never_again].freeze
+  REVISE_ATTRIBUTES = %w[loop summary kind until].freeze
+  SETTLE_ATTRIBUTES = %w[loop how note].freeze
+  # How a person says a loop was settled, as the event that closes it. Only
+  # `done` is not contact, so it says nothing about how often they are in touch.
+  SETTLED = {
+    "done" => { "kind" => "note" },
+    "replied" => { "kind" => "replied", "direction" => "outbound", "channel" => "other" },
+    "answered" => { "kind" => "replied", "direction" => "inbound", "channel" => "other" },
+    "called" => { "kind" => "called", "direction" => "outbound", "channel" => "call" },
+    "met" => { "kind" => "met", "direction" => "mutual", "channel" => "in_person" }
+  }.freeze
   CLASSIFY_ATTRIBUTES = %w[person as reason].freeze
   CLASSES = %w[service person].freeze
   LOOP_STATES = %w[open snoozed closed dismissed all].freeze
@@ -302,6 +313,51 @@ module People
 
     loop.update!(snoozed_until: time)
     { "loop" => loop.as_json }
+  end
+
+  # A person's correction to an open loop: its words, what kind it is, or
+  # when to bring it back (`until`, as snooze has it). What a loop says and is
+  # goes in the log too, since the loop itself keeps only the latest. A
+  # message left unanswered is a fact of the log, not a matter of opinion:
+  # nothing becomes or stops being one here. A new message rewords it.
+  def revise(attrs, by:)
+    attrs = known!(attrs, REVISE_ATTRIBUTES, "attribute")
+    loop = loop!(attrs["loop"])
+    raise Invalid, "only an open loop can be changed; #{loop.id} is #{loop.state}" unless loop.state == "open"
+
+    PeopleLoop.transaction do
+      loop.summary = summary!(attrs["summary"]) if attrs.key?("summary")
+      loop.kind = choice!(attrs["kind"], PeopleLoop::KINDS, "kind") if attrs.key?("kind")
+      if loop.kind_changed? && loop.kind_change.include?("unanswered_inbound")
+        raise Invalid, "a message is unanswered or it is not: close or dismiss that loop, and record another"
+      end
+
+      if loop.changed?
+        loop.save!
+        PeopleEvent.create!(person: loop.person, group: loop.group, at: Time.current, kind: "note",
+                            summary: [ "loop is now #{loop.kind.tr('_', ' ')}", loop.summary ].compact.join(": ").truncate(PeopleEvent::SUMMARY_LIMIT),
+                            source_kind: by.principal&.trusted? ? "dictated" : "agent", source_ref: "loop:#{loop.id}",
+                            principal: loop.principal, recorded_by: by.principal, surface: by.surface,
+                            sentinel_request_id: by.request_id, realm: loop.realm)
+      end
+      snooze({ "loop" => loop.id, "until" => attrs["until"] }, by: by) if attrs.key?("until")
+      { "loop" => loop.reload.as_json }
+    end
+  end
+
+  # An open loop, settled in a way hob did not see: closed by an event saying
+  # how (SETTLED), in the loop's realm and on the side of whoever's it is.
+  def settle(attrs, by:)
+    attrs = known!(attrs, SETTLE_ATTRIBUTES, "attribute")
+    loop = loop!(attrs["loop"])
+    how = choice!(attrs["how"], SETTLED.keys, "how")
+    subject = loop.person || loop.group
+    summary = summary!(attrs["note"]) || [ how, loop.summary ].compact.join(": ").truncate(PeopleEvent::SUMMARY_LIMIT)
+    record(SETTLED.fetch(how).merge(
+      (loop.person ? "person" : "group") => subject.id, "summary" => summary, "closes" => [ loop.id ],
+      "realm" => higher(loop.realm, subject.realm), "whose" => loop.principal&.name, "source_ref" => "loop:#{loop.id}"
+    ), by: by)
+    { "loop" => loop.reload.as_json }
   end
 
   # Give a known person another handle. Person-confirmed: a handle on the

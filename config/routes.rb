@@ -167,6 +167,9 @@ Rails.application.routes.draw do
     get "people", to: "people#index"
     get "people/loops", to: "people#loops"
     post "people/import", to: "people#import"
+    patch "people/loops/:id", to: "people#revise"
+    post "people/loops/:id/settle", to: "people#settle"
+    post "people/loops/:id/dismiss", to: "people#dismiss"
     get "people/:id", to: "people#show", constraints: { id: %r{[^/]+} }
     scope "records", controller: "records" do
       get "/", action: :index

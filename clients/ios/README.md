@@ -230,6 +230,15 @@ always reports. Forgetting the key, or signing in as someone else, turns it
 all off. Health never tells an app that reading was refused: it looks like no
 data.
 
+## Open loops
+
+Tapping an open loop, under **People** or on someone's page, opens it. Reword
+it or correct its kind and **Save**; hide it until a day, or wake it; **Close**
+it, saying how it was settled; or **Dismiss** it as never having been one,
+and, for a message, stop that sender's address from opening any more. A
+snoozed loop leaves the People list but stays on the person's page.
+[PEOPLE.md](../../PEOPLE.md), "Loop", has what each does.
+
 ## Contacts
 
 **More → People → Import contacts** (the button at the top) lists everyone in

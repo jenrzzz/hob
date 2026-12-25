@@ -14,11 +14,7 @@ struct PeopleView: View {
             if search.isEmpty, let loops, !loops.loops.isEmpty {
                 Section("Open loops (\(loops.matched))") {
                     ForEach(loops.loops) { loop in
-                        if let person = loop.person {
-                            NavigationLink(value: Route.person(person.id)) { LoopRow(loop: loop, named: true) }
-                        } else {
-                            LoopRow(loop: loop, named: true)
-                        }
+                        NavigationLink(value: Route.loop(loop)) { LoopRow(loop: loop, named: true) }
                     }
                 }
             }
@@ -156,7 +152,9 @@ struct PersonView: View {
                 }
             }
             if !brief.openLoops.isEmpty {
-                Section("Open loops") { ForEach(brief.openLoops) { LoopRow(loop: $0) } }
+                Section("Open loops") { 
+                    ForEach(brief.openLoops) { loop in NavigationLink(value: Route.loop(loop)) { LoopRow(loop: loop) } }
+                }
             }
             if !brief.notes.isEmpty {
                 Section("Notes") {

@@ -63,6 +63,7 @@ struct RootView: View {
         case .history: HistoryView()
         case .people: PeopleView()
         case .contacts: ContactsView()
+        case .loop(let loop): LoopView(loop: loop)
         case .person(let id): PersonView(id: id)
         case .records: RecordsView()
         case .health: HealthView()

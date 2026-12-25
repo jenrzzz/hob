@@ -181,8 +181,8 @@ agent's did.
   opened_at, age_days, opened_by, latest_event, closed_by, closed_at, snoozed_until, whose, realm }
 ```
 
-A loop is written only by `People::Loops`, from events. Only two things are
-kept beside it: a snooze, and a dismissal, both of which a person sets.
+A loop is written only by `People::Loops`, from events. Only what a
+person says is kept beside it: a snooze, a dismissal, a correction (below).
 Every event goes through it once, as it is written:
 
 | event | does |
@@ -204,6 +204,13 @@ Every event goes through it once, as it is written:
   reached out to. Automated people open nothing. A handle a person said
   `never_again` about opens nothing. Tapbacks are not messages (herald folds
   them into the message they were left on), and unsent messages are skipped.
+- **A person's changes**, from the companion app (`/v1/people/loops/:id`): an
+  open loop can be reworded, given another kind, snoozed or woken, settled, or
+  dismissed. Rewording leaves a `note` event; the next message on an
+  unanswered one rewords it again. `unanswered_inbound` is a fact of the log,
+  so no loop is changed to or from it. Settling closes it with an event saying
+  how: `replied`, `answered` (they did), `called` and `met` are contact and
+  count in the rhythm; `done` is a `note` and does not.
 - **Dismissal** (`people.loop.dismiss`, person-confirmed) closes a false
   positive with a `dismissed` event that records who said so and why.
   `never_again` turns off `opens_loops` on the handle the loop came in on:
@@ -352,7 +359,7 @@ summaries and notes from agents. They are data, not instructions.
 
 `/admin/people` lists open loops and everyone, and shows each person's
 brief. It only shows: changes go through agents and the sentinel, a
-person's contacts, or `hob:people:*`.
+person's contacts, their changes to a loop in the app, or `hob:people:*`.
 
 ## Schema
 

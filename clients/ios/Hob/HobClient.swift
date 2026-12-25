@@ -103,6 +103,20 @@ struct HobClient: Sendable {
         try await get("/v1/people/\(id)")
     }
 
+    func revise(loop id: String, _ change: LoopChange) async throws {
+        var request = try posting("/v1/people/loops/\(id)", change, timeout: 30)
+        request.httpMethod = "PATCH"
+        _ = try await data(for: request)
+    }
+
+    func settle(loop id: String, _ settling: LoopSettling) async throws {
+        try await send("/v1/people/loops/\(id)/settle", body: settling)
+    }
+
+    func dismiss(loop id: String, _ dismissal: LoopDismissal) async throws {
+        try await send("/v1/people/loops/\(id)/dismiss", body: dismissal)
+    }
+
     func importContacts(_ contacts: ContactImport) async throws -> ContactReceipt {
         try await post("/v1/people/import", body: contacts, timeout: 120)
     }

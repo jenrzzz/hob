@@ -4,7 +4,8 @@
 # `latest_event`, and it closes on one. Its age runs from `opened_at`, the
 # first event of the silence. A person's snooze (`snoozed_until`) hides it
 # from default reads for a while; a dismissal closes it as a false positive,
-# with an event saying so.
+# with an event saying so. A person may also reword one or correct its kind
+# (People.revise).
 class PeopleLoop < ApplicationRecord
   KINDS = %w[unanswered_inbound owed_reply owed_action awaiting_them].freeze
   STATES = %w[open closed dismissed].freeze

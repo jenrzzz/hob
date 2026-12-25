@@ -117,6 +117,39 @@ struct PersonBrief: Decodable {
     }
 }
 
+/// A change to an open loop: only what is set is sent.
+struct LoopChange: Encodable {
+    var summary: String?
+    var kind: String?
+    /// When to bring it back.
+    var until: Until?
+
+    enum Until: Encodable {
+        /// When that day begins on this phone, wherever the household is.
+        case day(Date)
+        case now
+
+        func encode(to encoder: Encoder) throws {
+            var container = encoder.singleValueContainer()
+            switch self {
+            case .day(let day): try container.encode(ISO8601DateFormatter().string(from: Calendar.current.startOfDay(for: day)))
+            case .now: try container.encodeNil()
+            }
+        }
+    }
+}
+
+/// How a loop was settled where hob could not see (People::SETTLED).
+struct LoopSettling: Encodable {
+    let how: String
+    var note: String?
+}
+
+struct LoopDismissal: Encodable {
+    let reason: String
+    let neverAgain: Bool
+}
+
 /// Cards from the phone's contacts, for hob to make people of (People::Cards).
 struct ContactImport: Encodable {
     /// hob's most in one request.

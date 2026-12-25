@@ -139,6 +139,9 @@ The native set ships with hob (`Sentinel::Native.sync!` in seeds):
 | `ward.threat.note` | act | add evidence or context to a threat's history; `indicator: true` resets an actor watch; `personal` tier |
 | `ward.threat.accept_risk` | act | accept a threat as a known risk, with a reason; re-surfaces every review period; only a person approves |
 | `ward.threat.standdown` | act | end an actor threat's watch early; only a person approves |
+| `oidc.clients` | read | the apps that sign in through the household's OIDC provider ([OIDC.md](OIDC.md)), and the groups one can be limited to; `personal` tier |
+| `oidc.client.provision` | act | give an app sign-in: make or change its client and set it on the app in Coolify; only a person approves |
+| `oidc.client.rotate` | act | replace the secret an app signs in with; only a person approves |
 | `hob.capability.search` | read | keyword search over the capability catalog — name, description, kind, realm, and whether the caller may petition for each — filtered to the caller's clearance |
 | `browse.open` | act | a tab in one of the household's real browsers ([BROWSE.md](BROWSE.md)), at a URL, for a stated goal: the request policy judges |
 | `browse.act` | act | one step (click, type, navigate, read, ...) in a session the agent opened; bound to that session's goal |
@@ -343,7 +346,8 @@ glob | *) → effect`, plus constraints, limits, and guidance.
 whose handler says `requires_person` (`records.collection.create`,
 `.collection.update`, `.delete`, and `.collection.delete`: RECORDS.md;
 `people.merge`, `people.handle.add`, and `people.loop.dismiss`: PEOPLE.md;
-`ward.threat.accept_risk` and `ward.threat.standdown`: THREATS.md)
+`ward.threat.accept_risk` and `ward.threat.standdown`: THREATS.md;
+`oidc.client.provision` and `oidc.client.rotate`: OIDC.md)
 is held for a person under any rule that would `allow` or `review` it, a
 `*` among them; a rule naming one exactly may only `confirm` or `deny`
 it, and the steward grants it at `confirm` whatever it was asked for.

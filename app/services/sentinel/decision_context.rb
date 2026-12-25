@@ -77,6 +77,27 @@ module Sentinel
       { threat: WardThreat.find_by(id: request.arguments["threat"].to_s) }
     end
 
+    # An oidc.client.* request (OIDC.md), from its arguments alone: a page
+    # that lists what is waiting should not wait on the provider. nil for
+    # anything else.
+    def oidc(request)
+      return nil unless request.capability.name.start_with?("oidc.client.")
+
+      args = request.arguments
+      prefix = args["env_prefix"]
+      if request.capability.name == "oidc.client.rotate"
+        return { "Client" => args["client"], "Gives the new secret to" => "#{args['app']}, as #{prefix}_CLIENT_SECRET, and restarts it",
+                 "Then" => "Every older secret of this client stops working, wherever else it is used", "Why" => args["reason"] }
+      end
+
+      unsaid = args["update"] ? "unchanged" : "not said; allowing this would fail"
+      who = if args["everyone"] then "EVERYONE with an account" else Array(args["groups"]).join(", ").presence || unsaid end
+      { (args["update"] ? "Changes client" : "New client") => [ args["client"], args["name"] ].compact.join(" · "), "Who may sign in" => who,
+        "Sends sign-ins to" => Array(args["callbacks"]).join("\n").presence || unsaid,
+        "Sets on #{args['app']}" => %w[ISSUER CLIENT_ID CLIENT_SECRET].map { |suffix| "#{prefix}_#{suffix}" }.join(", "),
+        "Then" => "#{args['app']} restarts", "Why" => args["reason"] }
+    end
+
     # A hob.mail.send_files request: the message as it would send, and for
     # each attachment its own facts and, for bytes a browser can preview
     # inline, a thumbnail built from them. Never the raw base64. nil for
@@ -109,6 +130,7 @@ module Sentinel
       elsif (context = records(request)) then records_card(request, context)
       elsif (context = people(request)) then people_card(request, context)
       elsif (context = ward_threat(request)) then ward_threat_card(request, context)
+      elsif (context = oidc(request)) then build_card(facts: context.to_a)
       end
     end
 

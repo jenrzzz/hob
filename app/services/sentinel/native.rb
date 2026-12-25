@@ -143,7 +143,10 @@ module Sentinel
       "metrics_read" => "Sentinel::Native::MetricsRead",
       "metrics_record" => "Sentinel::Native::MetricsRecord",
       "metrics_define" => "Sentinel::Native::MetricsDefine",
-      "metrics_delete" => "Sentinel::Native::MetricsDelete"
+      "metrics_delete" => "Sentinel::Native::MetricsDelete",
+      "oidc_clients" => "Sentinel::Native::OidcClientsList",
+      "oidc_client_provision" => "Sentinel::Native::OidcClientProvision",
+      "oidc_client_rotate" => "Sentinel::Native::OidcClientRotate"
     }.freeze
 
     # Images a handler hands back (KVM.md: a console's screen) ride under

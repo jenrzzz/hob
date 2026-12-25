@@ -17,6 +17,8 @@
     <%= render "people_context", request: r, context: people %>
   <% elsif (ward_threat = ward_threat_context(r)) %>
     <%= render "ward_threat_context", request: r, context: ward_threat %>
+  <% elsif (oidc = oidc_context(r)) %>
+    <%= render "oidc_context", context: oidc %>
   <% elsif (mail_send_files = mail_send_files_context(r)) %>
     <%= render "mail_send_files_context", request: r, context: mail_send_files %>
   <% elsif (cast_segment = cast_segment_context(r)) %>

@@ -24,6 +24,12 @@ class Provision
       Array(@transport.call(:get, "/applications", nil))
     end
 
+    # An app's variables, name to value. The value is nil where Coolify won't
+    # show it to this token.
+    def env(uuid)
+      Array(@transport.call(:get, "/applications/#{uuid}/envs", nil)).reject { |e| e["is_preview"] }.to_h { |e| e.values_at("key", "value") }
+    end
+
     # Coolify's env endpoint is POST for a new key and PATCH for an existing
     # one. `secret` names keys whose value the UI should stop showing. What
     # hob pushes is for the running app, never the image: a variable Coolify

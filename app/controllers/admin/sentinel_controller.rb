@@ -3,7 +3,7 @@ module Admin
   # requests and petitions waiting on a person, and deciding them.
   class SentinelController < BaseController
     helper_method :existing_grant, :records_context, :people_context, :mail_send_files_context, :ward_threat_context,
-                  :cast_segment_context, :history_filters
+                  :cast_segment_context, :oidc_context, :history_filters
 
     HISTORY_PAGE = ::Sentinel::History::PAGE
 
@@ -45,6 +45,7 @@ module Admin
     def records_context(request) = ::Sentinel::DecisionContext.records(request)
     def people_context(request) = ::Sentinel::DecisionContext.people(request)
     def ward_threat_context(request) = ::Sentinel::DecisionContext.ward_threat(request)
+    def oidc_context(request) = ::Sentinel::DecisionContext.oidc(request)
     def mail_send_files_context(request) = ::Sentinel::DecisionContext.mail_send_files(request)
     def cast_segment_context(request) = ::Sentinel::DecisionContext.cast_segment(request)
 

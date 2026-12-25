@@ -1,0 +1,7 @@
+<%# An oidc.client.* request (OIDC.md). An agent wrote these: escaped, never html_safe. %>
+<dl class="facts">
+  <% context.each do |label, value| %>
+    <% next if value.blank? %>
+    <dt><%= label %></dt><dd><%= safe_join(value.to_s.split("\n"), tag.br) %></dd>
+  <% end %>
+</dl>

@@ -52,6 +52,23 @@ class AdminSentinelControllerTest < ActionDispatch::IntegrationTest
     assert_select ".flash.alert", /not pending/
   end
 
+  test "a held oidc.client.provision shows who, where, and which app, escaped" do
+    skipsy, token = agent("skipsy", clearance: "personal")
+    policy!(skipsy, "oidc.client.provision", "confirm")
+    post "/v1/sentinel/requests", headers: { "Authorization" => "Bearer #{token}" }, as: :json,
+         params: { capability: "oidc.client.provision",
+                   arguments: { client: "parlour", name: "<script>x</script>", app: "parlour", env_prefix: "PARLOUR_OIDC", everyone: true,
+                                callbacks: [ "https://parlour.example/cb" ] } }
+    request = SentinelRequest.find(body["id"])
+
+    admin_sign_in
+    get "/admin/sentinel"
+    assert_select "#request-#{request.id} dd", /EVERYONE with an account/
+    assert_select "#request-#{request.id} dd", "https://parlour.example/cb"
+    assert_select "#request-#{request.id} dt", "Sets on parlour"
+    assert_select "#request-#{request.id} script", false
+  end
+
   test "a held ward.threat.accept_risk shows the threat it acts on, escaped, and allowing it accepts as the person" do
     skipsy, token = agent("skipsy", clearance: "personal")
     policy!(skipsy, "ward.threat.accept_risk", "confirm")

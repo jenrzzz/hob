@@ -9,6 +9,14 @@
 # constitution (`prompt.system_core`) cannot be reached from the sheet, so it
 # cannot be reached from here either.
 #
+# It may also carry a `voice`: how the altered her talks, in her own words.
+# A sheet says who she is. How she sounds is said by her card, and shown by
+# every line of hers already in the conversation, and a changed sheet alone
+# loses to both. So a voice stands in for the card's own account of how she
+# talks (its VOICE block, when the card has one) and is said again as the
+# last thing in her system text (`card`, `said_last`). Nothing else of her
+# card can be reached.
+#
 # Who is writing is drawn, not fixed. `hold` is the chance that it is the
 # altered her: the level's peak times the curve a dose rides (Dose::Curve).
 # It is drawn again at every seam of a turn (Slip::Mind): the start, each
@@ -33,6 +41,13 @@ class Slip
   DEFAULT_MINUTES = Dose::DEFAULT_MINUTES
   # How many ended ones the persona keeps, newest last.
   PAST = 20
+  VOICE_LIMIT = 1_200
+  # What heads a slip's voice where it ends her system text.
+  VOICE_FRAME = "## How you talk\n\n(In your own words. Every line you write sounds like this.)".freeze
+  # A card's own account of how she talks opens on a line that starts with
+  # VOICE, and runs to the next block that opens on a heading.
+  VOICE_HEAD = /\AVOICE\b/
+  CARD_HEADING = /\A(?:#|[A-Z][A-Z' ]{2,}(?: —|:| -))/
   # The tag on a node (MessageNode#meta) the altered her wrote.
   TAG = "slip".freeze
   # The stop reason of a reply hob hung up on (Gateway::Transport).
@@ -42,14 +57,14 @@ class Slip
   GO_ON = "(hob: your message was cut off while it was sending. What you had written is above. Carry on from " \
           "exactly where it stops: don't repeat it, and don't mention the cut.)".freeze
 
-  attr_reader :id, :level, :given_at, :minutes, :ops, :realm, :with, :flicker, :name
+  attr_reader :id, :level, :given_at, :minutes, :ops, :realm, :with, :flicker, :name, :voice
 
   # -> the slip she is under now, or nil.
   def self.of(persona, now: Time.current)
     kept = persona&.slip.to_h["current"]
     return nil if kept.blank?
 
-    slip = new(**kept.symbolize_keys.slice(:id, :level, :minutes, :ops, :realm, :with, :flicker, :name),
+    slip = new(**kept.symbolize_keys.slice(:id, :level, :minutes, :ops, :realm, :with, :flicker, :name, :voice),
                given_at: Time.iso8601(kept["given_at"]))
     slip.running?(now) ? slip : nil
   rescue ArgumentError, TypeError
@@ -59,10 +74,12 @@ class Slip
   # by: the person giving it; it holds only with them. realm: the lowest
   # realm of conversation it shows in (default: the clearance it was given at).
   # name: the recipe it was given from (Slip::Shelf), when it was.
-  def self.give!(persona, by:, level:, ops:, minutes: nil, realm: nil, flicker: true, name: nil, now: Time.current)
+  # voice: how the altered her talks, in her own words (optional).
+  def self.give!(persona, by:, level:, ops:, minutes: nil, realm: nil, flicker: true, name: nil, voice: nil,
+                 now: Time.current)
     raise Gateway::Invalid, "a slip is a person's to give" unless by&.trusted?
 
-    given = checked(persona, level: level, minutes: minutes, realm: realm, ops: ops)
+    given = checked(persona, level: level, minutes: minutes, realm: realm, ops: ops, voice: voice)
     file!(persona, now: now)
     slip = new(id: ULID.generate, given_at: now, with: "principal:#{by.name}", flicker: flicker != false,
                name: name.presence, **given.symbolize_keys)
@@ -73,8 +90,9 @@ class Slip
   end
 
   # What a slip is given with, checked against her sheet as it stands and
-  # the giver's clearance. -> { "level", "minutes", "realm", "ops" }
-  def self.checked(persona, level:, ops:, minutes: nil, realm: nil)
+  # the giver's clearance. -> { "level", "minutes", "realm", "ops" }, and
+  # "voice" when it has one.
+  def self.checked(persona, level:, ops:, minutes: nil, realm: nil, voice: nil)
     level = level.to_s.strip.downcase
     raise Gateway::Invalid, "level is #{LEVELS.keys.join(', ')}" unless LEVELS.key?(level)
 
@@ -88,7 +106,10 @@ class Slip
 
     ops = PersonaSheet.validate_ops!(ops).map { |op| op.to_h.stringify_keys.slice("op", "section", "entry", "text") }
     PersonaSheet.new(persona).check!(ops, realm: realm)
-    { "level" => level, "minutes" => minutes, "realm" => realm, "ops" => ops }
+    voice = voice.to_s.strip.presence
+    raise Gateway::Invalid, "voice is up to #{VOICE_LIMIT} characters" if voice && voice.length > VOICE_LIMIT
+
+    { "level" => level, "minutes" => minutes, "realm" => realm, "ops" => ops, "voice" => voice }.compact
   end
 
   # -> the slip that was running, or nil.
@@ -110,7 +131,7 @@ class Slip
   end
   private_class_method :file!
 
-  def initialize(id:, level:, given_at:, minutes:, ops:, realm:, with:, flicker: true, name: nil)
+  def initialize(id:, level:, given_at:, minutes:, ops:, realm:, with:, flicker: true, name: nil, voice: nil)
     @id = id.to_s
     @level = level.to_s
     @given_at = given_at
@@ -120,6 +141,7 @@ class Slip
     @with = with.to_s
     @flicker = flicker != false
     @name = name.presence&.to_s
+    @voice = voice.to_s.strip.presence
     raise ArgumentError, "no such level" unless LEVELS.key?(@level) && @minutes.positive?
     raise ArgumentError, "a slip changes something" if @ops.empty?
   end
@@ -150,10 +172,28 @@ class Slip
     sheet.overlay(sections, Layer.new("slip", ops, realm, 0))
   end
 
+  # Her card as the altered her reads it: the slip's voice in place of the
+  # card's own account of how she talks. A card that has none, and a slip
+  # with no voice, leave it as it is.
+  def card(core)
+    return core if voice.nil?
+
+    blocks = core.to_s.split(/\n{2,}/)
+    at = blocks.index { |block| block.match?(VOICE_HEAD) } or return core
+    rest = blocks[(at + 1)..].drop_while { |block| !block.match?(CARD_HEADING) }
+    [ *blocks[0...at], blocks[at].lines.first.chomp, voice, *rest ].join("\n\n")
+  end
+
+  # Her voice where it ends the system text: the last thing the altered her
+  # reads about herself before she speaks.
+  def said_last
+    voice && "#{VOICE_FRAME}\n\n#{voice}"
+  end
+
   # What the persona keeps (`personas.slip.current`).
   def kept
     { "id" => id, "level" => level, "given_at" => given_at.utc.iso8601, "minutes" => minutes, "ops" => ops,
-      "realm" => realm, "with" => with, "flicker" => flicker, "name" => name }.compact
+      "realm" => realm, "with" => with, "flicker" => flicker, "name" => name, "voice" => voice }.compact
   end
 
   # For the person who gave it. sheet: hers with the slip over it, at the

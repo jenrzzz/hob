@@ -6,7 +6,8 @@ module V1
   #   GET    /v1/personas/:key/slip   the one she is under, with her sheet as the altered her reads it
   #                                   at this clearance, and the ones that ended; { slip: null } on none
   #   POST   /v1/personas/:key/slip   { level: low|medium|high, minutes?: 10..360, flicker?: true,
-  #                                     realm?, ops: [{ op: add|set|replace|remove, section, entry?, text? }] }
+  #                                     realm?, ops: [{ op: add|set|replace|remove, section, entry?, text? }],
+  #                                     voice?: how the altered her talks, in her own words }
   #                                   gives one, ending any that is running
   #                                   or { recipe: name, level?, minutes? }: one from the shelf, as written
   #                                   or turned up or down for this once
@@ -15,7 +16,7 @@ module V1
   # The shelf (Slip::Shelf): slips written down to give again. Every answer
   # here carries it (`shelf`), as far as this clearance may read.
   #
-  #   PUT    /v1/personas/:key/slip/shelf   { name, level, minutes?, flicker?, realm?, ops } writes one down,
+  #   PUT    /v1/personas/:key/slip/shelf   { name, level, minutes?, flicker?, realm?, ops, voice? } writes one down,
   #                                         over any of that name; nothing is given
   #   DELETE /v1/personas/:key/slip/shelf/:name   forgets one
   class PersonaSlipsController < ApplicationController
@@ -55,13 +56,14 @@ module V1
 
       recipe = Slip::Shelf.find(@persona, params[:recipe]) or raise ActiveRecord::RecordNotFound
       { level: params[:level].presence || recipe["level"], minutes: params[:minutes].presence || recipe["minutes"],
-        ops: recipe["ops"], realm: recipe["realm"], flicker: recipe["flicker"], name: recipe["name"] }
+        ops: recipe["ops"], realm: recipe["realm"], flicker: recipe["flicker"], name: recipe["name"],
+        voice: recipe["voice"] }
     end
 
     def written
       ops = Array(params[:ops]).map { |op| op.respond_to?(:permit) ? op.permit(:op, :section, :entry, :text).to_h : op.to_h }
       { level: params.require(:level), minutes: params[:minutes], ops: ops, realm: params[:realm],
-        flicker: params[:flicker] != false && params[:flicker] != "false" }
+        flicker: params[:flicker] != false && params[:flicker] != "false", voice: params[:voice] }
     end
 
     def shown(slip)

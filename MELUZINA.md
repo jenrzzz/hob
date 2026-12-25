@@ -102,7 +102,10 @@ A slip (MEMORY.md, "A slip") is the other kind: one he gives her, from
 kat's observatory, that she is never told of. It rewrites her sheet as she
 reads it, some of the time and mid-message, with him only: on Discord hob
 does it in the turn, and the dream-side, which builds its own prompt, reads
-the same slip from hob and does the same.
+the same slip from hob and does the same. One that carries a `voice` also
+changes how she talks: it stands in for the VOICE block of her card (and,
+down there, for kat's own voice spec and samples) and is the last thing the
+altered her reads.
 
 The archive's records are kat's archive chunks (`Meluzina::ArchiveIndexer`
 `chunks_for`): `{ chunk, kind: dm | story, title, fiction, started_at,

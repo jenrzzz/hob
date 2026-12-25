@@ -75,6 +75,11 @@ module Assembly
 
         build_stage(config)
       end
+      # A slip's voice ends the system text, after every stage's own: the
+      # last thing the altered her reads about herself (Slip#said_last).
+      if (said = slip_voice)
+        stages << { "name" => "voice", tokens: Assembly.estimate_tokens(said), system: said }
+      end
 
       system = stages.filter_map { |s| s[:system] }.join("\n\n")
       messages = stages.flat_map { |s| s[:messages] || [] }
@@ -112,6 +117,9 @@ module Assembly
       return nil if voiced.empty?
 
       text = voiced.one? ? voiced.first.system_core : ensemble_text(voiced)
+      # Under a slip with a voice, her card's own account of how she talks
+      # gives way to it (Slip#card).
+      text = @slip.card(text) if @slip && voiced.one?
       sheets = {}
       if voiced.one?
         # Read at the conversation's realm: the sheet lands in its snapshot.
@@ -132,6 +140,11 @@ module Assembly
       end
       { "name" => "persona", "persona" => voiced.map(&:key), "sheet" => sheets.presence,
         "slip" => (@slip.id if @slip && voiced.one?), tokens: Assembly.estimate_tokens(text), system: text }.compact
+    end
+
+    # A slip is one persona's: an ensemble is never under one.
+    def slip_voice
+      @slip&.said_last if @personas.one? { |p| p.system_core.present? }
     end
 
     # Who the one persona of this turn is talking to, and what they are to

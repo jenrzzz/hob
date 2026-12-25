@@ -30,14 +30,14 @@ class Slip
     end
 
     # Writes one down, over any of the same name. -> the recipe.
-    def keep!(persona, by:, name:, level:, ops:, minutes: nil, realm: nil, flicker: true, now: Time.current)
+    def keep!(persona, by:, name:, level:, ops:, minutes: nil, realm: nil, flicker: true, voice: nil, now: Time.current)
       raise Gateway::Invalid, "a slip is a person's to write" unless by&.trusted?
 
       name = name.to_s.squish
       raise Gateway::Invalid, "name is 1 to #{NAME_LIMIT} characters" if name.empty? || name.length > NAME_LIMIT
       raise Gateway::Invalid, "name has no slash in it" if name.include?("/")
 
-      recipe = Slip.checked(persona, level: level, minutes: minutes, realm: realm, ops: ops)
+      recipe = Slip.checked(persona, level: level, minutes: minutes, realm: realm, ops: ops, voice: voice)
                    .merge("name" => name, "flicker" => flicker != false, "saved_at" => now.utc.iso8601)
       others = all(persona).reject { |kept| key(kept["name"]) == key(name) }
       raise Gateway::Invalid, "the shelf holds #{SIZE}: forget one first" if others.size >= SIZE

@@ -154,6 +154,36 @@ class SlipTest < ActiveSupport::TestCase
     end
   end
 
+  test "a voice stands in for her card's own and is the last thing the altered her reads; the sober her gets neither" do
+    card = "You are Robyn. You never lie.\n\nVOICE — how i talk, in my own words:\n\ndry. long sentences.\n\n" \
+           "i never giggle.\n\nHER HOUSE: a shed out back."
+    @robyn.update!(prompt: @robyn.prompt.merge("system_core" => card))
+    slip = give(voice: "  bubbly. one line at a time.\n")
+    assert_equal "bubbly. one line at a time.", Slip.of(@robyn, now: T0).voice
+
+    travel_to(T0 + 30.minutes) do
+      convo = conversation
+      @fake.reply("hehe hi")
+      under = turn(convo, "hi", rng: Draws.new(ALTERED, 2))
+      system = @fake.calls.last.system
+      assert_includes system, "VOICE — how i talk, in my own words:\n\nbubbly. one line at a time.\n\nHER HOUSE: a shed out back."
+      refute_includes system, "i never giggle"
+      assert system.end_with?("## How you talk\n\n(In your own words. Every line you write sounds like this.)\n\n" \
+                              "bubbly. one line at a time."), "said last: #{system.last(160).inspect}"
+      assert_equal "voice", under.snapshot.assembled["stages"].last["name"]
+
+      @fake.reply("anyway.")
+      turn(convo, "and?", rng: Draws.new(SOBER, 2))
+      assert_includes @fake.calls.last.system, "dry. long sentences.\n\ni never giggle."
+      refute_match(/bubbly|How you talk/, @fake.calls.last.system, "the sober her reads her own card")
+    end
+
+    assert_equal "a card with no voice of its own", slip.card("a card with no voice of its own")
+    assert_equal card, give.card(card), "a slip with no voice leaves her card as it is"
+    assert_nil give.said_last
+    assert_raises(Gateway::Invalid) { give(voice: "x" * (Slip::VOICE_LIMIT + 1)) }
+  end
+
   test "a seam: hob hangs up mid-reply and the other her goes on, as one reply" do
     give
     travel_to(T0 + 30.minutes) do

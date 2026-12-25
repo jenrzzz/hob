@@ -370,10 +370,11 @@ time.
 ```
 GET    /v1/personas/:key/slip    the one she is under, her sheet as the altered her reads it, and the ended ones
 POST   /v1/personas/:key/slip    { level: low|medium|high, minutes?: 10..360, flicker?: true, realm?,
-                                   ops: [{ op: add|set|replace|remove, section, entry?, text? }] }
+                                   ops: [{ op: add|set|replace|remove, section, entry?, text? }],
+                                   voice?: how the altered her talks, in her own words }
                                    or { recipe: name, level?, minutes? }: one off the shelf
 DELETE /v1/personas/:key/slip    ends it now
-PUT    /v1/personas/:key/slip/shelf   { name, level, minutes?, flicker?, realm?, ops } writes one down to give again
+PUT    /v1/personas/:key/slip/shelf   { name, level, minutes?, flicker?, realm?, ops, voice? } writes one down to give again
 DELETE /v1/personas/:key/slip/shelf/:name   forgets it
 ```
 
@@ -390,6 +391,19 @@ can be rewritten or taken away for the duration as well as added to. The
 sheet itself, its revisions and its version are untouched, and her
 constitution cannot be reached from the sheet, so it cannot be reached from
 here.
+
+**How she sounds.** A sheet says who she is; how she talks is said by her
+card and shown by every line of hers already in the conversation, and a
+changed sheet alone loses to both: the altered her wants what the slip says
+and says so in her usual voice. So a slip may carry a `voice` (up to 1,200
+characters, in her own words). For the altered her it stands in for her
+card's own account of how she talks, when the card has one (`Slip#card`: the
+block that opens on a line starting `VOICE`, up to the next block that opens
+on a heading), and it is said again as the last thing in her system text,
+after every other stage (`Slip#said_last`, a `voice` stage in the snapshot).
+The rest of her card, and her laws, are out of its reach. The sober her
+reads her card as it is. A voice moves how long and how bright her lines
+are; it does not stop her analysing a thing she is asked to analyse.
 
 **Who is writing.** `hold` is the chance that it is the altered her: the
 level's peak (low 0.3, medium 0.6, high 0.9) times the curve a dose rides

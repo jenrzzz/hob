@@ -39,6 +39,9 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
         // Takes the notification-center delegate before any tap can arrive, so a
         // cold launch from a notification still lands on its petition.
         PushCenter.shared.start()
+        // Before this returns, as HealthKit asks: it may have launched the app
+        // in the background to say there is something new.
+        HealthSync.shared.start()
         return true
     }
 

@@ -583,6 +583,9 @@ POST /v1/conversations/:id/chat        { content?, branch, persona | personas[],
 GET  /v1/situation                     the signed-in person's visible facets and topics
 POST /v1/situation                     { observations: [{ kind, slot?, value, realm?, basis?, observed_at?, ttl?, ref? }] }
 POST /v1/situation/end                 { kind, slot? }
+GET  /v1/metrics?whose=&retired=       what the household counts and how it stands (METRICS.md)
+POST /v1/metrics                       { name, title, unit, measure, better, … }   define or change one
+POST /v1/metrics/points                { metric, points: [{ value, at, note?, source? }] }
 POST /v1/conversations/:id/events      { content, branch, meta }   # role: event node
 POST /v1/conversations/:id/branches    { name, at: <node hash> }   # fork = ref
 GET  /v1/usage?ref=&role=&operation=&since=&surface=

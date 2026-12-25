@@ -173,6 +173,10 @@ Rails.application.routes.draw do
       post ":name/restore", action: :restore_collection, constraints: { name: %r{[^/]+} }
       post ":name/purge", action: :purge_collection, constraints: { name: %r{[^/]+} }
     end
+    # What the household counts (METRICS.md), for a person's app to define and report.
+    get "metrics", to: "metrics#index"
+    post "metrics", to: "metrics#create"
+    post "metrics/points", to: "metrics#record"
     # A signed-in person's present moment (SITUATION.md); agents ask the sentinel.
     resource :situation, only: %i[show create], controller: "situation" do
       post :end, action: :end_observation

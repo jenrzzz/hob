@@ -11,6 +11,9 @@ struct MoreView: View {
             Section("House") {
                 NavigationLink(value: Route.people) { Label("People", systemImage: "person.2") }
                 NavigationLink(value: Route.records) { Label("Records", systemImage: "archivebox") }
+                if HealthSync.available {
+                    NavigationLink(value: Route.health) { Label("Health", systemImage: "heart.text.square") }
+                }
             }
             Section("Keys") {
                 NavigationLink(value: Route.principals) { Label("Principals and keys", systemImage: "person.badge.key") }

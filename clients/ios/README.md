@@ -97,8 +97,8 @@ freely; `bin/sim seed` puts them back. Files it keeps are in `tmp/ios-sim`.
 
 The Mac needs Xcode, xcodegen, and, for `ui`, `tap`, `type`, and `scroll`,
 [AXe](https://github.com/cameroncooke/AXe) 2.3 or later unpacked in
-`~/build/hob-ios/tools/axe`. The build is unsigned, so push and the share
-extension's key need a phone.
+`~/build/hob-ios/tools/axe`. The build is signed to nobody (ad hoc), which is
+enough for Health; push and the share extension's key need a phone.
 
 ### On your phone
 
@@ -198,6 +198,38 @@ the proposed ones. **Grants** lists what every agent holds; each can be
 edited, and shows every change made to it. **History** is
 everything ever asked, filtered by hob and loaded as you scroll.
 
+## Apple Health
+
+**More → Health** reports numbers from Apple Health to hob as your own
+[metrics](../../METRICS.md): steps, active energy, exercise, sleep, weight,
+resting heart rate and heart rate variability, each only if you turn it on.
+Turning one on asks for that one in Health's own sheet, and, the first time,
+which way is better, a target, and the realm (`personal` unless you say
+otherwise; it can't change later). The metric is named for you
+(`jenner-steps`) and made with `POST /v1/metrics`; one that exists is used as
+it stands, so its target, unit and aggregate can be changed on hob.
+
+- **One number a day**, never the samples behind it, named by its date in the
+  household's time zone, wherever the phone is. A day with nothing in Health
+  is not reported.
+- The first report covers 90 days. Each later one sends the last 14 again,
+  which corrects a day a watch filled in late and changes nothing else.
+- Where hob averages the days, steps, energy and exercise wait for the day to
+  end; where it sums them, today counts as it goes.
+- A night's sleep belongs to the day it ends (18:00 to 18:00), and time two
+  devices both saw counts once.
+- If you share only recent history, the day it begins partway through is
+  skipped.
+- A day whose data is later deleted from Health keeps its point on hob:
+  remove it with `metrics.delete`.
+
+HealthKit wakes the app when there is something new (`HKObserverQuery` with
+background delivery), which needs Background App Refresh, and Health cannot be
+read while the phone is locked, so a report can be hours late. Opening the app
+always reports. Forgetting the key, or signing in as someone else, turns it
+all off. Health never tells an app that reading was refused: it looks like no
+data.
+
 ## A fresh passkey
 
 The app's key does not expire, so on its own it cannot do what could not be
@@ -239,6 +271,8 @@ Hob/
   UsageModels.swift     model usage and the forge
   SentinelModels.swift  what a request would do, grants, history
   WardModels.swift      findings, runs, checks, threats
+  MetricModels.swift    metrics, as reported to and read from hob
+  Health/               Apple Health: the kinds, reading a day at a time, reporting
   Views/                Inbox, Overview, Ward and More (the tabs), and what they open
 HobShare/               the share extension (compiles Config, HobClient, Models too)
   ShareViewController   the extension's entry: hosts ShareView

@@ -107,6 +107,7 @@ final class Session {
     }
 
     func disconnect() {
+        HealthSync.shared.stop()
         Config.apiKey = nil
         client = nil
         petitions = []

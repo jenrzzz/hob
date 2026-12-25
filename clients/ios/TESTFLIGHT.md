@@ -29,8 +29,10 @@ review, reaches up to 100 people on the team, and installs updates on its own.
 ## Your part (Apple and GitHub, about an hour)
 
 1. **App IDs.** In the developer portal, check that `place.amber.hob` and
-   `place.amber.hob.share` are explicit App IDs, with Push Notifications on the
-   app's. Xcode's automatic signing has probably made both already, from
+   `place.amber.hob.share` are explicit App IDs, with Push Notifications and
+   HealthKit (and its Background Delivery) on the app's. Turning on a
+   capability invalidates the *Hob App Store* profile: remake it under the same
+   name, or the export fails. Xcode's automatic signing has probably made both already, from
    running on the phone.
 2. **App record.** App Store Connect → Apps → + → New App: iOS, bundle ID
    `place.amber.hob`, any SKU. The *store* name must be unique across the App

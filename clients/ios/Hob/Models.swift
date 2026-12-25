@@ -275,6 +275,7 @@ enum Route: Hashable {
     case people
     case person(String)
     case records
+    case health
     case collection(String)
     case principals
     case principal(Int)
@@ -292,7 +293,7 @@ enum Route: Hashable {
         switch self {
         case .petition, .request: return .inbox
         case .ward, .wardRun, .wardFinding, .wardThreat: return .ward
-        case .grants, .grant, .history, .people, .person, .records, .collection,
+        case .grants, .grant, .history, .people, .person, .records, .health, .collection,
              .principals, .principal, .goferKeys, .heraldKeys, .usage, .usageCall, .forge, .forgeMission, .forgeSession, .settings: return .more
         }
     }

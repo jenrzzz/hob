@@ -121,8 +121,9 @@ sync_sources() {
 
 build() {
   sync_sources
+  # Signed to nobody ("-"): HealthKit wants its entitlement even here.
   on_mac sh -c 'cd src && xcodegen generate --quiet && xcodebuild -project Hob.xcodeproj -scheme Hob -configuration Debug \
-    -destination "generic/platform=iOS Simulator" -derivedDataPath ../derived ARCHS=arm64 CODE_SIGNING_ALLOWED=NO build' \
+    -destination "generic/platform=iOS Simulator" -derivedDataPath ../derived ARCHS=arm64 CODE_SIGN_IDENTITY=- CODE_SIGN_STYLE=Manual build' \
     > "$state/build.log" 2>&1 || {
       grep -E "error:|BUILD FAILED" "$state/build.log" | sort -u | head -40 >&2 || tail -20 "$state/build.log" >&2
       die "build failed: $state/build.log"

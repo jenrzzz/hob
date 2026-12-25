@@ -5,5 +5,6 @@
 # See the ActiveSupport::ParameterFilter documentation for supported notations and behaviors.
 Rails.application.config.filter_parameters += [
   :passw, :email, :secret, :token, :_key, :crypt, :salt, :certificate, :otp, :ssn, :cvv, :cvc,
+  /\Apoints\z/, # a metric's readings, as POSTed to /v1/metrics/points: someone's weight, say
   /(\A|\.)config\.key\z/ # a todo backend's bearer key, as POSTed to /v1/todo_backends (TodoBackend)
 ]

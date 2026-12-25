@@ -5,9 +5,9 @@ Ask it, and it will tell you whether the winter is getting colder.*
 
 **Status.** Built 2026-12-25 as written here: the two tables, the
 `Metrics` module, the five `metrics.*` capabilities (and MCP tools),
-`hob:metrics:*`, and `/admin/metrics`. Nothing reports to it yet: no
-metric is defined and no schedule is set up. The companion app does not
-show metrics. The open questions at the end are open.
+`hob:metrics:*`, and `/admin/metrics`. The companion app reports Apple
+Health through `/v1/metrics` ("A person's app"); nothing else reports yet,
+and no schedule is set up. The open questions at the end are open.
 
 A household runs on numbers nobody is keeping. What the groceries cost
 this month, how many kilowatt-hours the house drew, how long the baby
@@ -232,6 +232,20 @@ bin/rails hob:metrics:list
 and its last twelve periods drawn, and each metric's periods and latest
 points with who reported them. It only reads.
 
+## A person's app
+
+```
+GET  /v1/metrics?whose=&retired=true    metrics.list, with { principal, time_zone, realms }
+POST /v1/metrics { name, … }            define or change one
+POST /v1/metrics/points { metric, points: [{ value, at, note?, source? }] }
+```
+
+A person's key only. Defining needs no confirmation here, since the person
+asking is the one who would confirm. The [companion app](clients/ios/README.md)
+uses these to report Apple Health: one point a day, `personal` unless its
+person says otherwise, in metrics named for them (`jenner-steps`). `points`
+is filtered from hob's logs.
+
 ## A worked example: the grocery bill
 
 1. Jenner's assistant defines `groceries` (the `hob:metrics:define` line
@@ -272,4 +286,5 @@ points with who reported them. It only reads.
 5. **Retention.** Points are kept forever. A sensor reporting every
    minute would want rollups; nothing reports that often yet.
 6. **On the screens.** A display board ([DISPLAY.md](DISPLAY.md)) or the
-   companion app could show a metric's standing; neither does.
+   companion app could show a metric's standing; neither does, but for the
+   latest number beside each Apple Health metric the app reports.

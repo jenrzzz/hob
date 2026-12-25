@@ -62,6 +62,9 @@ targets:
       path: Hob/Hob.entitlements
       properties:
         aps-environment: development
+        # Apple Health (Hob/Health), read when it changes even if the app is closed.
+        com.apple.developer.healthkit: true
+        com.apple.developer.healthkit.background-delivery: true
         keychain-access-groups:
           - "$(AppIdentifierPrefix)place.amber.hob.shared"
     info:
@@ -76,6 +79,9 @@ targets:
         # Only HTTPS, which is exempt: says so up front, so a TestFlight build
         # doesn't wait in App Store Connect on the export-compliance question.
         ITSAppUsesNonExemptEncryption: false
+        NSHealthShareUsageDescription: "Hob sends the numbers you turn on, such as steps, sleep or weight, to your household's hob as daily metrics."
+        # Hob only reads. App Store Connect can ask for this of anything linking HealthKit.
+        NSHealthUpdateUsageDescription: "Hob does not write to Health."
         # hob://petition/<id>, request, ward-run, ward-threat, grant: the ntfy message's click
         # action, and anything else that wants to open an item here.
         CFBundleURLTypes:
@@ -115,6 +121,7 @@ targets:
       - path: Hob/HouseModels.swift
       - path: Hob/UsageModels.swift
       - path: Hob/KeyModels.swift
+      - path: Hob/MetricModels.swift
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: place.amber.hob.share

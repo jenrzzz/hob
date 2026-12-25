@@ -249,6 +249,22 @@ struct HobClient: Sendable {
         try await post("/v1/ward/threats/\(id)/proposals/\(proposal)/\(decision)", body: WardDecision())
     }
 
+    // MARK: Metrics
+
+    /// Every metric in sight, retired ones too.
+    func metrics() async throws -> MetricList {
+        try await get("/v1/metrics", query: [URLQueryItem(name: "retired", value: "true")])
+    }
+
+    @discardableResult
+    func define(_ metric: MetricDefinition) async throws -> MetricDefined {
+        try await post("/v1/metrics", body: metric)
+    }
+
+    func report(_ report: MetricReport) async throws -> MetricReceipt {
+        try await post("/v1/metrics/points", body: report)
+    }
+
     // MARK: Missions
 
     /// The newest hundred missions this key can see: the share sheet's

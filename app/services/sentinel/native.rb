@@ -97,6 +97,7 @@ module Sentinel
       "people_handle_add" => "Sentinel::Native::PeopleHandleAdd",
       "people_merge" => "Sentinel::Native::PeopleMerge",
       "people_loop_dismiss" => "Sentinel::Native::PeopleLoopDismiss",
+      "daybook_read" => "Sentinel::Native::DaybookRead",
       "situation_get" => "Sentinel::Native::SituationGet",
       "console_open" => "Sentinel::Native::ConsoleOpen",
       "console_act" => "Sentinel::Native::ConsoleAct",
@@ -168,16 +169,18 @@ module Sentinel
       HANDLERS.transform_values(&:constantize)
     end
 
-    # Upsert a Capability row per handler. Description, schema, and whether
-    # only a person may approve it (CAPABILITY["requires_person"]) follow the
-    # code; realm, kind, and enabled are left alone once a row exists so a
+    # Upsert a Capability row per handler. Description, schema, whether only
+    # a person may approve it (CAPABILITY["requires_person"]) and whether only
+    # a rule naming agent and capability opens it ("requires_named_grant")
+    # follow the code; realm, kind, and enabled are left alone once a row exists so a
     # household can tune them.
     def sync!
       handlers.map do |key, klass|
         spec = klass::CAPABILITY
         Capability.find_or_initialize_by(name: spec["name"]).tap do |cap|
           cap.venue = "native"
-          cap.config = { "handler" => key, "requires_person" => spec["requires_person"] || nil }.compact
+          cap.config = { "handler" => key, "requires_person" => spec["requires_person"] || nil,
+                         "requires_named_grant" => spec["requires_named_grant"] || nil }.compact
           cap.description = spec["description"]
           cap.input_schema = spec["input_schema"]
           cap.kind = spec["kind"] if cap.new_record?

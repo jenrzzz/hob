@@ -187,6 +187,14 @@ Rails.application.routes.draw do
     get "locations", to: "locations#index"
     post "locations", to: "locations#create"
     delete "locations", to: "locations#destroy"
+    # Their day, put together from it (DAYBOOK.md).
+    get "daybook", to: "daybook#show"
+    patch "daybook", to: "daybook#update"
+    delete "daybook", to: "daybook#destroy"
+    post "daybook/spans", to: "daybook#report"
+    patch "daybook/entries/:id", to: "daybook#correct"
+    delete "daybook/entries/:id", to: "daybook#remove"
+    patch "daybook/places/:id", to: "daybook#name_place"
     # A signed-in person's present moment (SITUATION.md); agents ask the sentinel.
     resource :situation, only: %i[show create], controller: "situation" do
       post :end, action: :end_observation

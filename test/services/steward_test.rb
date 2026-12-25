@@ -214,6 +214,20 @@ class StewardTest < ActiveSupport::TestCase
     assert_equal "Amazon order and product pages, and read-only parcel tracking on ups.com, fedex.com, usps.com.", change.new_guidance
   end
 
+  test "daybook.read is a person's to grant or widen, never the steward's" do
+    charter!(@muse, "allow")
+    @muse.update!(max_clearance: "personal")
+    steward_says("grant", capability: "daybook.read", effect: "allow")
+    row = petition("read where they have been", realm: "personal")
+    assert_equal "pending", row.status
+    assert_nil SentinelPolicy.find_by(principal: @muse, capability: "daybook.read")
+
+    rule = policy!(@muse, "daybook.read", "allow", constraints: { "place" => [ "gym" ] })
+    steward_says("grant", capability: "daybook.read", effect: "allow", constraints: '{"place":{"in":["gym","office"]}}')
+    assert_equal "pending", petition("read the office too", realm: "personal").status
+    assert_equal({ "place" => [ "gym" ] }, rule.reload.constraints)
+  end
+
   test "a confirm charter refers a guidance widening on an already-held capability, and leaves the grant untouched" do
     charter!(@muse, "confirm")
     rule = policy!(@muse, "browse.open", "review", guidance: "Amazon order and product pages for YNAB bookkeeping.")

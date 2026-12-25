@@ -65,29 +65,38 @@ enum HealthReader {
 
     private static func sleep(in unit: HKUnit, from first: Date, to end: Date, calendar: Calendar) async throws -> [Day] {
         let evening = calendar.date(byAdding: .hour, value: -6, to: first) ?? first
+        return nights(try await asleep(from: evening, to: end), from: first, to: end, calendar: calendar)
+            .map { Day(name: $0.name, value: HKQuantity(unit: .second(), doubleValue: $0.value).doubleValue(for: unit)) }
+    }
+
+    /// Every stretch asleep, as each source saw it.
+    static func asleep(from: Date, to end: Date) async throws -> [DateInterval] {
         let predicate = NSCompoundPredicate(andPredicateWithSubpredicates: [
-            HKQuery.predicateForSamples(withStart: evening, end: end),
+            HKQuery.predicateForSamples(withStart: from, end: end),
             HKCategoryValueSleepAnalysis.predicateForSamples(equalTo: HKCategoryValueSleepAnalysis.allAsleepValues),
         ])
         let samples = try await HKSampleQueryDescriptor(
             predicates: [.categorySample(type: HKCategoryType(.sleepAnalysis), predicate: predicate)],
             sortDescriptors: [SortDescriptor(\.startDate)]
         ).result(for: store)
-        return nights(samples.filter { $0.endDate > $0.startDate }.map { DateInterval(start: $0.startDate, end: $0.endDate) },
-                      from: first, to: end, calendar: calendar)
-            .map { Day(name: $0.name, value: HKQuantity(unit: .second(), doubleValue: $0.value).doubleValue(for: unit)) }
+        return samples.filter { $0.endDate > $0.startDate }.map { DateInterval(start: $0.startDate, end: $0.endDate) }
     }
 
-    /// Seconds asleep for each day, from 18:00 the evening before to 18:00.
-    /// Time two sources both saw counts once.
-    static func nights(_ asleep: [DateInterval], from first: Date, to end: Date, calendar: Calendar) -> [Day] {
-        let stretches = asleep.sorted { $0.start < $1.start }.reduce(into: [DateInterval]()) { merged, next in
-            if let last = merged.last, next.start <= last.end {
+    /// Those that overlap, or come within `apart` seconds, made one.
+    static func stretches(_ intervals: [DateInterval], apart: TimeInterval = 0) -> [DateInterval] {
+        intervals.sorted { $0.start < $1.start }.reduce(into: [DateInterval]()) { merged, next in
+            if let last = merged.last, next.start.timeIntervalSince(last.end) <= apart {
                 merged[merged.count - 1] = DateInterval(start: last.start, end: max(last.end, next.end))
             } else {
                 merged.append(next)
             }
         }
+    }
+
+    /// Seconds asleep for each day, from 18:00 the evening before to 18:00.
+    /// Time two sources both saw counts once.
+    static func nights(_ asleep: [DateInterval], from first: Date, to end: Date, calendar: Calendar) -> [Day] {
+        let stretches = stretches(asleep)
         var nights: [Day] = []
         var day = first
         while day < end, let next = calendar.date(byAdding: .day, value: 1, to: day) {

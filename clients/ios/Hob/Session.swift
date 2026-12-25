@@ -91,7 +91,10 @@ final class Session {
 
     private func adopt(_ candidate: HobClient) async {
         // A trail is for the hob it was begun for, whoever signs in to another.
-        if let client, client.baseURL != candidate.baseURL { LocationTracker.shared.stop() }
+        if let client, client.baseURL != candidate.baseURL {
+            LocationTracker.shared.stop()
+            DaybookSync.shared.stop()
+        }
         Config.serverURL = candidate.baseURL.absoluteString
         Config.apiKey = candidate.key
         client = candidate
@@ -111,6 +114,7 @@ final class Session {
     func disconnect() {
         HealthSync.shared.stop()
         LocationTracker.shared.stop()
+        DaybookSync.shared.stop()
         Config.apiKey = nil
         client = nil
         petitions = []

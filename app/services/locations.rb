@@ -4,21 +4,22 @@
 # asking. RLS filters by realm, which does not tell one person in the house
 # from another; this does.
 #
-# Nothing here feeds anything else. Situation keeps to home and away
-# (SITUATION.md), and no agent has a capability that reads a fix.
+# No agent has a capability that reads a fix. One thing is made from them,
+# and only if their person turned it on: the daybook (DAYBOOK.md), which has
+# names and times and no coordinates.
 module Locations
   class Error < StandardError; end
   class Invalid < Error; end
 
   RECORD_ATTRIBUTES = %w[person fixes].freeze
-  FIX_ATTRIBUTES = %w[at latitude longitude accuracy altitude speed course].freeze
+  FIX_ATTRIBUTES = %w[at latitude longitude accuracy altitude speed course still].freeze
   BATCH_LIMIT = 500
   READ_LIMIT = 10_000
   FUTURE_SKEW = 5.minutes
 
   module_function
 
-  # { person, fixes: [{ at, latitude, longitude, accuracy, altitude?, speed?, course? }] }
+  # { person, fixes: [{ at, latitude, longitude, accuracy, altitude?, speed?, course?, still? }] }
   # `person` is whose the phone thinks it is: fixes gathered under one
   # person's key are not another's because the key changed. A fix already here
   # is nothing, so a phone that heard no answer sends again. One that will not
@@ -40,6 +41,7 @@ module Locations
       nil
     end
     recorded = rows.any? ? LocationFix.insert_all(rows, unique_by: %i[principal_id at surface]).length : 0
+    DaybookJob.perform_later(person.id, rows.pluck(:at).min.iso8601(3), surface.to_s) if recorded.positive?
     { "recorded" => recorded, "refused" => refused }
   end
 
@@ -52,9 +54,13 @@ module Locations
       "kept" => { "count" => count, "first" => first&.utc&.iso8601, "last" => last&.utc&.iso8601 } }
   end
 
-  # For good. -> { deleted }
+  # For good. The daybook keeps what it already made of them. -> { deleted }
   def delete(person:, from: nil, to: nil)
-    { "deleted" => between(person, from, to).delete_all }
+    fixes = between(person, from, to)
+    LocationFix.transaction do
+      Daybook.keep!(person, from: (time!(from, "from") if from), to: (time!(to, "to") if to))
+      { "deleted" => fixes.delete_all }
+    end
   end
 
   # ---- inside ---------------------------------------------------------------
@@ -77,7 +83,8 @@ module Locations
 
     { at: at, latitude: number!(fix, "latitude", -90..90), longitude: number!(fix, "longitude", -180..180),
       accuracy: number!(fix, "accuracy", 0..), altitude: number!(fix, "altitude", nil, optional: true),
-      speed: number!(fix, "speed", 0.., optional: true), course: number!(fix, "course", 0..360, optional: true) }
+      speed: number!(fix, "speed", 0.., optional: true), course: number!(fix, "course", 0..360, optional: true),
+      still: fix["still"] == true }
   end
 
   def number!(fix, name, range, optional: false)

@@ -18,6 +18,7 @@ its agents keep, [PEOPLE.md](PEOPLE.md) for who it knows,
 [INTENTIONS.md](INTENTIONS.md) for the promises its people make and who holds them to it,
 [METRICS.md](METRICS.md) for what the household counts and which way it wants each number to go,
 [LOCATIONS.md](LOCATIONS.md) for where a person has been, which only they can read,
+[DAYBOOK.md](DAYBOOK.md) for their days in words, and where they are now, for the agents they allow,
 [BROWSE.md](BROWSE.md) for the household's browser,
 [HTTP.md](HTTP.md) for the requests hob makes to the web for an agent,
 [SHELL.md](SHELL.md) for the machines an agent may run commands on,
@@ -590,6 +591,12 @@ POST /v1/metrics/points                { metric, points: [{ value, at, note?, so
 GET  /v1/locations?from=&to=           where this key's person has been, to them alone (LOCATIONS.md)
 POST /v1/locations                     { person, fixes: [{ at, latitude, longitude, accuracy, … }] }
 DELETE /v1/locations?from=&to=         for good, after a fresh passkey
+GET  /v1/daybook?from=&to=             this key's person's day, put together from it (DAYBOOK.md)
+PATCH /v1/daybook                      { presence?, log? }: what of it to keep, and to tell
+DELETE /v1/daybook?from=&to=           for good, after a fresh passkey
+POST /v1/daybook/spans                 { person, kind, from, to, spans }: motion, workouts, sleep
+PATCH /v1/daybook/entries/:id          { entry: { label?, activity?, from?, to? } }; DELETE takes it out
+PATCH /v1/daybook/places/:id           { place: { name?, home?, private?, radius? } }
 POST /v1/conversations/:id/events      { content, branch, meta }   # role: event node
 POST /v1/conversations/:id/branches    { name, at: <node hash> }   # fork = ref
 GET  /v1/usage?ref=&role=&operation=&since=&surface=

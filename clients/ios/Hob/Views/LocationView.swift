@@ -27,7 +27,7 @@ struct LocationView: View {
                     Button("Delete everything on hob", role: .destructive) { deletingAll = true }
                         .confirmationDialog("Delete your whole trail?", isPresented: $deletingAll, titleVisibility: .visible) {
                             Button("Delete \(kept.count) places", role: .destructive) { delete(nil) }
-                        } message: { Text("This can't be undone. Recording stays as it is.") }
+                        } message: { Text("This can't be undone. Recording stays as it is, and so does your log, under My day.") }
                 } footer: {
                     Text("hob keeps \(kept.count) places\(kept.first.map { ", since \($0.formatted(date: .abbreviated, time: .omitted))" } ?? ""), until you delete them.")
                 }
@@ -68,7 +68,7 @@ struct LocationView: View {
             if tracker.waiting > 0 { LabeledContent("Waiting to send", value: "\(tracker.waiting)") }
             if let error = tracker.error { Text(error).font(.footnote).foregroundStyle(.red) }
         } footer: {
-            Text("Every few metres while you move, all day, even with Hob closed. hob keeps it under your name: no one else's key can read it, and no agent can. GPS uses battery while you are moving.")
+            Text("Every few metres while you move, all day, even with Hob closed. hob keeps it under your name: no one else's key can read it, and no agent can. What agents may know is under My day. GPS uses battery while you are moving.")
         }
     }
 
@@ -107,7 +107,7 @@ struct LocationView: View {
                 Button("Delete this day", role: .destructive) { deletingDay = true }
                     .confirmationDialog("Delete \(day.formatted(date: .abbreviated, time: .omitted))?", isPresented: $deletingDay, titleVisibility: .visible) {
                         Button("Delete \(trail.fixes.count)\(trail.truncated ? "+" : "") places", role: .destructive) { delete(day) }
-                    } message: { Text("This can't be undone.") }
+                    } message: { Text("This can't be undone. Your log of the day, under My day, stays.") }
             } else if trail != nil {
                 Text("Nothing recorded").foregroundStyle(.secondary)
             } else if loadError == nil {

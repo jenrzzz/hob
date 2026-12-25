@@ -329,6 +329,9 @@ module Sentinel
           rescoping_guidance = verdict.guidance.present? && verdict.guidance != rule.guidance
           rescoping_constraints = verdict.constraints.present? && verdict.constraints != (rule.constraints || {})
           verdict.effect = rule.effect
+          if (rescoping_guidance || rescoping_constraints) && cap.requires_named_grant? && !human
+            return refer(verdict, "#{verdict.rationale} (only a person changes a grant of #{cap.name})")
+          end
           if (rescoping_guidance || rescoping_constraints) && charter && charter.effect == "confirm" && !human
             return refer(verdict, "#{verdict.rationale} (the charter refers every petition to a person)")
           end
@@ -341,6 +344,9 @@ module Sentinel
           return verdict if rescoping_guidance || rescoping_constraints
 
           return unchanged(verdict, cap, rule, human: human)
+        end
+        if cap.requires_named_grant? && !human
+          return refer(verdict, "#{verdict.rationale} (only a person grants #{cap.name})")
         end
         verdict.effect ||= EFFECT_CAP.fetch(cap.kind)
         verdict.effect = tighter(verdict.effect, EFFECT_CAP.fetch(cap.kind)) unless human

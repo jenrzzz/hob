@@ -243,7 +243,7 @@ snoozed loop leaves the People list but stays on the person's page.
 
 **More → Location** records where the phone goes, precisely, and shows what
 hob has a day at a time. It is off until you turn it on, and only you can read
-it: [LOCATIONS.md](../../LOCATIONS.md).
+the trail: [LOCATIONS.md](../../LOCATIONS.md).
 
 - Allow it **Always**, with **Precise Location** on, or it records only while
   Hob is open, or next to nothing. The screen says when either is missing.
@@ -262,6 +262,23 @@ it: [LOCATIONS.md](../../LOCATIONS.md).
 
 `xcrun simctl location <udid> start --speed=12 <lat,lon> <lat,lon> …` drives
 the simulator along a route.
+
+## My day
+
+**More → My day** has two switches, both off until you turn them on, and your
+log a day at a time: [DAYBOOK.md](../../DAYBOOK.md). Both need **Location**
+recording, and **Always**.
+
+- **Tell agents where I am now**: home or away for the household; places you
+  name, and whether you are driving or walking, for agents cleared for
+  `personal`. Mark one place as home first.
+- **Keep a log of my days**: for you, and agents granted `daybook.read`. iOS
+  asks about motion, workouts and sleep; what you refuse is left out.
+- Tap a line to name its place, mark it private, correct it, or take it out.
+- **Settings → Focus → a Focus → Add Filter → Hob** says you are busy while
+  that Focus is on.
+
+A simulator has no motion sensor, so trips there go by speed.
 
 ## Contacts
 
@@ -321,6 +338,8 @@ Hob/
   SentinelModels.swift  what a request would do, grants, history
   WardModels.swift      findings, runs, checks, threats
   MetricModels.swift    metrics, as reported to and read from hob
+  DaybookModels.swift   a person's day, and what is reported for it
+  Daybook/              motion, workouts and sleep for the daybook, and the Focus filter
   LocationModels.swift  a person's trail, as reported and read
   Location/             recording where the phone goes, and what waits to be sent
   Health/               Apple Health: the kinds, reading a day at a time, reporting

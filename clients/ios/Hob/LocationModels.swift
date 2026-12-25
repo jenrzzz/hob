@@ -11,6 +11,8 @@ struct LocationFix: Codable, Hashable {
     var altitude: Double?
     var speed: Double?
     var course: Double?
+    /// The phone has settled here, and says nothing more until it leaves.
+    var still: Bool?
 }
 
 struct LocationReport: Encodable {

@@ -32,6 +32,26 @@ SET default_tablespace = '';
 SET default_table_access_method = heap;
 
 --
+-- Name: activity_spans; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.activity_spans (
+    id character varying NOT NULL,
+    principal_id bigint NOT NULL,
+    kind character varying NOT NULL,
+    activity character varying NOT NULL,
+    started_at timestamp(6) without time zone NOT NULL,
+    ended_at timestamp(6) without time zone NOT NULL,
+    distance double precision,
+    surface character varying NOT NULL,
+    realm character varying NOT NULL,
+    created_at timestamp(6) without time zone NOT NULL
+);
+
+ALTER TABLE ONLY public.activity_spans FORCE ROW LEVEL SECURITY;
+
+
+--
 -- Name: agent_messages; Type: TABLE; Schema: public; Owner: -
 --
 
@@ -553,6 +573,68 @@ ALTER TABLE ONLY public.conversations FORCE ROW LEVEL SECURITY;
 
 
 --
+-- Name: daybook_entries; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.daybook_entries (
+    id character varying NOT NULL,
+    principal_id bigint NOT NULL,
+    kind character varying NOT NULL,
+    started_at timestamp(6) without time zone NOT NULL,
+    ended_at timestamp(6) without time zone,
+    place_id character varying,
+    label character varying,
+    activity character varying,
+    distance double precision,
+    edited_at timestamp(6) without time zone,
+    kept boolean DEFAULT false NOT NULL,
+    removed_at timestamp(6) without time zone,
+    realm character varying NOT NULL,
+    created_at timestamp(6) without time zone NOT NULL,
+    updated_at timestamp(6) without time zone NOT NULL
+);
+
+ALTER TABLE ONLY public.daybook_entries FORCE ROW LEVEL SECURITY;
+
+
+--
+-- Name: daybook_settings; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.daybook_settings (
+    id bigint NOT NULL,
+    principal_id bigint NOT NULL,
+    presence boolean DEFAULT false NOT NULL,
+    log boolean DEFAULT false NOT NULL,
+    log_from timestamp(6) without time zone,
+    realm character varying NOT NULL,
+    created_at timestamp(6) without time zone NOT NULL,
+    updated_at timestamp(6) without time zone NOT NULL
+);
+
+ALTER TABLE ONLY public.daybook_settings FORCE ROW LEVEL SECURITY;
+
+
+--
+-- Name: daybook_settings_id_seq; Type: SEQUENCE; Schema: public; Owner: -
+--
+
+CREATE SEQUENCE public.daybook_settings_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1;
+
+
+--
+-- Name: daybook_settings_id_seq; Type: SEQUENCE OWNED BY; Schema: public; Owner: -
+--
+
+ALTER SEQUENCE public.daybook_settings_id_seq OWNED BY public.daybook_settings.id;
+
+
+--
 -- Name: devices; Type: TABLE; Schema: public; Owner: -
 --
 
@@ -1016,7 +1098,8 @@ CREATE TABLE public.location_fixes (
     course double precision,
     surface character varying NOT NULL,
     realm character varying NOT NULL,
-    created_at timestamp(6) without time zone NOT NULL
+    created_at timestamp(6) without time zone NOT NULL,
+    still boolean DEFAULT false NOT NULL
 );
 
 ALTER TABLE ONLY public.location_fixes FORCE ROW LEVEL SECURITY;
@@ -1552,6 +1635,27 @@ CREATE TABLE public.petitions (
 );
 
 ALTER TABLE ONLY public.petitions FORCE ROW LEVEL SECURITY;
+
+
+--
+-- Name: places; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.places (
+    id character varying NOT NULL,
+    principal_id bigint NOT NULL,
+    name character varying,
+    home boolean DEFAULT false NOT NULL,
+    private boolean DEFAULT false NOT NULL,
+    latitude double precision NOT NULL,
+    longitude double precision NOT NULL,
+    radius double precision DEFAULT 100.0 NOT NULL,
+    realm character varying NOT NULL,
+    created_at timestamp(6) without time zone NOT NULL,
+    updated_at timestamp(6) without time zone NOT NULL
+);
+
+ALTER TABLE ONLY public.places FORCE ROW LEVEL SECURITY;
 
 
 --
@@ -2376,6 +2480,13 @@ ALTER TABLE ONLY public.capabilities ALTER COLUMN id SET DEFAULT nextval('public
 
 
 --
+-- Name: daybook_settings id; Type: DEFAULT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.daybook_settings ALTER COLUMN id SET DEFAULT nextval('public.daybook_settings_id_seq'::regclass);
+
+
+--
 -- Name: devices id; Type: DEFAULT; Schema: public; Owner: -
 --
 
@@ -2492,6 +2603,14 @@ ALTER TABLE ONLY public.situation_observations ALTER COLUMN seq SET DEFAULT next
 --
 
 ALTER TABLE ONLY public.usage_events ALTER COLUMN id SET DEFAULT nextval('public.usage_events_id_seq'::regclass);
+
+
+--
+-- Name: activity_spans activity_spans_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.activity_spans
+    ADD CONSTRAINT activity_spans_pkey PRIMARY KEY (id);
 
 
 --
@@ -2668,6 +2787,22 @@ ALTER TABLE ONLY public.consoles
 
 ALTER TABLE ONLY public.conversations
     ADD CONSTRAINT conversations_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: daybook_entries daybook_entries_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.daybook_entries
+    ADD CONSTRAINT daybook_entries_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: daybook_settings daybook_settings_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.daybook_settings
+    ADD CONSTRAINT daybook_settings_pkey PRIMARY KEY (id);
 
 
 --
@@ -2967,6 +3102,14 @@ ALTER TABLE ONLY public.petitions
 
 
 --
+-- Name: places places_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.places
+    ADD CONSTRAINT places_pkey PRIMARY KEY (id);
+
+
+--
 -- Name: plugins plugins_pkey; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -3224,6 +3367,13 @@ CREATE INDEX idx_on_persona_id_status_applied_seq_8f305f88e1 ON public.persona_s
 --
 
 CREATE INDEX idx_on_text_backend_id_key_name_created_at_64862c4f81 ON public.herald_key_changes USING btree (text_backend_id, key_name, created_at);
+
+
+--
+-- Name: index_activity_spans_on_principal_id_and_kind_and_started_at; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_activity_spans_on_principal_id_and_kind_and_started_at ON public.activity_spans USING btree (principal_id, kind, started_at);
 
 
 --
@@ -3574,6 +3724,27 @@ CREATE INDEX index_consoles_on_principal_id ON public.consoles USING btree (prin
 --
 
 CREATE INDEX index_conversations_on_kind_and_updated_at ON public.conversations USING btree (kind, updated_at);
+
+
+--
+-- Name: index_daybook_entries_on_place_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_daybook_entries_on_place_id ON public.daybook_entries USING btree (place_id);
+
+
+--
+-- Name: index_daybook_entries_on_principal_id_and_started_at; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_daybook_entries_on_principal_id_and_started_at ON public.daybook_entries USING btree (principal_id, started_at);
+
+
+--
+-- Name: index_daybook_settings_on_principal_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX index_daybook_settings_on_principal_id ON public.daybook_settings USING btree (principal_id);
 
 
 --
@@ -4274,6 +4445,13 @@ CREATE INDEX index_petitions_on_sentinel_policy_id ON public.petitions USING btr
 --
 
 CREATE INDEX index_petitions_on_status_and_created_at ON public.petitions USING btree (status, created_at);
+
+
+--
+-- Name: index_places_on_principal_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_places_on_principal_id ON public.places USING btree (principal_id);
 
 
 --
@@ -5292,6 +5470,14 @@ ALTER TABLE ONLY public.calendar_events
 
 
 --
+-- Name: daybook_entries fk_rails_889e98ea29; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.daybook_entries
+    ADD CONSTRAINT fk_rails_889e98ea29 FOREIGN KEY (place_id) REFERENCES public.places(id) ON DELETE SET NULL;
+
+
+--
 -- Name: devices fk_rails_8b23b306c0; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -5353,6 +5539,14 @@ ALTER TABLE ONLY public.irc_lines
 
 ALTER TABLE ONLY public.metrics
     ADD CONSTRAINT fk_rails_97f8a6208f FOREIGN KEY (proposed_by_id) REFERENCES public.principals(id);
+
+
+--
+-- Name: daybook_entries fk_rails_994c85549f; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.daybook_entries
+    ADD CONSTRAINT fk_rails_994c85549f FOREIGN KEY (principal_id) REFERENCES public.principals(id);
 
 
 --
@@ -5596,6 +5790,14 @@ ALTER TABLE ONLY public.group_memberships
 
 
 --
+-- Name: places fk_rails_d0766b20bc; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.places
+    ADD CONSTRAINT fk_rails_d0766b20bc FOREIGN KEY (principal_id) REFERENCES public.principals(id);
+
+
+--
 -- Name: display_boards fk_rails_d160259cac; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -5625,6 +5827,14 @@ ALTER TABLE ONLY public.mail_backends
 
 ALTER TABLE ONLY public.ward_threats
     ADD CONSTRAINT fk_rails_d427b16927 FOREIGN KEY (reported_by_id) REFERENCES public.principals(id);
+
+
+--
+-- Name: activity_spans fk_rails_d469481fa4; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.activity_spans
+    ADD CONSTRAINT fk_rails_d469481fa4 FOREIGN KEY (principal_id) REFERENCES public.principals(id);
 
 
 --
@@ -5796,6 +6006,20 @@ ALTER TABLE ONLY public.consoles
 
 
 --
+-- Name: daybook_settings fk_rails_ff9efdaf0a; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.daybook_settings
+    ADD CONSTRAINT fk_rails_ff9efdaf0a FOREIGN KEY (principal_id) REFERENCES public.principals(id);
+
+
+--
+-- Name: activity_spans; Type: ROW SECURITY; Schema: public; Owner: -
+--
+
+ALTER TABLE public.activity_spans ENABLE ROW LEVEL SECURITY;
+
+--
 -- Name: audio_clips; Type: ROW SECURITY; Schema: public; Owner: -
 --
 
@@ -5884,6 +6108,18 @@ ALTER TABLE public.consoles ENABLE ROW LEVEL SECURITY;
 --
 
 ALTER TABLE public.conversations ENABLE ROW LEVEL SECURITY;
+
+--
+-- Name: daybook_entries; Type: ROW SECURITY; Schema: public; Owner: -
+--
+
+ALTER TABLE public.daybook_entries ENABLE ROW LEVEL SECURITY;
+
+--
+-- Name: daybook_settings; Type: ROW SECURITY; Schema: public; Owner: -
+--
+
+ALTER TABLE public.daybook_settings ENABLE ROW LEVEL SECURITY;
 
 --
 -- Name: display_boards; Type: ROW SECURITY; Schema: public; Owner: -
@@ -6048,10 +6284,25 @@ ALTER TABLE public.persona_sheet_revisions ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.petitions ENABLE ROW LEVEL SECURITY;
 
 --
+-- Name: places; Type: ROW SECURITY; Schema: public; Owner: -
+--
+
+ALTER TABLE public.places ENABLE ROW LEVEL SECURITY;
+
+--
 -- Name: prompt_snapshots; Type: ROW SECURITY; Schema: public; Owner: -
 --
 
 ALTER TABLE public.prompt_snapshots ENABLE ROW LEVEL SECURITY;
+
+--
+-- Name: activity_spans realm_visibility; Type: POLICY; Schema: public; Owner: -
+--
+
+CREATE POLICY realm_visibility ON public.activity_spans USING ((( SELECT realms.rank
+   FROM public.realms
+  WHERE ((realms.slug)::text = (activity_spans.realm)::text)) <= public.app_clearance_rank()));
+
 
 --
 -- Name: audio_clips realm_visibility; Type: POLICY; Schema: public; Owner: -
@@ -6186,6 +6437,24 @@ CREATE POLICY realm_visibility ON public.consoles USING ((( SELECT realms.rank
 CREATE POLICY realm_visibility ON public.conversations USING ((( SELECT realms.rank
    FROM public.realms
   WHERE ((realms.slug)::text = (conversations.realm)::text)) <= public.app_clearance_rank()));
+
+
+--
+-- Name: daybook_entries realm_visibility; Type: POLICY; Schema: public; Owner: -
+--
+
+CREATE POLICY realm_visibility ON public.daybook_entries USING ((( SELECT realms.rank
+   FROM public.realms
+  WHERE ((realms.slug)::text = (daybook_entries.realm)::text)) <= public.app_clearance_rank()));
+
+
+--
+-- Name: daybook_settings realm_visibility; Type: POLICY; Schema: public; Owner: -
+--
+
+CREATE POLICY realm_visibility ON public.daybook_settings USING ((( SELECT realms.rank
+   FROM public.realms
+  WHERE ((realms.slug)::text = (daybook_settings.realm)::text)) <= public.app_clearance_rank()));
 
 
 --
@@ -6432,6 +6701,15 @@ CREATE POLICY realm_visibility ON public.petitions USING ((( SELECT realms.rank
 
 
 --
+-- Name: places realm_visibility; Type: POLICY; Schema: public; Owner: -
+--
+
+CREATE POLICY realm_visibility ON public.places USING ((( SELECT realms.rank
+   FROM public.realms
+  WHERE ((realms.slug)::text = (places.realm)::text)) <= public.app_clearance_rank()));
+
+
+--
 -- Name: prompt_snapshots realm_visibility; Type: POLICY; Schema: public; Owner: -
 --
 
@@ -6612,6 +6890,7 @@ ALTER TABLE public.usage_payloads ENABLE ROW LEVEL SECURITY;
 SET search_path TO "$user", public;
 
 INSERT INTO "schema_migrations" (version) VALUES
+('20261225000004'),
 ('20261225000003'),
 ('20261225000002'),
 ('20261225000001'),

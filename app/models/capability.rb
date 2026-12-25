@@ -145,6 +145,13 @@ class Capability < ApplicationRecord
     config["requires_person"] == true
   end
 
+  # Reached only by a rule naming both the agent and it (DAYBOOK.md): no
+  # wildcard, no rule for every agent (Sentinel::Gate), and only a person
+  # writes one (Sentinel::Steward).
+  def requires_named_grant?
+    config["requires_named_grant"] == true
+  end
+
   private
 
   def realm_known

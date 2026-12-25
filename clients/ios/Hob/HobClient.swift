@@ -310,6 +310,49 @@ struct HobClient: Sendable {
         }
     }
 
+    // MARK: Daybook
+
+    func daybook(from: Date, to: Date) async throws -> Daybook {
+        try await get("/v1/daybook", query: Self.span(from, to))
+    }
+
+    func set(_ settings: DaybookSettings) async throws -> DaybookSettings {
+        try await patch("/v1/daybook", body: settings)
+    }
+
+    func report(_ report: DaybookReport) async throws -> DaybookReceipt {
+        try await post("/v1/daybook/spans", body: report)
+    }
+
+    func change(place id: String, _ change: DaybookPlaceChange) async throws -> DaybookPlace {
+        try await patch("/v1/daybook/places/\(id)", body: change)
+    }
+
+    func correct(entry id: String, _ correction: DaybookCorrection) async throws {
+        _ = try await data(for: posting("/v1/daybook/entries/\(id)", correction, timeout: 30, method: "PATCH"))
+    }
+
+    func remove(entry id: String) async throws -> DaybookRemoved {
+        var request = build("/v1/daybook/entries/\(id)")
+        request.httpMethod = "DELETE"
+        return try await send(request)
+    }
+
+    /// All of it. Needs a fresh passkey.
+    func deleteDaybook() async throws -> DaybookDeleted {
+        var request = build("/v1/daybook")
+        request.httpMethod = "DELETE"
+        return try await send(request)
+    }
+
+    func say(_ report: AvailabilityReport) async throws {
+        try await send("/v1/situation", body: report)
+    }
+
+    func end(_ ending: SituationEnding) async throws {
+        try await send("/v1/situation/end", body: ending)
+    }
+
     // MARK: Missions
 
     /// The newest hundred missions this key can see: the share sheet's
@@ -362,15 +405,19 @@ struct HobClient: Sendable {
         try await send(posting(path, body, timeout: timeout))
     }
 
+    private func patch<T: Decodable, B: Encodable>(_ path: String, body: B) async throws -> T {
+        try await send(posting(path, body, timeout: 30, method: "PATCH"))
+    }
+
     /// A POST whose answer has nothing in it to read.
     private func send<B: Encodable>(_ path: String, body: B) async throws {
         _ = try await data(for: posting(path, body, timeout: 30))
     }
 
-    private func posting<B: Encodable>(_ path: String, _ body: B, timeout: TimeInterval) throws -> URLRequest {
+    private func posting<B: Encodable>(_ path: String, _ body: B, timeout: TimeInterval, method: String = "POST") throws -> URLRequest {
         var request = build(path)
         request.timeoutInterval = timeout
-        request.httpMethod = "POST"
+        request.httpMethod = method
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         request.httpBody = try Self.encoder.encode(body)
         return request

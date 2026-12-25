@@ -15,12 +15,11 @@ So it is held more tightly than anything else hob keeps:
   house can be cleared for the same realm, so `Locations`, the only door,
   also reaches only the caller's own. No argument names anyone else.
 - **No agent reads it.** There is no `locations.*` capability, and an agent's
-  key is refused. Giving an agent some of it would be a new decision, and
-  should be a narrower answer than the trail ("when did I last go to the
-  dentist"), not the trail.
-- **Nothing is made from it.** It is in no prompt, and it does not write
-  [situation](SITUATION.md), whose `location` is still home, away or a place
-  the person named, and never coordinates.
+  key is refused.
+- **One thing is made from it, and only if they turn it on:** the daybook
+  ([DAYBOOK.md](DAYBOOK.md)), which has names and times and no coordinates.
+  From it [situation](SITUATION.md) can be told home, away or a place the
+  person named. The trail itself is in no prompt.
 - Fixes are stored in the realm of the phone's key, as high as it goes.
   Request logs filter `fixes`.
 
@@ -31,6 +30,7 @@ encrypted beyond what the disk is.
 
 ```
 { at, latitude, longitude, accuracy,      metres: the true place is probably this near
+  still?,                                 settled here: silent until it leaves
   altitude?, speed?, course?,             metres, metres a second, degrees from true north
   surface }                               the key's: which phone
 ```

@@ -181,7 +181,8 @@ final class LocationTracker: NSObject, @preconcurrency CLLocationManagerDelegate
         // is all there is.
         let regions = CLLocationManager.isMonitoringAvailable(for: CLCircularRegion.self)
         guard authorization == .authorizedAlways, regions || CLLocationManager.significantLocationChangeMonitoringAvailable() else { return }
-        if place.timestamp > (last?.timestamp ?? .distantPast) { keep(place) }
+        // As of now, so that hob knows the silence after it is staying.
+        keep(place, still: true)
         if regions {
             let region = CLCircularRegion(center: place.coordinate, radius: Self.regionRadius, identifier: Self.region)
             region.notifyOnEntry = false
@@ -213,12 +214,12 @@ final class LocationTracker: NSObject, @preconcurrency CLLocationManagerDelegate
         if anchor.map({ place.distance(from: $0) > max(Self.stillRadius, place.horizontalAccuracy) }) ?? true { anchor = place }
     }
 
-    private func keep(_ place: CLLocation) {
+    private func keep(_ place: CLLocation, still: Bool = false) {
         last = place
         queue.append(LocationFix(
-            at: Self.clock.string(from: place.timestamp), latitude: place.coordinate.latitude, longitude: place.coordinate.longitude,
+            at: Self.clock.string(from: still ? Date() : place.timestamp), latitude: place.coordinate.latitude, longitude: place.coordinate.longitude,
             accuracy: place.horizontalAccuracy, altitude: place.verticalAccuracy > 0 ? place.altitude : nil,
-            speed: place.speed >= 0 ? place.speed : nil, course: place.course >= 0 ? place.course : nil))
+            speed: place.speed >= 0 ? place.speed : nil, course: place.course >= 0 ? place.course : nil, still: still ? true : nil))
         waiting = queue.fixes.count
     }
 
@@ -250,6 +251,7 @@ final class LocationTracker: NSObject, @preconcurrency CLLocationManagerDelegate
                 // Time to finish, when this is the last thing before iOS suspends the app.
                 let background = UIApplication.shared.beginBackgroundTask()
                 await pass()
+                await DaybookSync.shared.sync()
                 UIApplication.shared.endBackgroundTask(background)
                 sending = nil
             }

@@ -1,0 +1,102 @@
+import Foundation
+
+/// A person's day as hob put it together, and what they have turned on
+/// (DAYBOOK.md).
+struct Daybook: Decodable {
+    /// Whose key this is.
+    let person: String
+    let settings: DaybookSettings
+    let homeKnown: Bool
+    let entries: [DaybookEntry]
+}
+
+struct DaybookSettings: Codable, Equatable {
+    /// Agents are told where they are and what they are doing now.
+    var presence: Bool?
+    /// Their days are written down, for granted agents to read.
+    var log: Bool?
+}
+
+struct DaybookEntry: Decodable, Identifiable, Hashable {
+    let id: String
+    let kind: String
+    let from: Date
+    var to: Date?
+    let minutes: Int
+    var place: String?
+    var activity: String?
+    var distanceM: Double?
+    var corrected: Bool?
+    /// Where, for its own person only.
+    var at: DaybookPlace?
+}
+
+struct DaybookPlace: Decodable, Hashable {
+    let id: String
+    var name: String?
+    let home: Bool
+    let `private`: Bool
+    let latitude: Double
+    let longitude: Double
+    let radius: Double
+}
+
+struct DaybookPlaceChange: Encodable {
+    struct Fields: Encodable {
+        /// Empty takes the name away.
+        let name: String
+        let home: Bool
+        let `private`: Bool
+        let radius: Double
+    }
+    let place: Fields
+}
+
+struct DaybookCorrection: Encodable {
+    struct Fields: Encodable {
+        var label: String?
+        var activity: String?
+        var from: String?
+        var to: String?
+    }
+    let entry: Fields
+}
+
+/// Moving, exercising or sleeping: everything of one kind the phone knows of
+/// one stretch of time, in place of what it said of it before.
+struct DaybookReport: Encodable {
+    struct Span: Encodable, Equatable {
+        let activity: String
+        let from: String
+        let to: String
+        var distance: Double?
+    }
+
+    /// hob's most in one report (Daybook::SPANS_LIMIT).
+    static let limit = 1000
+
+    let person: String
+    let kind: String
+    let from: String
+    let to: String
+    let spans: [Span]
+}
+
+struct DaybookReceipt: Decodable { let spans: Int }
+struct DaybookRemoved: Decodable { let removed: String }
+struct DaybookDeleted: Decodable { let deleted: Int }
+
+/// Whether the person can be interrupted, said to situation (SITUATION.md).
+struct AvailabilityReport: Encodable {
+    struct Observation: Encodable {
+        struct Value: Encodable { let state: String }
+        var kind = "availability"
+        let value: Value
+        var realm = "personal"
+        var basis = "sensed"
+        let ttl: Int
+    }
+    let observations: [Observation]
+}
+
+struct SituationEnding: Encodable { let kind: String }

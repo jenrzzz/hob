@@ -151,11 +151,10 @@ be a second topic list wearing a schema.
 Any kind may be written at a realm above its default (`mood` at
 `intimate`), never below it: a `personal` writer cannot say where
 Jenner is at `household` except as home or away. Coordinates are
-never a value. The phone resolves them to a place the person named
-on the phone, or to `away`; situation does not learn where `away` is. (A
-person may also have their phone record a precise trail. That is
-[LOCATIONS.md](LOCATIONS.md), which only they can read and which nothing here
-does.)
+never a value. If a person turns presence on, the daybook
+([DAYBOOK.md](DAYBOOK.md)) resolves the trail their phone records
+([LOCATIONS.md](LOCATIONS.md), which only they can read) to a place they
+named, or to `away`; situation does not learn where `away` is.
 
 `location` is the one facet that exists at two realms at once by
 design: `household` holds `home`/`away`, `personal` holds the named
@@ -402,10 +401,10 @@ The writers, in the order they are worth building:
    a one-action Shortcut posting JSON. Zero code in hob beyond the
    endpoint, and it covers most of the value.
 2. **The companion app** ([clients/ios](clients/ios/README.md))
-   grows a reporter: significant-location changes resolved against
-   places the person names in the app (the coordinates stay on the
-   phone), motion activity, and the time zone. It reports on change,
-   not on a clock, and the person picks which kinds it may report.
+   reports the trail and motion, and hob turns them into `location` and
+   `activity` on change, not on a clock ([DAYBOOK.md](DAYBOOK.md)). A Focus
+   with Hob's filter says `availability`, at `personal`. Off until the
+   person turns presence on. Not yet: the time zone, and `sleep`.
 3. **Home presence** (a hub noticing phones): `company` for the
    household, written by whoever runs the automation.
 4. **Surfaces**: kat writes what the person is doing in kat, at
@@ -488,7 +487,8 @@ only writer, before the companion app learns to report.
    `ref` rule stop that?
 3. **Holds.** `urgent:` on `Notify` and `Push`; the hold row; the
    notifier consults sleep and availability.
-4. **The companion app reporter**, home presence, and Tessa's row.
+4. **The companion app reporter** (built: DAYBOOK.md), home presence, and
+   Tessa's row.
 
 ## Decided (2026-10-23)
 

@@ -348,6 +348,12 @@ is held for a person under any rule that would `allow` or `review` it, a
 `*` among them; a rule naming one exactly may only `confirm` or `deny`
 it, and the steward grants it at `confirm` whatever it was asked for.
 
+**Some take a grant of their own.** A native capability whose handler says
+`requires_named_grant` (`daybook.read`: DAYBOOK.md) is refused unless the
+rule names both the agent and it: no wildcard, and no rule for every agent,
+reaches it. The steward refers a petition for one, or to widen a grant of
+one, to a person.
+
 The most specific rule wins: a rule for this agent beats one for every
 agent; an exact name beats a glob beats `*`. So a household can say
 "everything is reviewed, `hob.usage` is allowed, `hob.mission.create` needs

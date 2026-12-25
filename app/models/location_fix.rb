@@ -5,6 +5,6 @@ class LocationFix < ApplicationRecord
 
   def as_json(*)
     { "at" => at.utc.iso8601(3), "latitude" => latitude, "longitude" => longitude, "accuracy" => accuracy,
-      "altitude" => altitude, "speed" => speed, "course" => course, "surface" => surface }.compact
+      "altitude" => altitude, "speed" => speed, "course" => course, "still" => (true if still), "surface" => surface }.compact
   end
 end

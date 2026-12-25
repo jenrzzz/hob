@@ -40,6 +40,11 @@ module Sentinel
       rule = SentinelPolicy.resolve(principal: @agent, capability: @capability.name)
       return deny("policy", "no policy permits #{@agent.name} to use #{@capability.name}") if rule.nil?
       return deny("policy", rule_label(rule)) if rule.effect == "deny"
+      # Some things a person means to give to one agent or not at all: a
+      # wildcard, or a rule for every agent, is not that.
+      if @capability.requires_named_grant? && !named?(rule)
+        return deny("policy", "#{@capability.name} takes a grant of its own to #{@agent.name}, which it does not have: petition for it")
+      end
 
       if (problem = rule.violation(@request.arguments, realm: @request.realm))
         return deny("constraint", "#{problem}#{petition_hint(rule)}")
@@ -77,11 +82,13 @@ module Sentinel
     # say so, or the agent reads the refusal as final (skipsy and fsa-claims,
     # 2026-11-07). Only the agent's own exact rule is re-grantable this way.
     def petition_hint(rule)
-      return "" unless rule.principal_id == @agent.id && rule.specificity == 2
+      return "" unless named?(rule)
 
       ". To widen this grant's scope, petition (sentinel_petition, or POST /v1/sentinel/petitions) for #{rule.capability}, " \
         "saying what you need it to cover and why"
     end
+
+    def named?(rule) = rule.principal_id == @agent.id && rule.specificity == 2
 
     def rule_label(rule)
       "#{rule.effect} by #{rule.for_every_agent? ? 'the default' : @agent.name} rule for #{rule.capability}"

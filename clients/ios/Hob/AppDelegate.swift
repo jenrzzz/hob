@@ -43,6 +43,7 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
         // in the background to say there is something new.
         HealthSync.shared.start()
         LocationTracker.shared.start()
+        DaybookSync.shared.start()
         return true
     }
 

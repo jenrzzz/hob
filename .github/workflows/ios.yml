@@ -24,7 +24,7 @@ permissions:
 
 jobs:
   testflight:
-    runs-on: macos-26
+    runs-on: xcode-27
     timeout-minutes: 45
 
     # Named explicitly, so steps run with -eo pipefail: a failed xcodebuild

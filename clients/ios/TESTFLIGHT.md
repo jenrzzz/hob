@@ -12,7 +12,7 @@ below is still to do, and the first run is untested.
 
 ```
 push to main (clients/ios/**)
-  └─ .github/workflows/ios.yml on macos-26   (free: the repo is public)
+  └─ .github/workflows/ios.yml on xcode-27   (free: the repo is public)
        xcodegen generate
        import signing certs into a throwaway keychain
        xcodebuild archive        (automatic signing, App Store Connect API key)
@@ -88,7 +88,7 @@ review, reaches up to 100 people on the team, and installs updates on its own.
     of fork PRs.
   - `concurrency: ios-testflight`, not cancelling one in flight: half an upload
     is worse than a queued one.
-  - `runs-on: macos-26`; `brew install xcodegen`.
+  - `runs-on: xcode-27`; `brew install xcodegen`.
   - Build number `${{ github.run_number }}.${{ github.run_attempt }}` as
     `CURRENT_PROJECT_VERSION` on the xcodebuild line (it reaches both targets,
     which must match). App Store Connect refuses a number it has seen, and a

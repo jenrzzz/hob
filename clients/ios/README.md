@@ -47,7 +47,7 @@ build the extension says to sign in first.
 
 ## Build
 
-Requires Xcode 26 or later and [xcodegen](https://github.com/yonaskolb/XcodeGen)
+Requires Xcode 27 or later and [xcodegen](https://github.com/yonaskolb/XcodeGen)
 (`brew install xcodegen`). The `.xcodeproj` is generated from `project.yml` and ignored.
 
 A push to `main` that touches `clients/ios/` also builds the app on GitHub and

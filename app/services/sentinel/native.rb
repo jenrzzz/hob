@@ -137,7 +137,12 @@ module Sentinel
       "intentions_stake_rule" => "Sentinel::Native::IntentionsStakeRule",
       "intentions_stake_begin" => "Sentinel::Native::IntentionsStakeBegin",
       "intentions_stake_fill" => "Sentinel::Native::IntentionsStakeFill",
-      "intentions_stake_settle" => "Sentinel::Native::IntentionsStakeSettle"
+      "intentions_stake_settle" => "Sentinel::Native::IntentionsStakeSettle",
+      "metrics_list" => "Sentinel::Native::MetricsList",
+      "metrics_read" => "Sentinel::Native::MetricsRead",
+      "metrics_record" => "Sentinel::Native::MetricsRecord",
+      "metrics_define" => "Sentinel::Native::MetricsDefine",
+      "metrics_delete" => "Sentinel::Native::MetricsDelete"
     }.freeze
 
     # Images a handler hands back (KVM.md: a console's screen) ride under

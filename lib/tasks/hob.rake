@@ -2417,3 +2417,68 @@ namespace :hob do
     end
   end
 end
+
+namespace :hob do
+  namespace :metrics do
+    desc "Define (or change) a metric as a person (METRICS.md). bin/rails \"hob:metrics:define[groceries]\" TITLE='Grocery spending' " \
+         "UNIT=USD MEASURE='...' BETTER=lower AGGREGATE=sum PERIOD=month TARGET=900 (TARGET=none drops it) TOLERANCE= REALM=household " \
+         "OWNER=jenner RETIRED=1 (RETIRED=0 counts it again)"
+    task :define, [ :name ] => :environment do |_task, args|
+      abort "usage: bin/rails \"hob:metrics:define[name]\" TITLE= UNIT= MEASURE= BETTER=lower|higher|near" if args[:name].blank?
+
+      Clearance.with("intimate") do
+        Current.set(clearance: "intimate") do
+          attrs = { "name" => args[:name] }
+          %w[title unit measure better aggregate period realm].each { |key| attrs[key] = ENV[key.upcase] if ENV[key.upcase].present? }
+          attrs["target"] = ENV["TARGET"] == "none" ? nil : ENV["TARGET"] if ENV["TARGET"].present?
+          attrs["tolerance"] = ENV["TOLERANCE"] if ENV["TOLERANCE"].present?
+          attrs["retired"] = ENV["RETIRED"] == "1" if ENV["RETIRED"].present?
+          attrs["realm"] ||= "household" unless Metric.exists?(name: args[:name])
+          result = Metrics.define(attrs, owner: Principal.find_by!(name: ENV["OWNER"].presence || "jenner"))
+          metric = result["metric"]
+          did = result["created"] ? "made" : (result["changed"].any? ? "changed #{result['changed'].join(', ')}" : "unchanged")
+          puts "#{metric['name']}: #{did}; #{metric['unit']}, #{metric['aggregate']} by the #{metric['period']}, #{metric['better']} is better" \
+               "#{", target #{metric['target']}" if metric['target']}, realm #{metric['realm']}, whose #{metric['whose']}"
+        rescue Metrics::Error => e
+          abort "#{e.class.name.demodulize.downcase}: #{e.message}"
+        end
+      end
+    end
+
+    desc "Report one reading as a person. bin/rails \"hob:metrics:record[groceries,84.12]\" AT=2026-12-24 NOTE='Co-op' SOURCE= BY=jenner"
+    task :record, [ :name, :value ] => :environment do |_task, args|
+      abort "usage: bin/rails \"hob:metrics:record[name,value]\" AT= NOTE= SOURCE= BY=" if args[:name].blank? || args[:value].blank?
+
+      Clearance.with("intimate") do
+        attrs = { "metric" => args[:name], "value" => args[:value], "at" => ENV["AT"].presence, "note" => ENV["NOTE"].presence,
+                  "source" => ENV["SOURCE"].presence }.compact
+        writer = Metrics::Writer.new(principal: Principal.find_by!(name: ENV["BY"].presence || "jenner"), surface: "rake")
+        result = Metrics.record(attrs, by: writer)
+        point = result["points"].first
+        puts "#{result['metric']}: #{point['value']} #{result['unit']} at #{point['at']} (#{result['changed'].positive? ? 'written' : 'unchanged'})" \
+             "#{"; this #{result.dig('this', 'from')} so far: #{result.dig('this', 'value')}" if result['this']}"
+      rescue Metrics::Error => e
+        abort "#{e.class.name.demodulize.downcase}: #{e.message}"
+      end
+    end
+
+    desc "Every metric and how it stands: this period so far, the last full one, the one before, and the trend. RETIRED=1 includes retired ones"
+    task list: :environment do
+      Clearance.with("intimate") do
+        listed = Metrics.list("retired" => ENV["RETIRED"] == "1")
+        puts "no metrics" if listed["metrics"].empty?
+        listed["metrics"].each do |m|
+          target = m["target"] ? ", target #{m['target']}" : ""
+          puts "#{m['name'].ljust(20)} #{m['whose'].ljust(10)} #{m['unit']}, #{m['aggregate']} by the #{m['period']}, #{m['better']} is better#{target}" \
+               "#{'  RETIRED' if m['retired_at']}\n    #{m['title']}"
+          %w[this last before].each do |which|
+            period = m[which] or next
+            verdict = period["on_target"].nil? ? "" : (period["on_target"] ? "  on target" : "  OFF TARGET")
+            puts "    #{which.ljust(6)} #{period['from']}  #{period['value']} #{m['unit']} (#{period['points']} points)#{'  so far' if period['partial']}#{verdict}"
+          end
+          puts "    trend  #{m['trend']}" if m["trend"]
+        end
+      end
+    end
+  end
+end

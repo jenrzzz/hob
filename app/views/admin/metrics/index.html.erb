@@ -1,0 +1,28 @@
+<h1>Metrics</h1>
+<p class="muted">What the household counts, and which way each number should go (METRICS.md). The trend is the last full period against the one before it.</p>
+
+<section class="card">
+  <% if @metrics.empty? %>
+    <p class="muted">Nothing is counted yet. An agent can ask with <code>metrics.define</code>, or: <code>bin/rails "hob:metrics:define[name]"</code>.</p>
+  <% else %>
+    <div class="table-wrap">
+      <table>
+        <tr><th>Metric</th><th>Realm</th><th>Whose</th><th>Counted</th><th class="num">Target</th><th class="num">This <span class="muted">so far</span></th><th class="num">Last</th><th>Trend</th><th>Last <%= Metrics::DEFAULT_PERIODS %></th></tr>
+        <% @metrics.each do |m| %>
+          <% standing = @standing[m.id] %>
+          <tr>
+            <td><%= link_to m.title, admin_metric_path(m.name) %> <span class="muted">· <%= m.name %></span><% if m.retired? %> <span class="tag">retired</span><% end %></td>
+            <td><%= m.realm %></td>
+            <td><%= m.principal.name %></td>
+            <td><%= m.unit %>, <%= metric_folding(m) %></td>
+            <td class="num"><%= metric_target(m) %></td>
+            <td class="num"><%= metric_number(standing.dig("this", "value")) %></td>
+            <td class="num"><%= metric_number(standing.dig("last", "value")) %><% if standing.dig("last", "on_target") == false %> <span class="tag bad">off target</span><% end %></td>
+            <td><% if standing["trend"] %><span class="tag<%= " bad" if standing["trend"] == "worse" %>"><%= standing["trend"] %></span><% else %><span class="muted">—</span><% end %></td>
+            <td><%= metric_chart(m, @series[m.id]) %></td>
+          </tr>
+        <% end %>
+      </table>
+    </div>
+  <% end %>
+</section>

@@ -1,0 +1,66 @@
+<h1><%= @metric.title %><% if @metric.retired? %> <span class="tag">retired</span><% end %></h1>
+<section class="card">
+  <dl class="facts">
+    <dt>Name</dt><dd><code><%= @metric.name %></code></dd>
+    <dt>Measured</dt><dd><%= @metric.measure %></dd>
+    <dt>Counted</dt><dd><%= @metric.unit %>, <%= metric_folding(@metric) %></dd>
+    <dt>Better</dt><dd><%= @metric.better %><% if @metric.target %> · target <%= metric_target(@metric) %> <%= @metric.unit %> a <%= @metric.period %><% end %></dd>
+    <dt>Realm</dt><dd><%= @metric.realm %></dd>
+    <dt>Whose</dt><dd><%= @metric.principal.name %><% if @metric.proposed_by %> · asked for by <%= @metric.proposed_by.name %><% end %></dd>
+    <dt>Points</dt><dd><%= @count %><% if @standing["latest"] %> · latest <%= metric_number(@standing.dig("latest", "value"), @metric.unit) %>, <span title="<%= @standing.dig("latest", "at") %>"><%= time_ago_in_words(Time.iso8601(@standing.dig("latest", "at"))) %> ago</span><% end %></dd>
+    <% if @metric.retired? %><dt>Retired</dt><dd><span title="<%= @metric.retired_at.utc.iso8601 %>"><%= time_ago_in_words(@metric.retired_at) %> ago</span>: no more points are taken</dd><% end %>
+  </dl>
+</section>
+
+<h1 style="margin-top: 32px">By the <%= @metric.period %></h1>
+<section class="card">
+  <% if @read["series"].empty? %>
+    <p class="muted">Nothing reported in the last <%= Metrics::DEFAULT_PERIODS %> <%= @metric.period.pluralize %>.</p>
+  <% else %>
+    <p><%= metric_chart(@metric, @read["series"], width: 640, height: 120) %></p>
+    <% summary = @read["summary"] %>
+    <p class="muted">
+      <%= pluralize(summary["count"], @metric.period) %> reported · from <%= metric_number(summary["min"]) %> to <%= metric_number(summary["max"], @metric.unit) %> · mean <%= metric_number(summary["mean"]) %>
+      <% if summary["trend"] %> · latest against first: <%= summary["trend"] %> (<%= "+" if summary["change"].positive? %><%= metric_number(summary["change"]) %>)<% end %>
+    </p>
+    <div class="table-wrap">
+      <table>
+        <tr><th>From</th><th>To</th><th class="num"><%= @metric.unit %></th><th class="num">Points</th><th></th></tr>
+        <% @read["series"].reverse_each do |period| %>
+          <tr>
+            <td><%= period["from"] %></td>
+            <td><%= period["to"] %></td>
+            <td class="num"><%= metric_number(period["value"]) %></td>
+            <td class="num"><%= period["points"] %></td>
+            <td>
+              <% if period["partial"] %><span class="tag">so far</span><% end %>
+              <% if period["on_target"] == false %><span class="tag bad">off target</span><% elsif period["on_target"] %><span class="tag">on target</span><% end %>
+            </td>
+          </tr>
+        <% end %>
+      </table>
+    </div>
+  <% end %>
+</section>
+
+<h1 style="margin-top: 32px">Latest points</h1>
+<section class="card">
+  <% if @points.empty? %>
+    <p class="muted">None.</p>
+  <% else %>
+    <div class="table-wrap">
+      <table>
+        <tr><th>When</th><th class="num"><%= @metric.unit %></th><th>Reported by</th><th>Note</th></tr>
+        <% @points.each do |point| %>
+          <tr>
+            <td title="<%= point.at.utc.iso8601 %>"><%= point.at.in_time_zone(Metrics.zone).strftime("%Y-%m-%d %H:%M") %></td>
+            <td class="num"><%= metric_number(point.value) %></td>
+            <td><%= point.written_by.name %><% if point.surface %> via <%= point.surface %><% end %></td>
+            <td style="white-space: normal"><%= point.note %><% if point.source.present? %> <span class="muted"><%= point.source %></span><% end %></td>
+          </tr>
+        <% end %>
+      </table>
+    </div>
+    <% if @count > @points.size %><p class="muted">The newest <%= @points.size %> of <%= @count %>.</p><% end %>
+  <% end %>
+</section>

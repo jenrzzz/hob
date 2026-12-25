@@ -41,6 +41,8 @@ Rails.application.routes.draw do
     post "records/:name/purge", to: "records#purge_collection", as: :purge_records_collection, constraints: { name: %r{[^/]+} }
     post "records/r/:id/restore", to: "records#restore_record", as: :restore_record
     post "records/r/:id/purge", to: "records#purge_record", as: :purge_record
+    get "metrics", to: "metrics#index"
+    get "metrics/:name", to: "metrics#show", as: :metric, constraints: { name: %r{[^/]+} }
     resources :keys, only: [] do
       member do
         post :rotate

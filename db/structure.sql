@@ -1042,6 +1042,55 @@ ALTER TABLE ONLY public.message_nodes FORCE ROW LEVEL SECURITY;
 
 
 --
+-- Name: metric_points; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.metric_points (
+    id character varying NOT NULL,
+    metric_id character varying NOT NULL,
+    at timestamp(6) without time zone NOT NULL,
+    value numeric NOT NULL,
+    note text,
+    source text,
+    written_by_id bigint NOT NULL,
+    surface character varying,
+    sentinel_request_id character varying,
+    realm character varying NOT NULL,
+    created_at timestamp(6) without time zone NOT NULL,
+    updated_at timestamp(6) without time zone NOT NULL
+);
+
+ALTER TABLE ONLY public.metric_points FORCE ROW LEVEL SECURITY;
+
+
+--
+-- Name: metrics; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.metrics (
+    id character varying NOT NULL,
+    name character varying NOT NULL,
+    title character varying NOT NULL,
+    unit character varying NOT NULL,
+    measure text NOT NULL,
+    aggregate character varying DEFAULT 'sum'::character varying NOT NULL,
+    period character varying DEFAULT 'week'::character varying NOT NULL,
+    better character varying NOT NULL,
+    target numeric,
+    tolerance numeric DEFAULT 0.0 NOT NULL,
+    principal_id bigint NOT NULL,
+    proposed_by_id bigint,
+    sentinel_request_id character varying,
+    retired_at timestamp(6) without time zone,
+    realm character varying NOT NULL,
+    created_at timestamp(6) without time zone NOT NULL,
+    updated_at timestamp(6) without time zone NOT NULL
+);
+
+ALTER TABLE ONLY public.metrics FORCE ROW LEVEL SECURITY;
+
+
+--
 -- Name: mission_trajectories; Type: TABLE; Schema: public; Owner: -
 --
 
@@ -2744,6 +2793,22 @@ ALTER TABLE ONLY public.message_nodes
 
 
 --
+-- Name: metric_points metric_points_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.metric_points
+    ADD CONSTRAINT metric_points_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: metrics metrics_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.metrics
+    ADD CONSTRAINT metrics_pkey PRIMARY KEY (id);
+
+
+--
 -- Name: mission_trajectories mission_trajectories_pkey; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -3822,6 +3887,20 @@ CREATE INDEX index_message_nodes_on_conversation_id ON public.message_nodes USIN
 --
 
 CREATE INDEX index_message_nodes_on_parent_hash ON public.message_nodes USING btree (parent_hash);
+
+
+--
+-- Name: index_metric_points_on_metric_id_and_at; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX index_metric_points_on_metric_id_and_at ON public.metric_points USING btree (metric_id, at);
+
+
+--
+-- Name: index_metrics_on_name; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX index_metrics_on_name ON public.metrics USING btree (name);
 
 
 --
@@ -4984,6 +5063,14 @@ ALTER TABLE ONLY public.note_backends
 
 
 --
+-- Name: metrics fk_rails_4e1f9df7d3; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.metrics
+    ADD CONSTRAINT fk_rails_4e1f9df7d3 FOREIGN KEY (principal_id) REFERENCES public.principals(id);
+
+
+--
 -- Name: people fk_rails_530d9e4397; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -5200,11 +5287,27 @@ ALTER TABLE ONLY public.capabilities
 
 
 --
+-- Name: metric_points fk_rails_97069ec29c; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.metric_points
+    ADD CONSTRAINT fk_rails_97069ec29c FOREIGN KEY (metric_id) REFERENCES public.metrics(id) ON DELETE CASCADE;
+
+
+--
 -- Name: irc_lines fk_rails_978c070ed2; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
 ALTER TABLE ONLY public.irc_lines
     ADD CONSTRAINT fk_rails_978c070ed2 FOREIGN KEY (sender_id) REFERENCES public.principals(id);
+
+
+--
+-- Name: metrics fk_rails_97f8a6208f; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.metrics
+    ADD CONSTRAINT fk_rails_97f8a6208f FOREIGN KEY (proposed_by_id) REFERENCES public.principals(id);
 
 
 --
@@ -5333,6 +5436,14 @@ ALTER TABLE ONLY public.budget_backends
 
 ALTER TABLE ONLY public.personas
     ADD CONSTRAINT fk_rails_b8baffeb22 FOREIGN KEY (entity_id) REFERENCES public.entities(id);
+
+
+--
+-- Name: metric_points fk_rails_b8bf78784c; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.metric_points
+    ADD CONSTRAINT fk_rails_b8bf78784c FOREIGN KEY (written_by_id) REFERENCES public.principals(id);
 
 
 --
@@ -5796,6 +5907,18 @@ ALTER TABLE public.mail_backends ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.message_nodes ENABLE ROW LEVEL SECURITY;
 
 --
+-- Name: metric_points; Type: ROW SECURITY; Schema: public; Owner: -
+--
+
+ALTER TABLE public.metric_points ENABLE ROW LEVEL SECURITY;
+
+--
+-- Name: metrics; Type: ROW SECURITY; Schema: public; Owner: -
+--
+
+ALTER TABLE public.metrics ENABLE ROW LEVEL SECURITY;
+
+--
 -- Name: mission_trajectories; Type: ROW SECURITY; Schema: public; Owner: -
 --
 
@@ -6114,6 +6237,24 @@ CREATE POLICY realm_visibility ON public.message_nodes USING ((( SELECT realms.r
 
 
 --
+-- Name: metric_points realm_visibility; Type: POLICY; Schema: public; Owner: -
+--
+
+CREATE POLICY realm_visibility ON public.metric_points USING ((( SELECT realms.rank
+   FROM public.realms
+  WHERE ((realms.slug)::text = (metric_points.realm)::text)) <= public.app_clearance_rank()));
+
+
+--
+-- Name: metrics realm_visibility; Type: POLICY; Schema: public; Owner: -
+--
+
+CREATE POLICY realm_visibility ON public.metrics USING ((( SELECT realms.rank
+   FROM public.realms
+  WHERE ((realms.slug)::text = (metrics.realm)::text)) <= public.app_clearance_rank()));
+
+
+--
 -- Name: mission_trajectories realm_visibility; Type: POLICY; Schema: public; Owner: -
 --
 
@@ -6411,6 +6552,7 @@ ALTER TABLE public.usage_payloads ENABLE ROW LEVEL SECURITY;
 SET search_path TO "$user", public;
 
 INSERT INTO "schema_migrations" (version) VALUES
+('20261225000002'),
 ('20261225000001'),
 ('20261224000002'),
 ('20261224000001'),

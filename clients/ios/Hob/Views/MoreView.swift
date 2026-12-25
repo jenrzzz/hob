@@ -8,6 +8,10 @@ struct MoreView: View {
                 NavigationLink(value: Route.grants) { Label("Grants", systemImage: "key") }
                 NavigationLink(value: Route.history) { Label("History", systemImage: "clock.arrow.circlepath") }
             }
+            Section("House") {
+                NavigationLink(value: Route.people) { Label("People", systemImage: "person.2") }
+                NavigationLink(value: Route.records) { Label("Records", systemImage: "archivebox") }
+            }
             Section {
                 NavigationLink(value: Route.settings) { Label("Settings", systemImage: "gearshape") }
             }

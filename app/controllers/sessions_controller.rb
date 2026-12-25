@@ -25,7 +25,10 @@ class SessionsController < ActionController::Base
     end
 
     return_to = session[:return_to].to_s
+    asked_fresh = session[:asked_fresh]
     reset_session
+    session[:came_fresh] = true if asked_fresh
+    session[:authenticated_at] = authenticated_at(auth)
     session[:principal_id] = person.id
     session[:oidc_subject] = person.oidc_subject if auth.provider.to_s == "oidc"
     session[:signed_in_at] = Time.current.to_i
@@ -55,6 +58,15 @@ class SessionsController < ActionController::Base
         Principal.find_by(name: auth.uid)
       end
     person if person&.trusted?
+  end
+
+  # When the passkey was used, which can be long before this sign-in if the
+  # provider kept its own session: its word (the verified ID token's
+  # auth_time), or nil when it says nothing. AppSignInsController needs it recent.
+  def authenticated_at(auth)
+    return Time.current.to_i if auth.provider.to_s == "developer"
+
+    auth.extra&.raw_info&.then { |claims| claims["auth_time"] }&.to_i
   end
 
   def oidc_configured?

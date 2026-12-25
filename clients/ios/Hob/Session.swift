@@ -1,3 +1,4 @@
+import AuthenticationServices
 import SwiftUI
 import UIKit
 
@@ -57,6 +58,35 @@ final class Session {
         let code = try request.code(from: try await authenticate(request.url))
         let session = try await HobClient(baseURL: url, key: "").appSession(code: code, verifier: request.verifier)
         await adopt(HobClient(baseURL: url, key: session.key))
+    }
+
+    /// Shows a page in a browser sheet that keeps nothing, and returns the
+    /// hob:// URL it ended on. RootView supplies it.
+    @ObservationIgnored var browse: ((URL) async throws -> URL)?
+
+    func reading<T>(_ work: (HobClient) async throws -> T) async throws -> T {
+        try await work(try connected())
+    }
+
+    /// Something hob wants a fresh passkey for: tried, and when hob says so,
+    /// tried again once the person has used it. Throws CancellationError when
+    /// they close the sheet.
+    func withPasskey<T>(_ work: (HobClient) async throws -> T) async throws -> T {
+        let client = try connected()
+        do {
+            return try await work(client)
+        } catch let failure as HobClient.Failure where failure.needsPasskey {
+            guard let browse else { throw failure }
+            let request = SignIn(server: client.baseURL, device: UIDevice.current.name, elevating: true)
+            let callback: URL
+            do {
+                callback = try await browse(request.url)
+            } catch let error as ASWebAuthenticationSessionError where error.code == .canceledLogin {
+                throw CancellationError()
+            }
+            try await client.elevate(code: try request.code(from: callback), verifier: request.verifier)
+            return try await work(client)
+        }
     }
 
     private func adopt(_ candidate: HobClient) async {

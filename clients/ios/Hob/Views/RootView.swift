@@ -1,7 +1,9 @@
+import AuthenticationServices
 import SwiftUI
 
 struct RootView: View {
     @Environment(Session.self) private var session
+    @Environment(\.webAuthenticationSession) private var webAuthenticationSession
 
     var body: some View {
         @Bindable var session = session
@@ -16,6 +18,12 @@ struct RootView: View {
                     .tabItem { Label("Ward", systemImage: "shield") }
                 stack(.more) { MoreView() }
                     .tabItem { Label("More", systemImage: "ellipsis") }
+            }
+            .task {
+                // Ephemeral: no cookie of an earlier sign-in to answer for the person.
+                session.browse = { url in
+                    try await webAuthenticationSession.authenticate(using: url, callbackURLScheme: SignIn.callbackScheme, preferredBrowserSession: .ephemeral)
+                }
             }
             .onOpenURL { url in
                 // hob://petition/<id>, request, ward-run, ward-finding, ward-threat, grant
@@ -53,6 +61,10 @@ struct RootView: View {
         case .grants: GrantsView()
         case .grant(let id): GrantView(id: id)
         case .history: HistoryView()
+        case .people: PeopleView()
+        case .person(let id): PersonView(id: id)
+        case .records: RecordsView()
+        case .collection(let name): CollectionView(name: name)
         case .settings: SettingsView()
         }
     }

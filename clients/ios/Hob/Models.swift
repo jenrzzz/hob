@@ -272,6 +272,10 @@ enum Route: Hashable {
     case grants
     case grant(Int)
     case history
+    case people
+    case person(String)
+    case records
+    case collection(String)
     case settings
 
     /// The tab it opens in, from a notification or a link.
@@ -279,7 +283,7 @@ enum Route: Hashable {
         switch self {
         case .petition, .request: return .inbox
         case .ward, .wardRun, .wardFinding, .wardThreat: return .ward
-        case .grants, .grant, .history, .settings: return .more
+        case .grants, .grant, .history, .people, .person, .records, .collection, .settings: return .more
         }
     }
 

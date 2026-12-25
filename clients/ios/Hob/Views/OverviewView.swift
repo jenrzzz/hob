@@ -184,7 +184,8 @@ struct OverviewView: View {
     private func loops(_ loops: Dashboard.Loops) -> some View {
         Section("Open loops (\(loops.matched))") {
             ForEach(loops.items, id: \.self) { loop in
-                row(loop.who ?? "Someone", [words(loop.kind), "\(loop.ageDays)d", loop.summary].compactMap { $0 }.joined(separator: " · "))
+                let text = row(loop.who ?? "Someone", [words(loop.kind), "\(loop.ageDays)d", loop.summary].compactMap { $0 }.joined(separator: " · "))
+                if let person = loop.person { NavigationLink(value: Route.person(person)) { text } } else { text }
             }
         }
     }

@@ -81,6 +81,8 @@ Rails.application.routes.draw do
     end
     resources :completions, only: %i[create show]
     resources :app_sessions, only: :create
+    # A fresh passkey raises the app's key for a few minutes.
+    post "elevation", to: "elevations#create"
     post "plugins/announce", to: "plugin_announcements#create", as: :plugin_announcement
     resources :conversations, only: %i[index create show] do
       resources :branches, only: %i[index create update], param: :name
@@ -135,6 +137,19 @@ Rails.application.routes.draw do
     resources :prices, only: %i[index show update destroy], param: :model, constraints: { model: /[^\/]+/ }
     get "usage", to: "usage#show"
     get "dashboard", to: "dashboard#show"
+    # Who the household knows and what its agents keep, for a person to read
+    # (and restore, and purge); agents ask the sentinel.
+    get "people", to: "people#index"
+    get "people/loops", to: "people#loops"
+    get "people/:id", to: "people#show", constraints: { id: %r{[^/]+} }
+    scope "records", controller: "records" do
+      get "/", action: :index
+      post "r/:id/restore", action: :restore_record
+      post "r/:id/purge", action: :purge_record
+      get ":name", action: :show, constraints: { name: %r{[^/]+} }
+      post ":name/restore", action: :restore_collection, constraints: { name: %r{[^/]+} }
+      post ":name/purge", action: :purge_collection, constraints: { name: %r{[^/]+} }
+    end
     # A signed-in person's present moment (SITUATION.md); agents ask the sentinel.
     resource :situation, only: %i[show create], controller: "situation" do
       post :end, action: :end_observation

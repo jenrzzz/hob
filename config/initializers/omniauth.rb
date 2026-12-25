@@ -16,6 +16,8 @@ Rails.application.config.middleware.use OmniAuth::Builder do
              scope: %i[openid profile email],
              response_type: :code,
              pkce: true,
+             # Asked for a fresh passkey (AppSignInsController): not the provider's own session.
+             setup: ->(env) { env["omniauth.strategy"].options[:prompt] = "login" if Rack::Request.new(env).params["fresh"].present? },
              client_options: {
                identifier: ENV["HOB_OIDC_CLIENT_ID"],
                secret: ENV["HOB_OIDC_CLIENT_SECRET"],

@@ -1,4 +1,7 @@
 class ApiKey < ApplicationRecord
+  # How long a fresh passkey raises the key that redeemed it (SignInGrant.elevate!).
+  ELEVATION = 10.minutes
+
   belongs_to :principal
 
   validates :token_digest, presence: true, uniqueness: true
@@ -28,6 +31,11 @@ class ApiKey < ApplicationRecord
 
   def self.digest(token)
     Digest::SHA256.hexdigest(token)
+  end
+
+  # Its person proved they are here within the last ELEVATION.
+  def elevated?
+    elevated_until.present? && elevated_until.future?
   end
 
   # request clearance = min(key default, principal grant) by realm rank

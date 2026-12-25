@@ -51,8 +51,10 @@ class ActionDispatch::IntegrationTest
 
   # Sign in to the admin pages as whoever the OIDC provider says `subject`
   # is. Needs OmniAuth.config.test_mode on; see admin_signing_in!.
-  def admin_sign_in(subject = "sub-tester")
-    OmniAuth.config.mock_auth[:oidc] = OmniAuth::AuthHash.new(provider: "oidc", uid: subject, info: { name: "Someone" })
+  # auth_time: when the provider says the passkey was used, if it says.
+  def admin_sign_in(subject = "sub-tester", auth_time: nil)
+    OmniAuth.config.mock_auth[:oidc] = OmniAuth::AuthHash.new(provider: "oidc", uid: subject, info: { name: "Someone" },
+                                                              extra: { raw_info: { auth_time: auth_time }.compact })
     post "/auth/oidc"
     follow_redirect!
   end

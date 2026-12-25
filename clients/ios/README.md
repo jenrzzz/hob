@@ -180,7 +180,8 @@ replaces the last.
 **Inbox** is what waits on you, then what was settled lately. **Overview** is
 the admin home page: the ward, model usage, missions, schedules, agents, open
 loops, your situation and the board (`GET /v1/dashboard`, `Dashboard`).
-**Ward** is the findings, and **More** the rest: grants, history, settings. A
+**Ward** is the findings, and **More** the rest: grants, history, people,
+records, settings. A
 notification opens its item in the tab it belongs to.
 
 ## Deciding
@@ -196,6 +197,17 @@ A petition's grant can be given its own guidance and constraints, or none of
 the proposed ones. **Grants** lists what every agent holds; each can be
 edited, and shows every change made to it. **History** is
 everything ever asked, filtered by hob and loaded as you scroll.
+
+## A fresh passkey
+
+The app's key does not expire, so on its own it cannot do what could not be
+undone or would outlast it. hob answers those with `403` and `status:
+"elevation_required"`: purging records, for now. The app then opens
+`/app/sign_in?purpose=elevate` in a browser sheet that keeps no cookies, hob
+asks the provider for a login now (`prompt=login`) and checks the ID token's
+`auth_time` is within two minutes, and the one-time code that comes back
+raises that key, and no other, for ten (`POST /v1/elevation`,
+`Session.withPasskey`).
 
 ## The ward
 
@@ -220,6 +232,7 @@ Hob/
   Models.swift          Petition, SentinelRequest, JSONValue, decisions
   Config.swift          server URL in defaults, key in the keychain
   DashboardModels.swift the Overview's numbers
+  HouseModels.swift     people and records
   SentinelModels.swift  what a request would do, grants, history
   WardModels.swift      findings, runs, checks, threats
   Views/                Inbox, Overview, Ward and More (the tabs), and what they open

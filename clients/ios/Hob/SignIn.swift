@@ -6,6 +6,8 @@ import Security
 /// `<server>/app/sign_in` with a PKCE challenge, the person signs in (their
 /// passkey, at the household's provider) and confirms, and hob redirects to
 /// hob://signed-in with a one-time code that only this verifier redeems.
+/// Elevating is the same trip for a key the app already has: hob insists on
+/// the passkey itself, and the code raises that key for a few minutes.
 struct SignIn {
     static let callbackScheme = "hob"
     static let redirectURI = "hob://signed-in"
@@ -19,7 +21,7 @@ struct SignIn {
         var errorDescription: String? { message }
     }
 
-    init(server: URL, device: String) {
+    init(server: URL, device: String, elevating: Bool = false) {
         verifier = Self.random(bytes: 48)
         state = Self.random(bytes: 16)
         let challenge = Data(SHA256.hash(data: Data(verifier.utf8))).base64URLEncoded
@@ -31,6 +33,7 @@ struct SignIn {
             URLQueryItem(name: "code_challenge_method", value: "S256"),
             URLQueryItem(name: "device", value: device),
         ]
+        if elevating { components.queryItems?.append(URLQueryItem(name: "purpose", value: "elevate")) }
         url = components.url!
     }
 

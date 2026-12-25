@@ -1,13 +1,19 @@
 <div class="card">
+  <% if elevating? %>
+  <h1>Allow sensitive changes?</h1>
+  <p>For the next <%= ApiKey::ELEVATION.in_minutes.to_i %> minutes, <strong><%= @surface.delete_prefix("app:") %></strong> can do what a key alone
+     can't, as <strong><%= current_person.name %></strong>: purge records for good.</p>
+  <% else %>
   <h1>Sign in the Hob app?</h1>
   <p><strong><%= @surface.delete_prefix("app:") %></strong> gets its own key for <strong><%= current_person.name %></strong>,
      at <strong><%= current_person.max_clearance %></strong> clearance. It can read and decide what the sentinel holds for you.
      Signing in again from the same device replaces its key; you can revoke it under Keys.</p>
+  <% end %>
   <%= form_with url: app_sign_in_path, class: "row" do |f| %>
-    <% %i[redirect_uri state code_challenge code_challenge_method device].each do |name| %>
-      <%= hidden_field_tag name, params[name] %>
+    <% AppSignInsController::PARAMS.each do |name| %>
+      <%= hidden_field_tag name, params[name] if params[name].present? %>
     <% end %>
-    <%= f.button "Sign in", class: "primary" %>
+    <%= f.button elevating? ? "Allow" : "Sign in", class: "primary" %>
     <%= f.button "Cancel", name: "cancel", value: "1" %>
   <% end %>
 </div>

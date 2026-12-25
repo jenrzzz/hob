@@ -9,6 +9,10 @@ struct HobClient: Sendable {
     struct Failure: LocalizedError {
         let status: Int
         let message: String
+        /// hob's own word for it, when the HTTP status is not enough.
+        var code: String?
+        /// The key alone is not enough for this (V1::ElevationsController).
+        var needsPasskey: Bool { code == "elevation_required" }
         var errorDescription: String? { message }
     }
 
@@ -85,6 +89,44 @@ struct HobClient: Sendable {
         try await get("/v1/dashboard")
     }
 
+    // MARK: People and records
+
+    func people(search: String) async throws -> PeopleList {
+        try await get("/v1/people", query: search.isEmpty ? [] : [URLQueryItem(name: "q", value: search)])
+    }
+
+    func peopleLoops() async throws -> PeopleLoops {
+        try await get("/v1/people/loops")
+    }
+
+    func person(_ id: String) async throws -> PersonBrief {
+        try await get("/v1/people/\(id)")
+    }
+
+    func records() async throws -> RecordsIndex {
+        try await get("/v1/records")
+    }
+
+    func collection(_ name: String) async throws -> RecordCollection {
+        try await get("/v1/records/\(name)")
+    }
+
+    func restore(collection name: String) async throws -> RecordCollection {
+        try await post("/v1/records/\(name)/restore", body: Empty())
+    }
+
+    func purge(collection name: String, confirming typed: String) async throws {
+        try await send("/v1/records/\(name)/purge", body: ["confirm_name": typed])
+    }
+
+    func restore(record id: String) async throws -> KeptRecord {
+        try await post("/v1/records/r/\(id)/restore", body: Empty())
+    }
+
+    func purge(record id: String) async throws {
+        try await send("/v1/records/r/\(id)/purge", body: Empty())
+    }
+
     // MARK: Ward
 
     func wardStatus() async throws -> WardStatus {
@@ -144,6 +186,11 @@ struct HobClient: Sendable {
         try await post("/v1/app_sessions", body: AppSessionRequest(code: code, codeVerifier: verifier))
     }
 
+    /// Raise this client's key for a few minutes with a code from a fresh passkey.
+    func elevate(code: String, verifier: String) async throws {
+        try await send("/v1/elevation", body: AppSessionRequest(code: code, codeVerifier: verifier))
+    }
+
     // MARK: Devices
 
     func devices() async throws -> [DeviceRecord] {
@@ -167,12 +214,21 @@ struct HobClient: Sendable {
     }
 
     private func post<T: Decodable, B: Encodable>(_ path: String, body: B, timeout: TimeInterval = 30) async throws -> T {
+        try await send(posting(path, body, timeout: timeout))
+    }
+
+    /// A POST whose answer has nothing in it to read.
+    private func send<B: Encodable>(_ path: String, body: B) async throws {
+        _ = try await data(for: posting(path, body, timeout: 30))
+    }
+
+    private func posting<B: Encodable>(_ path: String, _ body: B, timeout: TimeInterval) throws -> URLRequest {
         var request = build(path)
         request.timeoutInterval = timeout
         request.httpMethod = "POST"
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         request.httpBody = try Self.encoder.encode(body)
-        return try await send(request)
+        return request
     }
 
     private func build(_ path: String, query: [URLQueryItem] = []) -> URLRequest {
@@ -185,7 +241,7 @@ struct HobClient: Sendable {
         return request
     }
 
-    private struct ErrorBody: Decodable { var error: String? }
+    private struct ErrorBody: Decodable { var error: String?; var status: String? }
 
     private func send<T: Decodable>(_ request: URLRequest) async throws -> T {
         // Some replies are wrapped in hob's own error shape with a 2xx (a refused completion); not ours.
@@ -197,8 +253,8 @@ struct HobClient: Sendable {
         let status = (response as? HTTPURLResponse)?.statusCode ?? 0
         guard (200..<300).contains(status) else {
             // Not [String: String]: an error body may carry other fields (ping's `sent: false`).
-            let message = (try? JSONDecoder().decode(ErrorBody.self, from: data))?.error
-            throw Failure(status: status, message: message ?? "hob answered HTTP \(status)")
+            let body = try? JSONDecoder().decode(ErrorBody.self, from: data)
+            throw Failure(status: status, message: body?.error ?? "hob answered HTTP \(status)", code: body?.status)
         }
         return data
     }

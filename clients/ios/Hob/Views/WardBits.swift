@@ -57,7 +57,7 @@ struct SeverityBadge: View {
     }
 }
 
-private struct WardBadge: View {
+struct WardBadge: View {
     let text: String
     let color: Color
 

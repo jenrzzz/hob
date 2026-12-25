@@ -87,6 +87,14 @@ class ApplicationController < ActionController::API
     render json: { error: "this action needs a person's key" }, status: :forbidden
   end
 
+  # What a person's key must not do on its own, in case it is not in their
+  # hands: a passkey, used in the last few minutes (V1::ElevationsController).
+  def require_elevated!
+    return if Current.principal.trusted? && Current.api_key.elevated?
+
+    render json: { error: "confirm it's you with your passkey first", status: "elevation_required" }, status: :forbidden
+  end
+
   # Posting a report to the ward is for its worker, or a person; never an
   # agent or a surface.
   def require_worker_or_person!

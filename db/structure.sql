@@ -59,7 +59,8 @@ CREATE TABLE public.api_keys (
     default_clearance character varying NOT NULL,
     last_used_at timestamp(6) without time zone,
     created_at timestamp(6) without time zone NOT NULL,
-    updated_at timestamp(6) without time zone NOT NULL
+    updated_at timestamp(6) without time zone NOT NULL,
+    elevated_until timestamp(6) without time zone
 );
 
 
@@ -1902,7 +1903,8 @@ CREATE TABLE public.sign_in_grants (
     expires_at timestamp(6) without time zone NOT NULL,
     redeemed_at timestamp(6) without time zone,
     created_at timestamp(6) without time zone NOT NULL,
-    updated_at timestamp(6) without time zone NOT NULL
+    updated_at timestamp(6) without time zone NOT NULL,
+    purpose character varying DEFAULT 'sign_in'::character varying NOT NULL
 );
 
 
@@ -6409,6 +6411,7 @@ ALTER TABLE public.usage_payloads ENABLE ROW LEVEL SECURITY;
 SET search_path TO "$user", public;
 
 INSERT INTO "schema_migrations" (version) VALUES
+('20261225000001'),
 ('20261224000002'),
 ('20261224000001'),
 ('20261222000001'),

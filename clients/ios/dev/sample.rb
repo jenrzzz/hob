@@ -164,6 +164,28 @@ Clearance.with("intimate") do
   BoardPost.create!(thread_id: "sample", thread_slug: "garden", thread_topic: "The garden", realm: "household", surface: "sample",
                     sender_agent: agents.fetch("muse"), body: "Frost tonight: I have asked skipsy to remind someone to bring the lemons in.")
 
+  # People and records: a loop, a note, a date, and one of everything retracted
+  muse_writes = Records::Writer.new(principal: agents.fetch("muse"), surface: "sample")
+  RecordVersion.delete_all
+  Record.delete_all
+  RecordCollection.delete_all
+  Records.create_collection({ "name" => "sample-orders", "key" => "order_id", "description" => "What was ordered, and where it is", "realm" => "household",
+                              "schema" => { "type" => "object", "required" => %w[order_id], "properties" => { "order_id" => { "type" => "string" } } } }, owner: jenner)
+  Records.create_collection({ "name" => "sample-readings", "key" => "day", "description" => "The rain gauge", "realm" => "household" }, owner: jenner)
+  3.times { |i| Records.put({ "collection" => "sample-orders", "data" => { "order_id" => "113-#{i}", "item" => "Dishwasher tablets", "total" => 11.5 + i } }, by: muse_writes) }
+  Records.put({ "collection" => "sample-readings", "data" => { "day" => "2026-12-20", "mm" => 4 } }, by: muse_writes)
+  Records.delete({ "collection" => "sample-orders", "key" => "113-2", "reason" => "A test order" }, by: muse_writes)
+  Records.delete_collection({ "collection" => "sample-readings", "reason" => "The gauge broke" }, by: muse_writes)
+
+  [ PeopleLoop, PeopleEvent, PeopleNote, GroupMembership, PersonHandle, PeopleGroup, Person ].each(&:delete_all)
+  people_write = People::Writer.new(principal: agents.fetch("muse"), surface: "sample")
+  Current.set(clearance: "household") do
+    ada = People.create({ "display_name" => "Ada Example", "handles" => [ "+15550001111" ], "circles" => [ "book club" ] }, by: people_write)
+    People.create({ "display_name" => "Bo Example", "handles" => [ "+15550002222" ], "circles" => [ "book club" ] }, by: people_write)
+    [ 40, 31, 19, 4 ].each { |days| People.record({ "person" => ada.id, "kind" => "reached_out", "direction" => days == 19 ? "outbound" : "inbound", "channel" => "text", "at" => days.days.ago.iso8601, "summary" => "text about the next book" }, by: people_write) }
+    People.note({ "person" => ada.id, "body" => "Allergic to walnuts." }, by: people_write)
+  end
+
   puts "sample: #{Petition.count} petitions, #{SentinelRequest.count} requests"
 
   # The simulator's key: kept across reseeds, minted when the file or its row is gone.

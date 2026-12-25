@@ -166,6 +166,7 @@ Rails.application.routes.draw do
     # (and restore, and purge); agents ask the sentinel.
     get "people", to: "people#index"
     get "people/loops", to: "people#loops"
+    post "people/import", to: "people#import"
     get "people/:id", to: "people#show", constraints: { id: %r{[^/]+} }
     scope "records", controller: "records" do
       get "/", action: :index

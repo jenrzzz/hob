@@ -86,21 +86,30 @@ module People
 
     upcoming = filters["upcoming"].nil? ? nil : integer!(filters["upcoming"], "upcoming", 0..366)
     limit = limit!(filters["limit"])
-    people = scope.includes(:handles, :groups).order(:display_name).to_a
-    rows = people.filter_map do |person|
-      dates = person.upcoming_dates
-      next if upcoming && dates.none? { |d| d["in_days"] <= upcoming }
+    people = scope.includes(:handles, :groups, :principal).order(:display_name).to_a
+    dates = people.index_with(&:upcoming_dates)
+    people.select! { |person| dates[person].any? { |d| d["in_days"] <= upcoming } } if upcoming
 
-      reading = Cadence.read(person)
-      next if filters.key?("quiet") && reading.quiet != boolean!(filters["quiet"], "quiet")
+    # An address book is mostly people never heard from (People::Cards): only
+    # those who have been are read one by one, and only as many as are shown.
+    absorbed = Person.where.not(merged_into_id: nil).pluck(:merged_into_id, :id).group_by(&:first).transform_values { |rows| rows.map(&:last) }
+    ids = ->(id) { [ id, *absorbed[id].to_a.flat_map(&ids) ] }
+    heard = PeopleEvent.interactions.where(group_id: nil).where.not(person_id: nil).distinct.pluck(:person_id).to_set
+    readings = Hash.new do |read, person|
+      read[person] = Cadence.read(person, events: ids.(person.id).any? { |id| heard.include?(id) } ? nil : [])
+    end
+    if filters.key?("quiet")
+      quiet = boolean!(filters["quiet"], "quiet")
+      people.select! { |person| readings[person].quiet == quiet }
+    end
 
-      merged = person.identity_ids
+    rows = people.first(limit).map do |person|
       { "id" => person.id, "display_name" => person.display_name, "circles" => person.groups.map(&:name).sort,
         "automated" => person.automated, "realm" => person.realm, "whose" => person.principal&.name,
-        "open_loops" => merged.sum { |id| open_counts[id].to_i }, "contact" => reading.as_json,
-        "next_date" => dates.first }.compact
+        "open_loops" => ids.(person.id).sum { |id| open_counts[id].to_i }, "contact" => readings[person].as_json,
+        "next_date" => dates[person].first }.compact
     end
-    { "people" => rows.first(limit), "count" => [ rows.size, limit ].min, "matched" => rows.size, "truncated" => rows.size > limit }
+    { "people" => rows, "count" => rows.size, "matched" => people.size, "truncated" => people.size > limit }
   end
 
   # The brief (PEOPLE.md, use case 2): who they are, how they connect,

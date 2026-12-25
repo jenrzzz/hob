@@ -39,6 +39,22 @@ class PeopleRecordsControllerTest < ActionDispatch::IntegrationTest
     assert_response :not_found
   end
 
+  test "a person's contacts are imported from their phone, and stay out of the logs" do
+    post "/v1/people/import", params: { realm: "household", cards: [ { name: "Eugene Fox", handles: [ { address: "5550001111", label: "mobile" } ] } ] },
+                              headers: auth, as: :json
+    assert_response :ok
+    assert_equal "created", body["results"].sole["outcome"]
+    get "/v1/people", headers: auth
+    assert_equal [ [ "Eugene Fox" ], "household" ], [ body["people"].pluck("display_name"), body["realms"].first ]
+    post "/v1/people/import", params: { cards: [] }, headers: auth, as: :json
+    assert_response :unprocessable_entity
+    post "/v1/people/import", params: { cards: [ { name: "X", handles: [] } ] }, headers: { "Authorization" => "Bearer #{@agent_token}" }, as: :json
+    assert_response :forbidden
+
+    filter = ActiveSupport::ParameterFilter.new(Rails.application.config.filter_parameters)
+    assert_equal({ "cards" => "[FILTERED]" }, filter.filter("cards" => [ { "name" => "Eugene" } ]))
+  end
+
   test "records: collections, one collection, and a retracted record restored" do
     get "/v1/records", headers: auth
     assert_equal [ "orders", 1, true ], body["collections"].sole.values_at("name", "count", "has_schema")

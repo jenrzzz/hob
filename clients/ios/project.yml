@@ -82,6 +82,7 @@ targets:
         NSHealthShareUsageDescription: "Hob sends the numbers you turn on, such as steps, sleep or weight, to your household's hob as daily metrics."
         # Hob only reads. App Store Connect can ask for this of anything linking HealthKit.
         NSHealthUpdateUsageDescription: "Hob does not write to Health."
+        NSContactsUsageDescription: "Hob shows your contacts so you can pick who to add to your household's hob. Only the ones you pick are sent."
         # hob://petition/<id>, request, ward-run, ward-threat, grant: the ntfy message's click
         # action, and anything else that wants to open an item here.
         CFBundleURLTypes:

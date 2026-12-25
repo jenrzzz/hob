@@ -230,6 +230,21 @@ always reports. Forgetting the key, or signing in as someone else, turns it
 all off. Health never tells an app that reading was refused: it looks like no
 data.
 
+## Contacts
+
+**More → People → Import contacts** (the button at the top) lists everyone in
+the phone's contacts with a number or an email address. Pick some or all,
+choose the realm for anyone new (`personal` unless you say otherwise), and
+import. Names, nicknames, numbers, email addresses, birthdays and
+anniversaries are sent, for those you picked and no one else; notes, photos
+and street addresses are never read. Each row then says what hob did, and
+where a number is already under another name it asks whether they are the same
+person. [PEOPLE.md](../../PEOPLE.md) has the rules.
+
+It happens only when you do it: a contact changed later is not sent until you
+import it again, which adds what is new. If you share only some contacts with
+Hob, **Share more contacts** adds to them (iOS 18 and later).
+
 ## A fresh passkey
 
 The app's key does not expire, so on its own it cannot do what could not be
@@ -267,6 +282,7 @@ Hob/
   Config.swift          server URL in defaults, key in the keychain
   DashboardModels.swift the Overview's numbers
   HouseModels.swift     people and records
+  ContactReader.swift   the phone's contacts, as cards for hob
   KeyModels.swift       principals, and hob's, gofer's and herald's keys
   UsageModels.swift     model usage and the forge
   SentinelModels.swift  what a request would do, grants, history

@@ -42,6 +42,9 @@ struct PeopleView: View {
             }
         }
         .navigationTitle("People")
+        .toolbar {
+            NavigationLink(value: Route.contacts) { Label("Import contacts", systemImage: "person.crop.circle.badge.plus") }
+        }
         .navigationBarTitleDisplayMode(.inline)
         .searchable(text: $search, placement: .navigationBarDrawer(displayMode: .always), prompt: "Name, alias or handle")
         .autocorrectionDisabled()

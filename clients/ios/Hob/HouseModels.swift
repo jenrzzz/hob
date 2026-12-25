@@ -5,6 +5,8 @@ import Foundation
 struct PeopleList: Decodable {
     let people: [Row]
     let matched: Int
+    /// What someone may be added in with this key, lowest first.
+    var realms: [String]?
 
     struct Row: Decodable, Identifiable, Hashable {
         let id: String
@@ -112,6 +114,63 @@ struct PersonBrief: Decodable {
             var kind: String?
             var by: String?
         }
+    }
+}
+
+/// Cards from the phone's contacts, for hob to make people of (People::Cards).
+struct ContactImport: Encodable {
+    /// hob's most in one request.
+    static let limit = 100
+
+    let cards: [Card]
+    let realm: String
+
+    struct Card: Encodable {
+        let name: String
+        let names: [String]
+        let handles: [Handle]
+        let keyDates: [KeyDate]
+        /// Who the person says this is, once hob has asked: an id, or "new".
+        var person: String?
+    }
+
+    struct Handle: Encodable {
+        let address: String
+        let kind: String
+        var label: String?
+    }
+
+    struct KeyDate: Encodable {
+        let kind: String
+        /// YYYY-MM-DD, or --MM-DD without a year.
+        let date: String
+    }
+}
+
+struct ContactReceipt: Decodable {
+    /// One for each card, in order.
+    let results: [Result]
+
+    struct Result: Decodable {
+        let outcome: Outcome
+        var person: PersonName?
+        var reason: String?
+        /// When unsure: who has the card's handles now.
+        var people: [Holder]?
+        var leftOut: [LeftOut]?
+    }
+
+    enum Outcome: String, Decodable { case created, updated, unchanged, unsure, refused }
+
+    struct Holder: Decodable, Identifiable {
+        let id: String
+        let displayName: String
+        let handles: [String]
+    }
+
+    struct LeftOut: Decodable {
+        let address: String
+        let reason: String
     }
 }
 

@@ -103,6 +103,10 @@ struct HobClient: Sendable {
         try await get("/v1/people/\(id)")
     }
 
+    func importContacts(_ contacts: ContactImport) async throws -> ContactReceipt {
+        try await post("/v1/people/import", body: contacts, timeout: 120)
+    }
+
     func records() async throws -> RecordsIndex {
         try await get("/v1/records")
     }

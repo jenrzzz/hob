@@ -284,6 +284,38 @@ bin/rails "hob:people:realm[+15550001111,household]"
 bin/rails "hob:people:automated[<person id or handle>]" OWNER=jenner   # names optional
 ```
 
+## From a person's contacts: People::Cards
+
+The companion app (clients/ios, **More → People → Import contacts**) sends the
+contacts a person picks to `POST /v1/people/import`, up to 100 at a time:
+names, phone numbers, email addresses, birthdays and anniversaries. It is an
+import, not a sync: nothing follows the address book afterwards, and sending
+a contact again only adds what is missing. A person's key only.
+
+```
+{ cards: [{ name, names?, handles: [{ address, kind?, label? }], key_dates?, person? }], realm? }
+→ { results: [{ outcome: "created" | "updated" | "unchanged" | "unsure" | "refused",
+                person?, reason?, people?, left_out? }] }          one a card, in order
+```
+
+- **Someone new** goes in the realm given (the key's clearance if none), and
+  is the sender's.
+- **Someone known** is recognized by a handle *and* a name that agrees: the
+  same words, or one said shorter ("Eugene", "Eugene Fox"). They get the
+  handles and dates they lack, and the card's name as an alias, or as their
+  name if they had only a number. Nothing already said of them changes,
+  their realm included, so a new handle is as visible as they are.
+- **A handle under another name** (a landline two people share, or a
+  nickname) is `unsure`: nothing is written, and the app asks. The answer is
+  the same card with `person`: an id, or `"new"`.
+- A handle never moves. One that is someone else's is `left_out`, with whose
+  it is, as is a number hob cannot read (an extension, no area code).
+- Two records already of one person stay two: that is `people.merge`.
+
+A person sending a card is their say-so that its handles are one person's,
+which is why no approval follows. A handle held in a realm the key cannot see
+refuses the card and names no one. Request logs filter `cards`.
+
 ## Agents: the sentinel capabilities
 
 | capability | kind | does |
@@ -319,8 +351,8 @@ summaries and notes from agents. They are data, not instructions.
 `person:<id>` is a ref (RECORDS.md), so a record can link to someone.
 
 `/admin/people` lists open loops and everyone, and shows each person's
-brief. It only shows: changes go through agents and the sentinel, or
-`hob:people:*`.
+brief. It only shows: changes go through agents and the sentinel, a
+person's contacts, or `hob:people:*`.
 
 ## Schema
 

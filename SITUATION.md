@@ -152,7 +152,10 @@ Any kind may be written at a realm above its default (`mood` at
 `intimate`), never below it: a `personal` writer cannot say where
 Jenner is at `household` except as home or away. Coordinates are
 never a value. The phone resolves them to a place the person named
-on the phone, or to `away`; hob does not learn where `away` is.
+on the phone, or to `away`; situation does not learn where `away` is. (A
+person may also have their phone record a precise trail. That is
+[LOCATIONS.md](LOCATIONS.md), which only they can read and which nothing here
+does.)
 
 `location` is the one facet that exists at two realms at once by
 design: `household` holds `home`/`away`, `personal` holds the named

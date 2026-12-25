@@ -239,6 +239,30 @@ and, for a message, stop that sender's address from opening any more. A
 snoozed loop leaves the People list but stays on the person's page.
 [PEOPLE.md](../../PEOPLE.md), "Loop", has what each does.
 
+## Location
+
+**More → Location** records where the phone goes, precisely, and shows what
+hob has a day at a time. It is off until you turn it on, and only you can read
+it: [LOCATIONS.md](../../LOCATIONS.md).
+
+- Allow it **Always**, with **Precise Location** on, or it records only while
+  Hob is open, or next to nothing. The screen says when either is missing.
+- **Moving**, GPS runs and a place is kept every 10 metres, farther apart at
+  speed (every three seconds or so), and never closer than the error in it.
+  Anything worse than 100 metres is dropped.
+- **Still** for four minutes, GPS stops, and iOS watches a 100 metre circle
+  around the phone, or, where it can't (a simulator), waits for a move of 500 or
+  so. It wakes Hob when the phone leaves, even if iOS had closed it, so the first hundred metres or two of a trip can be missing. Closing Hob
+  yourself from the app switcher can stop this until you open it again.
+- Places go to hob every couple of minutes and wait on the phone while it
+  cannot be reached.
+- Turning it off stops the recording; hob keeps what it has until you delete
+  it, a day or everything, with your passkey. Forgetting the key turns it off
+  and drops what had not been sent.
+
+`xcrun simctl location <udid> start --speed=12 <lat,lon> <lat,lon> …` drives
+the simulator along a route.
+
 ## Contacts
 
 **More → People → Import contacts** (the button at the top) lists everyone in
@@ -297,6 +321,8 @@ Hob/
   SentinelModels.swift  what a request would do, grants, history
   WardModels.swift      findings, runs, checks, threats
   MetricModels.swift    metrics, as reported to and read from hob
+  LocationModels.swift  a person's trail, as reported and read
+  Location/             recording where the phone goes, and what waits to be sent
   Health/               Apple Health: the kinds, reading a day at a time, reporting
   Views/                Inbox, Overview, Ward and More (the tabs), and what they open
 HobShare/               the share extension (compiles Config, HobClient, Models too)

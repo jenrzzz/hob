@@ -17,6 +17,7 @@ its agents keep, [PEOPLE.md](PEOPLE.md) for who it knows,
 [SCHEDULES.md](SCHEDULES.md) for its clock,
 [INTENTIONS.md](INTENTIONS.md) for the promises its people make and who holds them to it,
 [METRICS.md](METRICS.md) for what the household counts and which way it wants each number to go,
+[LOCATIONS.md](LOCATIONS.md) for where a person has been, which only they can read,
 [BROWSE.md](BROWSE.md) for the household's browser,
 [HTTP.md](HTTP.md) for the requests hob makes to the web for an agent,
 [SHELL.md](SHELL.md) for the machines an agent may run commands on,
@@ -586,6 +587,9 @@ POST /v1/situation/end                 { kind, slot? }
 GET  /v1/metrics?whose=&retired=       what the household counts and how it stands (METRICS.md)
 POST /v1/metrics                       { name, title, unit, measure, better, … }   define or change one
 POST /v1/metrics/points                { metric, points: [{ value, at, note?, source? }] }
+GET  /v1/locations?from=&to=           where this key's person has been, to them alone (LOCATIONS.md)
+POST /v1/locations                     { person, fixes: [{ at, latitude, longitude, accuracy, … }] }
+DELETE /v1/locations?from=&to=         for good, after a fresh passkey
 POST /v1/conversations/:id/events      { content, branch, meta }   # role: event node
 POST /v1/conversations/:id/branches    { name, at: <node hash> }   # fork = ref
 GET  /v1/usage?ref=&role=&operation=&since=&surface=

@@ -287,6 +287,29 @@ struct HobClient: Sendable {
         try await post("/v1/metrics/points", body: report)
     }
 
+    // MARK: Location
+
+    func locations(from: Date, to: Date) async throws -> LocationTrail {
+        try await get("/v1/locations", query: Self.span(from, to))
+    }
+
+    func report(_ report: LocationReport) async throws -> LocationReceipt {
+        try await post("/v1/locations", body: report)
+    }
+
+    /// All of them, without times. Needs a fresh passkey.
+    func deleteLocations(from: Date?, to: Date?) async throws -> LocationsDeleted {
+        var request = build("/v1/locations", query: Self.span(from, to))
+        request.httpMethod = "DELETE"
+        return try await send(request)
+    }
+
+    private static func span(_ from: Date?, _ to: Date?) -> [URLQueryItem] {
+        [("from", from), ("to", to)].compactMap { name, date in
+            date.map { URLQueryItem(name: name, value: ISO8601DateFormatter().string(from: $0)) }
+        }
+    }
+
     // MARK: Missions
 
     /// The newest hundred missions this key can see: the share sheet's

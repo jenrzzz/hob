@@ -82,6 +82,10 @@ targets:
         NSHealthShareUsageDescription: "Hob sends the numbers you turn on, such as steps, sleep or weight, to your household's hob as daily metrics."
         # Hob only reads. App Store Connect can ask for this of anything linking HealthKit.
         NSHealthUpdateUsageDescription: "Hob does not write to Health."
+        # Recording where the phone goes (Hob/Location), once turned on.
+        UIBackgroundModes: [location]
+        NSLocationWhenInUseUsageDescription: "Hob records where you go, precisely, to your household's hob, for only you to read."
+        NSLocationAlwaysAndWhenInUseUsageDescription: "Hob records where you go through the day, even when it is closed, to your household's hob, for only you to read."
         NSContactsUsageDescription: "Hob shows your contacts so you can pick who to add to your household's hob. Only the ones you pick are sent."
         # hob://petition/<id>, request, ward-run, ward-threat, grant: the ntfy message's click
         # action, and anything else that wants to open an item here.
@@ -123,6 +127,7 @@ targets:
       - path: Hob/UsageModels.swift
       - path: Hob/KeyModels.swift
       - path: Hob/MetricModels.swift
+      - path: Hob/LocationModels.swift
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: place.amber.hob.share

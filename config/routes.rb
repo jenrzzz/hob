@@ -183,6 +183,10 @@ Rails.application.routes.draw do
     get "metrics", to: "metrics#index"
     post "metrics", to: "metrics#create"
     post "metrics/points", to: "metrics#record"
+    # Where a person has been (LOCATIONS.md): their own phone writes it, and only they read it.
+    get "locations", to: "locations#index"
+    post "locations", to: "locations#create"
+    delete "locations", to: "locations#destroy"
     # A signed-in person's present moment (SITUATION.md); agents ask the sentinel.
     resource :situation, only: %i[show create], controller: "situation" do
       post :end, action: :end_observation

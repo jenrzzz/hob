@@ -67,6 +67,7 @@ struct RootView: View {
         case .person(let id): PersonView(id: id)
         case .records: RecordsView()
         case .health: HealthView()
+        case .location: LocationView()
         case .collection(let name): CollectionView(name: name)
         case .principals: PrincipalsView()
         case .principal(let id): PrincipalView(id: id)

@@ -42,6 +42,7 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
         // Before this returns, as HealthKit asks: it may have launched the app
         // in the background to say there is something new.
         HealthSync.shared.start()
+        LocationTracker.shared.start()
         return true
     }
 

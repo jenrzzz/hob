@@ -1001,6 +1001,28 @@ ALTER SEQUENCE public.irc_seeds_id_seq OWNED BY public.irc_seeds.id;
 
 
 --
+-- Name: location_fixes; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.location_fixes (
+    id character varying NOT NULL,
+    principal_id bigint NOT NULL,
+    at timestamp(6) without time zone NOT NULL,
+    latitude double precision NOT NULL,
+    longitude double precision NOT NULL,
+    accuracy double precision NOT NULL,
+    altitude double precision,
+    speed double precision,
+    course double precision,
+    surface character varying NOT NULL,
+    realm character varying NOT NULL,
+    created_at timestamp(6) without time zone NOT NULL
+);
+
+ALTER TABLE ONLY public.location_fixes FORCE ROW LEVEL SECURITY;
+
+
+--
 -- Name: mail_backends; Type: TABLE; Schema: public; Owner: -
 --
 
@@ -2777,6 +2799,14 @@ ALTER TABLE ONLY public.irc_seeds
 
 
 --
+-- Name: location_fixes location_fixes_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.location_fixes
+    ADD CONSTRAINT location_fixes_pkey PRIMARY KEY (id);
+
+
+--
 -- Name: mail_backends mail_backends_pkey; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -3862,6 +3892,13 @@ CREATE INDEX index_irc_seeds_on_taken_by_id ON public.irc_seeds USING btree (tak
 
 
 --
+-- Name: index_location_fixes_on_principal_id_and_at_and_surface; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX index_location_fixes_on_principal_id_and_at_and_surface ON public.location_fixes USING btree (principal_id, at, surface);
+
+
+--
 -- Name: index_mail_backends_on_name; Type: INDEX; Schema: public; Owner: -
 --
 
@@ -4820,6 +4857,14 @@ ALTER TABLE ONLY public.browsers
 
 ALTER TABLE ONLY public.displays
     ADD CONSTRAINT fk_rails_13de01a631 FOREIGN KEY (owner_id) REFERENCES public.principals(id);
+
+
+--
+-- Name: location_fixes fk_rails_158b7f78ec; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.location_fixes
+    ADD CONSTRAINT fk_rails_158b7f78ec FOREIGN KEY (principal_id) REFERENCES public.principals(id);
 
 
 --
@@ -5895,6 +5940,12 @@ ALTER TABLE public.irc_lines ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.irc_seeds ENABLE ROW LEVEL SECURITY;
 
 --
+-- Name: location_fixes; Type: ROW SECURITY; Schema: public; Owner: -
+--
+
+ALTER TABLE public.location_fixes ENABLE ROW LEVEL SECURITY;
+
+--
 -- Name: mail_backends; Type: ROW SECURITY; Schema: public; Owner: -
 --
 
@@ -6216,6 +6267,15 @@ CREATE POLICY realm_visibility ON public.irc_lines USING ((( SELECT realms.rank
 CREATE POLICY realm_visibility ON public.irc_seeds USING ((( SELECT realms.rank
    FROM public.realms
   WHERE ((realms.slug)::text = (irc_seeds.realm)::text)) <= public.app_clearance_rank()));
+
+
+--
+-- Name: location_fixes realm_visibility; Type: POLICY; Schema: public; Owner: -
+--
+
+CREATE POLICY realm_visibility ON public.location_fixes USING ((( SELECT realms.rank
+   FROM public.realms
+  WHERE ((realms.slug)::text = (location_fixes.realm)::text)) <= public.app_clearance_rank()));
 
 
 --
@@ -6552,6 +6612,7 @@ ALTER TABLE public.usage_payloads ENABLE ROW LEVEL SECURITY;
 SET search_path TO "$user", public;
 
 INSERT INTO "schema_migrations" (version) VALUES
+('20261225000003'),
 ('20261225000002'),
 ('20261225000001'),
 ('20261224000002'),

@@ -14,6 +14,7 @@ struct MoreView: View {
                 if HealthSync.available {
                     NavigationLink(value: Route.health) { Label("Health", systemImage: "heart.text.square") }
                 }
+                NavigationLink(value: Route.location) { Label("Location", systemImage: "location") }
             }
             Section("Keys") {
                 NavigationLink(value: Route.principals) { Label("Principals and keys", systemImage: "person.badge.key") }

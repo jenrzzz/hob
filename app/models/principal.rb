@@ -3,6 +3,9 @@ class Principal < ApplicationRecord
   # sentinel, never call the model-facing endpoints directly.
   KINDS = %w[human persona worker surface agent].freeze
 
+  # It has keys, a sign-in or a past, so it stays (delete_unused!).
+  class InUse < StandardError; end
+
   has_many :api_keys, dependent: :destroy
   has_many :devices, dependent: :destroy
   has_many :sentinel_policies, dependent: :destroy
@@ -71,6 +74,20 @@ class Principal < ApplicationRecord
 
   def unfreeze_capabilities!
     update!(capabilities_frozen_at: nil, capabilities_freeze_reason: nil)
+  end
+
+  # Removes one that never came to anything. The database is the judge of
+  # that: every table that names a principal has a foreign key here, and none
+  # cascades. So this is delete, not destroy, which would take its grants and
+  # devices along; and a row the asker's clearance hides still counts.
+  def delete_unused!
+    raise InUse, "#{name} still has keys; revoke them first" if api_keys.exists?
+    raise InUse, "#{name} can sign in; it is a person's" if oidc_subject.present?
+
+    self.class.transaction(requires_new: true) { delete }
+  rescue ActiveRecord::InvalidForeignKey => e
+    table = e.message[/referenced from table "(\w+)"/, 1]
+    raise InUse, "#{name} has been used#{" (#{table.humanize(capitalize: false)})" if table}, and hob keeps that record"
   end
 
   # The next `count` claim-backed requests are spot-checked regardless of

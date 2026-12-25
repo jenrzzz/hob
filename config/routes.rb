@@ -16,6 +16,7 @@ Rails.application.routes.draw do
       resources :keys, only: :create
     end
     post "principals/:id/unfreeze", to: "principals#unfreeze", as: :unfreeze_principal
+    post "principals/:id/delete", to: "principals#delete", as: :delete_principal
     get "sentinel", to: "sentinel#index"
     get "sentinel/requests/:id", to: "sentinel#show_request", as: :sentinel_request
     get "sentinel/petitions/:id", to: "sentinel#show_petition", as: :sentinel_petition
@@ -142,6 +143,7 @@ Rails.application.routes.draw do
     get "principals", to: "principals#index"
     post "principals", to: "principals#create"
     post "principals/:id/unfreeze", to: "principals#unfreeze"
+    post "principals/:id/delete", to: "principals#delete"
     post "principals/:id/keys", to: "principals#mint"
     post "keys/:id/rotate", to: "principals#rotate"
     post "keys/:id/revoke", to: "principals#revoke"

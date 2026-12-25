@@ -7,6 +7,7 @@ module V1
   # GET  /v1/principals
   # POST /v1/principals { name, kind, max_clearance }        fresh passkey
   # POST /v1/principals/:id/unfreeze                          fresh passkey
+  # POST /v1/principals/:id/delete                            fresh passkey; only one never used
   # POST /v1/principals/:id/keys { surface, clearance }       fresh passkey → { token }, shown once
   # POST /v1/keys/:id/rotate                                  fresh passkey → { token }, shown once
   # POST /v1/keys/:id/revoke
@@ -37,6 +38,15 @@ module V1
       principal.unfreeze_capabilities!
       log("unfroze #{principal.name}")
       render json: principal_json(principal)
+    end
+
+    def delete
+      principal = Principal.find(params[:id])
+      principal.delete_unused!
+      log("deleted #{principal.kind} #{principal.name}")
+      head :no_content
+    rescue Principal::InUse => e
+      render json: { error: e.message }, status: :unprocessable_entity
     end
 
     def mint

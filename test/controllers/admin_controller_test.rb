@@ -56,6 +56,22 @@ class AdminControllerTest < ActionDispatch::IntegrationTest
     assert_select ".flash.alert", /taken/
   end
 
+  test "deleting a principal that was never used" do
+    admin_sign_in
+    spare = Principal.create!(name: "spare", kind: "agent", max_clearance: "household")
+    get "/admin/principals"
+    assert_select "form[action='/admin/principals/#{spare.id}/delete']"
+    post "/admin/principals/#{spare.id}/delete"
+    assert_match(/Deleted spare/, flash[:notice])
+    assert_not Principal.exists?(spare.id)
+
+    used, = agent("used")
+    assert_select "form[action='/admin/principals/#{used.id}/delete']", false
+    post "/admin/principals/#{used.id}/delete"
+    assert_match(/still has keys/, flash[:alert])
+    assert Principal.exists?(used.id)
+  end
+
   test "unfreezing an agent after a failed spot-check" do
     admin_sign_in
     skipsy, = agent("skipsy")

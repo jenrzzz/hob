@@ -3,7 +3,7 @@
   <h1>Allow sensitive changes?</h1>
   <p>For the next <%= ApiKey::ELEVATION.in_minutes.to_i %> minutes, <strong><%= @surface.delete_prefix("app:") %></strong> can do what a key alone
      can't, as <strong><%= current_person.name %></strong>:
-     purge records for good, make and change keys, and unfreeze agents.</p>
+     purge records for good, make and change keys, add and delete principals, and unfreeze agents.</p>
   <% else %>
   <h1>Sign in the Hob app?</h1>
   <p><strong><%= @surface.delete_prefix("app:") %></strong> gets its own key for <strong><%= current_person.name %></strong>,

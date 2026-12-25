@@ -72,6 +72,7 @@ struct PrincipalView: View {
     let id: Int
 
     @Environment(Session.self) private var session
+    @Environment(\.dismiss) private var dismiss
     @State private var list: PrincipalList?
     @State private var loadError: String?
     @State private var actionError: String?
@@ -79,6 +80,7 @@ struct PrincipalView: View {
     @State private var minted: MintedKey?
     @State private var minting = false
     @State private var unfreezing = false
+    @State private var deleting = false
 
     private var principal: Principal? { list?.principals.first { $0.id == id } }
 
@@ -144,6 +146,18 @@ struct PrincipalView: View {
             } header: {
                 Text("Keys")
             }
+            if principal.keys.isEmpty && !principal.signsIn {
+                Section {
+                    Button("Delete \(principal.name)", role: .destructive) { deleting = true }
+                        .confirmationDialog("Delete \(principal.name)?", isPresented: $deleting, titleVisibility: .visible) {
+                            Button("Delete", role: .destructive) { Task { await delete() } }
+                        } message: {
+                            Text("This cannot be undone.")
+                        }
+                } footer: {
+                    Text("Only one that was never used can be deleted. hob keeps the record of any other.")
+                }
+            }
         }
         .disabled(working)
     }
@@ -154,6 +168,18 @@ struct PrincipalView: View {
             loadError = nil
         } catch {
             if !Task.isCancelled { loadError = error.localizedDescription }
+        }
+    }
+
+    private func delete() async {
+        working = true
+        defer { working = false }
+        do {
+            try await session.withPasskey { try await $0.delete(principal: id) }
+            dismiss()
+        } catch is CancellationError {
+        } catch {
+            actionError = error.localizedDescription
         }
     }
 

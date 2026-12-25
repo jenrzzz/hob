@@ -38,6 +38,10 @@
       </div>
     <% else %>
       <p class="muted">No keys.</p>
+      <% unless principal.oidc_subject %>
+        <%= button_to "Delete", admin_delete_principal_path(principal), class: "danger", form_class: "inline",
+              form: { onsubmit: "return confirm('Delete #{j principal.name}? Only one that was never used can be deleted.')" } %>
+      <% end %>
     <% end %>
 
     <%= form_with url: admin_principal_keys_path(principal), class: "row" do |f| %>

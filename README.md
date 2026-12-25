@@ -120,7 +120,7 @@ admin page that acts where there is one.
 
 `/admin/principals` is the keys page. It lists principals and their keys. It mints a key (shown once), rotates one (a new
 key for the surface, then its older ones go), revokes one, and adds a
-principal: what `hob:key` and `hob:agent` do from a terminal. A rotated or revoked key stops working immediately.
+principal or deletes one that was never used: what `hob:key` and `hob:agent` do from a terminal. A rotated or revoked key stops working immediately.
 A surface onboarded with `hob:provision` should be re-provisioned instead,
 so its app gets the new key.
 

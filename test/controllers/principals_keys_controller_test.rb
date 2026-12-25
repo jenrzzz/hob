@@ -22,6 +22,7 @@ class PrincipalsKeysControllerTest < ActionDispatch::IntegrationTest
     @muse.freeze_capabilities!(reason: "x")
     key = @muse.api_keys.sole
     [ [ "/v1/principals", { name: "new", kind: "human", max_clearance: "intimate" } ], [ "/v1/principals/#{@muse.id}/unfreeze" ],
+      [ "/v1/principals/#{@muse.id}/delete" ],
       [ "/v1/principals/#{@principal.id}/keys", { surface: "x" } ], [ "/v1/keys/#{key.id}/rotate" ],
       [ "/v1/gofer_keys", { browser: "b" } ], [ "/v1/herald_keys", { backend: "h" } ] ].each do |path, params|
       send_json(path, params || {})
@@ -68,6 +69,37 @@ class PrincipalsKeysControllerTest < ActionDispatch::IntegrationTest
     assert_match(/taken/, body["error"])
     send_json("/v1/principals", name: "zed", kind: "agent", max_clearance: "nonsense")
     assert_response :unprocessable_entity
+  end
+
+  test "a principal never used is deleted; one with keys, a sign-in or a past is not" do
+    elevate!
+    send_json("/v1/principals/#{@muse.id}/delete")
+    assert_response :unprocessable_entity
+    assert_match(/still has keys/, body["error"])
+
+    @muse.api_keys.destroy_all
+    grant = @muse.sentinel_policies.create!(capability: "kat.search", effect: "allow")
+    send_json("/v1/principals/#{@muse.id}/delete")
+    assert_response :unprocessable_entity
+    assert_match(/has been used \(sentinel policies\)/, body["error"])
+    assert SentinelPolicy.exists?(grant.id), "a refused delete takes nothing with it"
+
+    grant.destroy!
+    send_json("/v1/principals/#{@muse.id}/delete")
+    assert_response :no_content
+    assert_not Principal.exists?(@muse.id)
+
+    person = Principal.create!(name: "guest", kind: "human", max_clearance: "household", oidc_subject: "sub-guest")
+    send_json("/v1/principals/#{person.id}/delete")
+    assert_response :unprocessable_entity
+  end
+
+  test "every column that names a principal stops a delete" do
+    actions = ActiveRecord::Base.connection.select_values(<<~SQL)
+      SELECT confdeltype FROM pg_constraint WHERE contype = 'f' AND confrelid = 'principals'::regclass
+    SQL
+    assert_operator actions.size, :>, 50
+    assert_equal [ "a" ], actions.uniq, "Principal#delete_unused! relies on no foreign key cascading or nullifying"
   end
 
   test "a key is minted and rotated, its token shown once and the new key not itself raised" do

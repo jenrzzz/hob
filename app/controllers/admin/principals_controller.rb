@@ -23,5 +23,14 @@ module Admin
       principal.unfreeze_capabilities!
       redirect_to admin_principals_path(anchor: "principal-#{principal.id}"), notice: "Unfroze #{principal.name}."
     end
+
+    def delete
+      principal = Principal.find(params[:id])
+      principal.delete_unused!
+      Rails.logger.info("admin: #{current_person.name} deleted #{principal.kind} #{principal.name}")
+      redirect_to admin_principals_path, notice: "Deleted #{principal.name}."
+    rescue Principal::InUse => e
+      redirect_to admin_principals_path(anchor: "principal-#{principal.id}"), alert: "Not deleted: #{e.message}."
+    end
   end
 end

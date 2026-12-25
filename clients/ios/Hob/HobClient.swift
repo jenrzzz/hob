@@ -141,6 +141,10 @@ struct HobClient: Sendable {
         try await post("/v1/principals/\(id)/unfreeze", body: Empty())
     }
 
+    func delete(principal id: Int) async throws {
+        try await send("/v1/principals/\(id)/delete", body: Empty())
+    }
+
     func mint(for principal: Int, _ key: NewKey) async throws -> MintedKey {
         try await post("/v1/principals/\(principal)/keys", body: key)
     }

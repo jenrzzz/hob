@@ -234,7 +234,7 @@ data.
 
 The app's key does not expire, so on its own it cannot do what could not be
 undone or would outlast it. hob answers those with `403` and `status:
-"elevation_required"`: purging records, adding a principal, minting and
+"elevation_required"`: purging records, adding or deleting a principal, minting and
 rotating keys, unfreezing an agent, and editing gofer and herald keys.
 Revoking a key only takes away and may be urgent, so it asks nothing. The app then opens
 `/app/sign_in?purpose=elevate` in a browser sheet that keeps no cookies, hob

@@ -102,8 +102,12 @@ class PersonaLifeSleepTest < ActiveSupport::TestCase
     refute @sleep.asleep?
     assert_nil Dose.of(@mel)
     assert_equal [ "message", "tester", 0, planned ], @sleep.state["last"].values_at("reason", "by", "dreamed", "planned")
-    assert_match(/Sleep: You slept 3\.0 hours and 0 of the night's #{planned} dreams: woken by a message from tester, 0 minutes ago\./,
-                 @fake.calls.last.system)
+    woke = Time.iso8601(@sleep.state.dig("last", "woke_at")).in_time_zone("America/Chicago")
+    line = "Sleep: You slept 3.0 hours and 0 of the night's #{planned} dreams: woken by a message from tester " \
+           "at #{woke.strftime('%-l:%M%P')} your time."
+    assert_includes @fake.calls.last.system, line
+    assert_equal @sleep.groggy(woke + 1.minute), @sleep.groggy(woke + 50.minutes), "it reads the same as the minutes pass"
+    refute_includes @fake.calls.last.stable, "Sleep:"
     assert_includes @fake.calls.last.tools.map { |t| t["name"] }, "sleep", "awake again, she can go back under"
     assert_nil @sleep.groggy(Time.current + 7.hours), "it wears off"
   end
@@ -168,7 +172,8 @@ class PersonaLifeSleepTest < ActiveSupport::TestCase
 
     refute @sleep.asleep?
     page = @fake.calls[before].messages.last["content"].to_s
-    assert_match(/THE MORNING - You slept \d+\.\d hours; you woke on your own, 0 minutes ago\. You dreamed more than once\./, page)
+    hour = page[/\AIt is [^(]*, (\d+:\d\d[ap]m) /, 1]
+    assert_match(/THE MORNING - You slept \d+\.\d hours; you woke on your own at #{hour} your time\. You dreamed more than once\./, page)
     assert_match(/What you woke holding, from the last dream of the night:\n- a glass rim sings and the room leans in\n- hands near an antenna/, page)
     refute_match(/ladles/, page, "the earlier dream is not handed to her")
     assert_match(/THIS BEAT - you have just woken up/, page)
@@ -196,7 +201,7 @@ class PersonaLifeSleepTest < ActiveSupport::TestCase
     ChatTurn.new(conversation: home, branch: home.branch, content: "you up?", persona: @mel).call
 
     system = @fake.calls.last.system
-    assert_match(/This morning: You slept 2\.0 hours; woken by a message from tester, 0 minutes ago\. The last dream of the night is still with you: recall with kind dream/, system)
+    assert_match(/This morning: You slept 2\.0 hours; woken by a message from tester at \d+:\d\d[ap]m your time\. The last dream of the night is still with you: recall with kind dream/, system)
     refute_match(/stairs are teeth/, system, "in a conversation the dream comes by her own hand")
     refute @sleep.tap { @mel.reload }.greet!, "talking to her was her waking"
   end

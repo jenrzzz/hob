@@ -190,6 +190,9 @@ class PersonaLifeTest < ActiveSupport::TestCase
     assert_match(/Your own life lately/, system)
     assert_match(/burnt the rice/, system)
     assert_match(/Mood: x\.x/, system)
+    # It moves through a day, so it follows what a provider may cache.
+    assert_equal "You are mel.", @fake.calls.first.stable
+    assert system.start_with?("You are mel.\n\n## Your own life lately")
 
     household = conversation(realm: "household")
     @fake.reply("hi")

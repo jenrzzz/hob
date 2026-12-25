@@ -25,17 +25,21 @@ class NativeToolsTest < ActiveSupport::TestCase
     @fake.reply("Hi.")
     turn(convo, content: "hello").call
     assert_empty @fake.calls.last.tools
-    refute_match "What you remember", @fake.calls.last.system
+    assert_empty recalled
 
     @velvet.update!(memory: { "recall" => true })
     @fake.reply("Hi.")
     turn(convo, content: "lace?").call
-    assert_match(/What you remember.*He lingers on lace\./m, @fake.calls.last.system)
+    assert_match(/What you remember.*He lingers on lace\./m, recalled)
+    refute_match "What you remember", @fake.calls.last.system, "it changes with every line of his, so it is not in the system text"
+    # It follows history: his line is still where the cached prefix ends.
+    assert_equal [ user_message("hello").merge("cache" => true), { "role" => "assistant", "content" => "Hi." },
+                   user_message("lace?").merge("cache" => true), user_message(recalled) ], @fake.calls.last.messages
     assert_empty @fake.calls.last.tools, "recall alone offers no tools"
 
     @fake.reply("Hi.")
     turn(convo, content: "lace?", memory: false).call
-    refute_match "What you remember", @fake.calls.last.system
+    assert_empty recalled
   end
 
   test "a round of only native calls loops server-side and ends in text" do
@@ -85,9 +89,10 @@ class NativeToolsTest < ActiveSupport::TestCase
                   tool_results: [ { "id" => "c1", "content" => "shown" }, { "id" => "c2", "content" => "staged" } ]).call
     assert_equal "success", second.status
     messages = @fake.calls.last.messages
-    assert_equal %w[user assistant tool tool tool], messages.map { |m| m["role"] }
+    assert_equal %w[user assistant tool tool tool user], messages.map { |m| m["role"] }
     assert_equal %w[n1 c1 c2], messages[1]["tool_calls"].map { |c| c["id"] }
-    assert_equal %w[n1 c1 c2], messages[2..].map { |m| m["tool_call_id"] }
+    assert_equal %w[n1 c1 c2], messages[2..4].map { |m| m["tool_call_id"] }
+    assert_equal recalled, messages.last["content"], "what she remembers follows the round's results"
   end
 
   test "remember writes at the conversation's taint, capped by the clearance, with provenance" do
@@ -116,7 +121,10 @@ class NativeToolsTest < ActiveSupport::TestCase
     result = turn(convo, content: "lace?", memory: true).call
     ids = JSON.parse(result.native.first["content"])["observations"].map { |o| o["id"] }
     assert_equal [ plain.id ], ids
-    refute_match "He lingers on lace", @fake.calls.last.system
+    assert_match "He likes lace curtains.", recalled, "the recall stage read at the conversation's realm"
+    @fake.calls.each do |call|
+      refute_match "He lingers on lace", "#{call.system}\n#{JSON.generate(call.messages)}", "nowhere in what the model was given"
+    end
     refute_includes convo.message_nodes.map(&:content).join, "He lingers on lace"
   end
 
@@ -165,13 +173,13 @@ class NativeToolsTest < ActiveSupport::TestCase
     @velvet.update!(memory: { "recall" => true, "tools" => true })
     @fake.reply("Hi.")
     turn(convo, content: "lace?").call
-    assert_match(/says the presence/, @fake.calls.last.system, "shared by default")
+    assert_match(/says the presence/, recalled, "shared by default")
 
     @velvet.update!(memory: { "recall" => true, "tools" => true, "own" => true })
     @fake.reply("Hi.")
     turn(convo, content: "lace?").call
-    assert_match(/He lingers on lace\./, @fake.calls.last.system)
-    refute_match(/says the presence|by evidence/, @fake.calls.last.system)
+    assert_match(/He lingers on lace\./, recalled)
+    refute_match(/says the presence|by evidence/, recalled)
 
     @fake.call_tools([ { id: "o1", name: "recall", arguments: { query: "lace", scope: "all" } } ])
     @fake.reply("Lace.")

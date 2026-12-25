@@ -60,22 +60,33 @@ module Gateway
     # beta header.
     BLOCK_BINDING_BETA = "thinking-binding-controls-2026-08-01".freeze
 
+    # Anthropic takes four cache breakpoints in a request. The tool list has
+    # one and the system text's stable prefix has one, which leaves two for
+    # the messages.
+    MESSAGE_BREAKPOINTS = 2
+
     # cut: called with the text so far after each piece of it; an index
     # back ends the request there (the stream is abandoned with a throw,
     # which ruby_llm's own rescues let through). What was streamed is the
     # content up to the index; the provider's closing counts never arrive,
     # so the units are what it said at the start and an estimate of the rest.
+    #
+    # Anthropic caches nothing it is not told to, and reads only a prefix
+    # that an earlier request ended a breakpoint on. A request is the tools,
+    # then the system text, then the messages, so the breakpoints go, in
+    # that order, where each part stops changing: after the last tool, after
+    # the system block the caller marked, and on the messages it marked
+    # (else the last one, so each round of a tool loop reads the round
+    # before it).
     def call(resolution:, system:, messages:, schema:, params:, tools: [], tool_choice: nil, cut: nil, &on_delta)
       kind = resolution.provider.kind
       anthropic = kind == "anthropic"
       chat = build_chat(resolution, params)
-      chat = chat.with_instructions(system) if system.present?
+      instruct(chat, system, anthropic)
       chat = chat.with_schema(schema) if schema
       messages.each { |m| chat.add_message(message_for(m, kind: kind)) }
-      # One explicit breakpoint where the caller marked the stable prefix
-      # ends (the last history message), else at the last message, so each
-      # round of a tool loop reads the previous round's prefix from cache.
-      mark_cache_boundary(chat, messages) if anthropic
+      mark_cache_boundaries(chat, messages) if anthropic
+      tools = [ *tools[0...-1], tools.last.cached ] if anthropic && tools.any?
 
       text = +""
       stop_reason = nil
@@ -185,9 +196,26 @@ module Gateway
       end
     end
 
-    def mark_cache_boundary(chat, messages)
-      index = messages.rindex { |m| m["cache"] } || (messages.size - 1)
-      chat.messages.reject { |m| m.role == :system }[index]&.cache_until_here
+    # system: a String, or blocks ({ "text", "cache"? }) that read as one
+    # text when joined. Anthropic takes them as they are, the last marked
+    # block ending the cacheable prefix (one breakpoint is the system
+    # text's share of the four, however many blocks a caller marks); any
+    # other provider takes the one text.
+    def instruct(chat, system, anthropic)
+      blocks = Gateway.system_blocks(system)
+      return if blocks.empty?
+
+      stable = blocks.rindex { |b| b["cache"] }
+      return chat.with_instructions(Gateway.system_text(blocks)) unless anthropic && stable
+
+      blocks.each_with_index { |b, i| chat.with_instructions(b["text"], append: true, cache_until_here: i == stable) }
+    end
+
+    def mark_cache_boundaries(chat, messages)
+      marked = messages.each_index.select { |i| messages[i]["cache"] }.last(MESSAGE_BREAKPOINTS)
+      marked = [ messages.size - 1 ] if marked.empty?
+      spoken = chat.messages.reject { |m| m.role == :system }
+      marked.each { |index| spoken[index]&.cache_until_here }
     end
 
     def build_chat(resolution, params)

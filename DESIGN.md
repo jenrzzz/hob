@@ -98,10 +98,10 @@ Every request's context is composed by an ordered pipeline of **stages**, each w
 persona → world/lore → memory recall → surface context → history → tool schemas
 ```
 
-*(As built: `persona → memory → scenario → history → clock → dose → situation → instruction`; the persona stage also renders the persona's sheet after its constitution (MEMORY.md), and `clock` runs only for a persona that keeps one (MELUZINA.md), `dose` only while she is on one (MEMORY.md, "A dose"); a dose's frame, while in force, is the last of the system text. Under a slip (MEMORY.md, "A slip") the persona stage renders her sheet with the slip laid over it, on the stretches the altered her writes.)*
+*(As built: `persona → counterpart → scenario → history → memory → clock → dose → situation → instruction`; the persona stage also renders the persona's sheet after its constitution (MEMORY.md), and `clock` runs only for a persona that keeps one (MELUZINA.md), `dose` only while she is on one (MEMORY.md, "A dose"). Recall follows history, and the system text is every stage's stable text and then what changes (her life, a dose's frame, a slip's voice), so that a provider's cache reads what did not change (MEMORY.md, "What a provider caches"). Under a slip (MEMORY.md, "A slip") the persona stage renders her sheet with the slip laid over it, on the stretches the altered her writes.)*
 
 - Stages are pluggable units registered in hob; surfaces and personas can override the stage list or budgets, but the *defaults are opinionated* — this is where ST's prompt-manager spaghetti goes to die.
-- **History** is budget-aware: newest-first fill, with rolling summarization of the evicted middle (summaries are themselves realm-tainted derived artifacts).
+- **History** is budget-aware: newest-first fill, with rolling summarization of the evicted middle (summaries are themselves realm-tainted derived artifacts). *(As built: the turn in progress whole, then earlier turns within the budget, the oldest leaving a quarter of the budget at a time so the window's start holds still between.)*
 - **Surface context** is the host app's injection point: mise passes the recipe on screen, kat passes the media item. Arbitrary structured blob, rendered by a template the surface registers.
 - **Lorebook entries** are not a separate system: they're entity observations with activation rules (keyword and/or embedding proximity), pulled in by the recall stage. ST lorebook import maps onto this.
 

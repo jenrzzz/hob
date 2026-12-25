@@ -161,7 +161,8 @@ class TransportToolsTest < TransportTest
     assert_equal 12, result.output_tokens
 
     payload = StubbedPost.payloads.last
-    assert_equal [ { name: "lookup", description: "Look up", input_schema: { "type" => "object", "properties" => { "q" => { "type" => "string" } } } } ], payload[:tools]
+    assert_equal [ { name: "lookup", description: "Look up", input_schema: { "type" => "object", "properties" => { "q" => { "type" => "string" } } },
+                     cache_control: { type: "ephemeral" } } ], payload[:tools]
     assert_equal({ type: :any }, payload[:tool_choice])
   end
 
@@ -279,6 +280,88 @@ class TransportConductorTest < TransportTest
     assert_equal [ "three" ], marked.map { |b| b[:text] }
     assert_equal({ type: "ephemeral" }, marked.first[:cache_control])
   end
+
+  def breakpoints(payload)
+    [ *payload[:tools], *Array(payload[:system]), *payload[:messages].flat_map { |m| Array(m[:content]) } ]
+      .select { |block| block.is_a?(Hash) && block[:cache_control] }
+  end
+
+  test "a request is marked where each part stops changing: the tools, the stable system text, two messages" do
+    tools = Gateway::ToolDef.normalize([ { "name" => "first", "description" => "One" }, { "name" => "last", "description" => "Two" } ])
+    system = [ { "text" => "Who she is.", "cache" => true }, { "text" => "\n\nHer day so far." } ]
+    messages = [ user_message("one").merge("cache" => true), { "role" => "assistant", "content" => "two" },
+                 user_message("three").merge("cache" => true), { "role" => "assistant", "content" => "four" },
+                 user_message("five").merge("cache" => true), user_message("## Right now") ]
+    call(system: system, messages: messages, tools: tools)
+    payload = StubbedPost.payloads.last
+
+    assert_equal [ nil, { type: "ephemeral" } ], payload[:tools].map { |t| t[:cache_control] }, "the whole tool list is one prefix"
+    assert_equal [ { type: "text", text: "Who she is.", cache_control: { type: "ephemeral" } },
+                   { type: "text", text: "\n\nHer day so far." } ], payload[:system]
+    marked = payload[:messages].flat_map { |m| m[:content] }.select { |b| b[:cache_control] }
+    assert_equal %w[three five], marked.map { |b| b[:text] }, "the last two the caller marked"
+    assert_equal 4, breakpoints(payload).size, "Anthropic takes four and no more"
+    assert_nil tools.last.cache, "the caller's own tool is not touched"
+  end
+
+  test "a whole chat turn reaches Anthropic marked in four places, and what changes comes after each mark" do
+    Gateway.transport = Gateway::Transport.new
+    convo = conversation
+    mel = persona("mel")
+    mel.update!(memory: { "recall" => true, "own" => true },
+                life: { "instruction" => "Write the next beat of her life.", "realm" => "personal", "zone" => "America/Chicago",
+                        "odds" => { "0-23" => 0.1 }, "min_gap_minutes" => 180, "beats" => { "kitchen" => [ "She is cooking." ] } })
+    Clearance.with("personal") { PersonaLife.new(mel).set_mood!(disposition: "x.x") }
+    Memory.remember!(about: "persona:mel", author: mel.memory_entity, realm: "personal", body: "soup night: garlic, always")
+
+    ChatTurn.new(conversation: convo, branch: convo.branch, persona: mel, content: "soup?", tools: TOOLS, role: "interviewer").call
+    ChatTurn.new(conversation: convo, branch: convo.branch, persona: mel, content: "and garlic?", tools: TOOLS, role: "interviewer").call
+    payload = StubbedPost.payloads.last
+
+    assert_equal [ payload[:tools].size - 1 ], payload[:tools].each_index.select { |i| payload[:tools][i][:cache_control] },
+                 "the last tool, after the caller's and hob's own"
+    assert_equal({ type: "text", text: "You are mel.", cache_control: { type: "ephemeral" } }, payload[:system].first)
+    assert_match(/\A\n\n## Your own life lately.*- Mood: x\.x\z/m, payload[:system].last[:text])
+    assert_nil payload[:system].last[:cache_control], "her day moves, so nothing is cached through it alone"
+    said = payload[:messages].flat_map { |m| m[:content] }
+    assert_equal [ "soup?", "Hello, world.", "and garlic?" ], said.first(3).map { |b| b[:text] }
+    assert_equal [ true, false, true ], said.first(3).map { |b| b.key?(:cache_control) }, "the line before, and the end of history"
+    assert_match(/\A## What you remember.*garlic, always/m, said[3][:text])
+    assert_nil said[3][:cache_control], "what she remembers is new with each line of his, and follows the last mark"
+    assert_equal 4, breakpoints(payload).size
+  end
+
+  test "a system text marked in several places still spends one of the four on it" do
+    tools = Gateway::ToolDef.normalize([ { "name" => "only", "description" => "One" } ])
+    system = [ { "text" => "Who she is.", "cache" => true }, { "text" => "\n\nWho he is.", "cache" => true },
+               { "text" => "\n\nHer day so far." } ]
+    messages = [ user_message("one").merge("cache" => true), { "role" => "assistant", "content" => "two" },
+                 user_message("three").merge("cache" => true) ]
+    call(system: system, messages: messages, tools: tools)
+    payload = StubbedPost.payloads.last
+
+    assert_equal [ false, true, false ], payload[:system].map { |b| b.key?(:cache_control) }, "the longest stable prefix"
+    assert_equal "Who she is.\n\nWho he is.\n\nHer day so far.", payload[:system].sum("") { |b| b[:text] }
+    assert_equal 4, breakpoints(payload).size
+  end
+
+  test "a system text with nothing marked is sent as it always was" do
+    call(system: "Be kind.")
+    assert_equal [ { type: "text", text: "Be kind." } ], StubbedPost.payloads.last[:system]
+    call(system: [ { "text" => "Be kind." }, { "text" => " Be brief." } ])
+    assert_equal [ { type: "text", text: "Be kind. Be brief." } ], StubbedPost.payloads.last[:system]
+  end
+
+  test "another provider gets one system text and tools with nothing added" do
+    @resolution = ModelRole.find_role!("extractor").candidates.last
+    StubbedPost.sse = "data: #{JSON.generate(choices: [ { delta: { content: "ok" }, finish_reason: 'stop' } ])}\n\ndata: [DONE]\n\n"
+    call(system: [ { "text" => "Who she is.", "cache" => true }, { "text" => "\n\nHer day so far." } ],
+         messages: [ user_message("go").merge("cache" => true) ], tools: TOOLS)
+    payload = StubbedPost.payloads.last
+    assert_equal [ "Who she is.\n\nHer day so far.", "go" ], payload[:messages].map { |m| m[:content] }, "one text, as it reads"
+    refute_match(/cache_control/, JSON.generate(payload))
+  end
+
   test "embed reads vectors and token usage off ruby_llm's Embedding" do
     fake = Module.new do
       def embed(texts, **)

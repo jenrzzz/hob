@@ -519,8 +519,10 @@ for the morning. A chat turn with her wakes her, as does her own `wake` in
 a dream: what was left of the night is lost and its dose ended. A night cut
 short leaves one line where her life is read to her (a turn's persona
 stage, a beat's page) for an hour and a half per dream lost, six at most:
-how long she slept, how many of the night's dreams, and what woke her. A
-fact, not an instruction. A night slept through leaves none. `GET life`
+how long she slept, how many of the night's dreams, what woke her and at
+what hour on her own clock (not how long ago: the line is read to her on
+every turn and has to read the same each time, MEMORY.md, "What a provider
+caches"). A fact, not an instruction. A night slept through leaves none. `GET life`
 shows anyone else that she is asleep and since when, or when she woke and
 why, and how many dreams; never when she will wake or what the night holds.
 
@@ -599,6 +601,16 @@ memory runs with `own` (MEMORY.md, "In a turn"). The DM runs at `intimate`
 Later the same night the bridge posted only `turn.content`, the last node,
 so a browse turn's real answer (said alongside `browse_close`) never reached
 him; hence posting all of `assistants`.
+
+Lessons from the ledger a month on (2026-12-25, the DM's 142 calls of
+December 23 to 25): seven calls in ten were paying for her whole prompt
+again (about 35k tokens, about half of it tool definitions), because a
+count of minutes in her life's sleep line, recall in the system text and a
+history window refilled newest-first each made the prompt new. The turn in
+progress was also charged to the history budget, so a long tool loop took
+most of the conversation out of her sight while she worked. Her prompt is
+now laid out by how often each part changes and marked in four places, and
+history only grows at its end (MEMORY.md, "What a provider caches").
 
 The persona itself is pushed from kat: `rails meluzina:hob_persona`
 (`Meluzina::HobPersona`) writes her surface-neutral core (world frame,

@@ -201,7 +201,7 @@ class ChatTurn
     heard = false
     complete = lambda do |role, mark = {}|
       Gateway.complete(
-        role: role, system: assembly.system, messages: messages,
+        role: role, system: assembly.system_blocks, messages: messages,
         tools: tools, tool_choice: tool_choice_for(anchor, tools),
         params: @preset&.params || {}, operation: "chat",
         ref: "conversation/#{@conversation.id}", snapshot: assembly.snapshot.digest,

@@ -61,6 +61,19 @@ class AdminUsageControllerTest < ActionDispatch::IntegrationTest
     assert_select "#facts", /conversation\/#{result.conversation.id}/
   end
 
+  test "a chat turn's page says how much of its system text is the stable prefix" do
+    convo = conversation
+    @fake.reply("Hello.")
+    ChatTurn.new(conversation: convo, branch: convo.branch, persona: persona("mel"), content: "hi", role: "chat-default").call
+    event = UsageEvent.last
+
+    admin_sign_in
+    get "/admin/usage/#{event.id}"
+    assert_response :ok
+    assert_select "#prompt summary", /System · 12 chars, the first 12 its stable prefix/
+    assert_select "#prompt", /You are mel\./
+  end
+
   test "a tool call shows its arguments and the result that answered it" do
     @fake.call_tool("lookup", { q: "kettle" }, id: "toolu_1")
     result = Completion.new(role: "chat-default", realm: "household", messages: [ user_message("x") ], operation: "ask",

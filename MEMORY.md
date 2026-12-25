@@ -188,13 +188,13 @@ intimate fact the presence noted is not hers to bring up.
 
 ### The recall stage
 
-A `memory` stage in `Assembly::Pipeline`, after `persona`, where DESIGN.md
-puts it: `persona → memory → scenario → history → situation → instruction`.
-A preset written before the stage existed gets it inserted after `persona`
-when a turn asks for recall. The query is the latest user *text* (never a tool
-result), plus the turn's `about`; the budget is the smaller of the stage's
-and the scope's, in tokens (×4 for characters). It renders as a system
-block, one line per observation, marked as data:
+A `memory` stage in `Assembly::Pipeline`, after `history`:
+`persona → counterpart → scenario → history → memory → clock → dose →
+situation → instruction`. A preset written before the stage existed gets it
+inserted after `history` when a turn asks for recall. The query is the latest
+user *text* (never a tool result), plus the turn's `about`; the budget is the
+smaller of the stage's and the scope's, in tokens (×4 for characters). It
+renders as one block, one line per observation, marked as data:
 
 ```
 ## What you remember
@@ -205,11 +205,58 @@ block, one line per observation, marked as data:
 - [01J…] about jenner (evidence; kat, today): Replayed scene four three times.
 ```
 
-It sits in the system prompt, as DESIGN.md orders it, and therefore before
-the cache breakpoint: when recall's answer changes between turns, the cached
-history prefix is lost for that turn. Within one turn's tool loop it does not
-change (same query), so the rounds still hit the cache. A preset that values
-the cache more moves the stage after history.
+It is a message that follows history, like the clock, not part of the system
+text where DESIGN.md first put it. Measured on Meluzina's DM (2026-12-25):
+what comes back is new with nearly every line of his (46 of 264 memories
+repeated from one line to the next), and in the system text that made the
+whole history after it a new prompt on every turn. A preset that orders the
+stage before `history` still has it in the system text, after the stable
+prefix (below).
+
+### What a provider caches
+
+Anthropic caches nothing it is not told to, reads only a prefix that an
+earlier request ended a breakpoint on, and takes four breakpoints. A request
+is the tools, then the system text, then the messages, so what hob assembles
+is laid out by how often it changes and marked where each part stops
+changing:
+
+| Breakpoint | Ends | Changes when |
+|---|---|---|
+| the last tool | every tool definition | a tool is added, removed or reworded (a dose offered) |
+| the system text's stable prefix | constitution, sheet, counterpart, a context with no volatile block | the sheet is revised, a slip begins or ends on a model |
+| the line he spoke before the last message | history up to there | the history window moves |
+| the last message of history | all of history | every request, by growing |
+
+After the stable prefix, still in the system text: her life, a context that
+has a volatile block (said whole), a dose's frame, a slip's voice. After
+history, as messages: recall, the clock, a dose's note, the situation, the
+instruction. `Assembly::Pipeline::Result#system_blocks` carries the split to
+`Gateway.complete`, whose `system:` is a text or blocks with a `cache` mark;
+a snapshot keeps the length of the stable prefix as `stable`.
+
+History only grows at its end. The turn in progress is whole and is not
+charged to the stage's budget, which is the earlier turns' alone: a long tool
+loop used to push what was said before it out of sight one round at a time
+(95 messages to 16 in one turn, and a new prompt each round). When the
+earlier turns outgrow the budget the oldest leave a stride at a time (a
+quarter of the budget), counted from the conversation's first line, so the
+window's start stays where it is until another stride's worth has been said.
+A finished turn's long tool results are shortened in the request that opens
+the next turn; what was cached up to the line that opened it still reads,
+which is what the third breakpoint is for.
+
+What is said to her on every turn must not count minutes. Her life's line
+about a short night said "12 minutes ago" and was a new system text every
+minute, which alone made three calls in ten a new prompt; it now names the
+hour she woke. Anything new that is read to her each turn belongs after history,
+or has to read the same until the thing itself changes.
+
+To see whether it holds, read `cache_read_tokens` against
+`cache_creation_tokens` in the ledger: in a conversation that is going, reads
+are nearly the whole prompt and writes are one turn's worth. To find what
+broke it, compare two consecutive snapshots of the same model: the system
+text section by section, then the messages up to the marked ones.
 
 ### The sheet in the persona stage
 
@@ -343,7 +390,7 @@ the voice of her constitution; either one missing falls back to hob's. Text
 cannot ease on, so a frame is in force while the curve is at half or more:
 from halfway up the onset to halfway down the taper, minutes 9 to 70 of a
 90-minute dose. It changes her system text twice in a dose and sits after
-everything else in it, so the cached prefix above survives. The frame says
+the stable prefix, so what is cached above it survives. The frame says
 how to hold a thought and not why; the note is what says she took
 something. In a completion (a beat of her life) it follows the note.
 
@@ -624,7 +671,7 @@ of this has been run against a live provider.
 | **Parallel calls, SSE, resume** (persona chat) | worked: deltas, then one `tool_call` event per call, resume with `tool_results`. But the text said before a call and the call itself went to the model as two assistant messages | the text and its calls are one assistant turn in the transcript (Anthropic merges consecutive turns anyway, but not around a thinking block) |
 | **Images** | user content and tool results were text only; a list of blocks was turned into a JSON *string* in the node | `content` may be text/image blocks on chat, completions, and tool results; bytes go to `blobs`, nodes keep `{ type, media_type, digest, size }` and the digest is part of the node's address; Transport reads the bytes at the last moment and ruby_llm renders base64 image blocks, in tool results too |
 | **Thinking with tools** | ruby_llm parsed the thinking blocks and hob dropped them; a thinking-enabled tool round would have been resumed with a `tool_use` turn that had no thinking block, which Anthropic rejects | the blocks (`thinking` / `redacted_thinking`, signatures verbatim) are kept on the turn's first node and replayed first in that assistant turn on every later request; spec'd through real ruby_llm with HTTP stubbed |
-| **Prompt caching** | no `cache_control` anywhere: Anthropic has no implicit caching, so every round of a tool loop paid full input | one breakpoint on the last history message (the end of the stable prefix; the situation and instruction stages come after it), or the last message of a completion. Each round of a loop writes there and the next reads it |
+| **Prompt caching** | no `cache_control` anywhere: Anthropic has no implicit caching, so every round of a tool loop paid full input | one breakpoint on the last history message (the end of the stable prefix; the situation and instruction stages come after it), or the last message of a completion. Each round of a loop writes there and the next reads it. Since 2026-12-25 a chat turn has four ("What a provider caches") |
 | **Error results** | `error: true` was kept on the node and then dropped: the model saw a normal result | Anthropic gets `is_error: true` on the block (ruby_llm has no such field; a prepended module adds it); an OpenAI-compatible model is told in words, `[tool error] …` |
 
 ## Schema
@@ -688,10 +735,11 @@ their own pass.
 
 1. **Recall weights and the similarity floor** are guesses. They want
    tuning against real recalls once kat deposits for a week.
-2. **The recall stage's place.** DESIGN.md's order costs the history cache
-   whenever recall changes between turns. If kat's sessions show that,
-   move the stage after history in the kat preset, or make recall a pure
-   tool for the presence (`recall: false, tools: true`).
+2. **The recall stage's place.** Settled 2026-12-25: DESIGN.md's order cost
+   the history cache on every line of his, so the stage follows history by
+   default ("The recall stage"). Still open: whether a memory read after
+   his line is leaned on more or less than one read in the system text.
+   Nothing measures that; it wants reading her replies.
 3. **Entity names leak a little.** Entities are realm-less, so a `household`
    reader can list an entity named after an intimate thing. Surfaces should
    name sensitive things by opaque ref (`kat:media:30880`) and put the

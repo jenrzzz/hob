@@ -4,7 +4,11 @@ module Gateway
   # off a RubyLLM::Tool (name, description, parameters_schema,
   # declared_parameters, provider_options) so hob never has to define a Tool
   # class per request.
-  class ToolDef < Struct.new(:name, :description, :input_schema, keyword_init: true)
+  #
+  # cache: the tool list up to and including this one is a prefix the
+  # provider may cache. Transport sets it on the last tool of an Anthropic
+  # request; it is not part of what the caller declared.
+  class ToolDef < Struct.new(:name, :description, :input_schema, :cache, keyword_init: true)
     NAME_FORMAT = /\A[a-zA-Z0-9_-]{1,64}\z/
     CHOICES = %w[auto none required].freeze
 
@@ -33,7 +37,9 @@ module Gateway
 
     def parameters_schema = input_schema
     def declared_parameters = {}
-    def provider_options = {}
+    def provider_options = cache ? { cache_control: { type: "ephemeral" } } : {}
+
+    def cached = dup.tap { |tool| tool.cache = true }
 
     def to_h
       { "name" => name, "description" => description, "input_schema" => input_schema }

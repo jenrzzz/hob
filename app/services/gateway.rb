@@ -46,6 +46,10 @@ module Gateway
     # (:retry, reason) if a structured reply had to be re-requested (A4).
     #
     # role:     model role slug
+    # system:   the system text, or [{ "text" => String, "cache" => true? }]
+    #           blocks that read as one text when joined; a block marked
+    #           cache ends a prefix a provider may cache (the part of the
+    #           text that is the same from one request to the next)
     # messages: [{ "role" => user|assistant|tool, "content" => String,
     #              "tool_calls" => [{ id, name, arguments }]?, "tool_call_id" => String? }, ...]
     # schema:   JSON schema Hash; the reply is parsed into Response#parsed
@@ -68,7 +72,7 @@ module Gateway
       end
 
       tool_defs = ToolDef.normalize(tools)
-      request = Request.new(role: role.to_s, system: system.presence, messages: messages, schema: schema,
+      request = Request.new(role: role.to_s, system: system_blocks(system).presence, messages: messages, schema: schema,
                             tools: tool_defs, tool_choice: ToolDef.normalize_choice(tool_choice, tool_defs),
                             params: params.to_h.deep_stringify_keys, operation: operation, ref: ref,
                             metadata: metadata.to_h, snapshot: snapshot,
@@ -121,6 +125,21 @@ module Gateway
         return [ result[:vectors], resolution.model ]
       end
       raise last_error
+    end
+
+    # A system text as blocks: [{ "text", "cache"? }], blank ones dropped.
+    def system_blocks(system)
+      Array.wrap(system).filter_map do |block|
+        block = block.is_a?(Hash) ? block.stringify_keys : { "text" => block.to_s }
+        next if block["text"].blank?
+
+        { "text" => block["text"].to_s, "cache" => (true if block["cache"]) }.compact
+      end
+    end
+
+    # The blocks as the one text they are.
+    def system_text(system)
+      system_blocks(system).sum("") { |block| block["text"] }.presence
     end
 
     private
@@ -214,7 +233,7 @@ module Gateway
         response: { "content" => response.content.presence, "reasoning" => response.reasoning,
                     "tool_calls" => response.tool_calls.presence }.compact.presence,
         request: request.snapshot.present? ? nil : {
-          "system" => request.system, "messages" => request.messages,
+          "system" => system_text(request.system), "messages" => request.messages,
           "tools" => Array(request.tools).map { |t| t.respond_to?(:name) ? t.name : t.to_h["name"] }.presence,
           "schema" => request.schema
         }.compact

@@ -122,7 +122,7 @@
       <p class="muted" style="margin: 4px 0; font-size: 14px">Conversation <code><%= @conversation.id %></code> · <%= @conversation.kind %> · <%= @conversation.realm %><%= " (tainted #{@conversation.taint_realm})" if @conversation.taint_realm != @conversation.realm %></p>
     <% end %>
     <% if request["system"].present? %>
-      <details<%= ' open' if e.status == "refused" %>><summary>System · <%= number_with_delimiter(request["system"].length) %> chars</summary><pre><%= request["system"] %></pre></details>
+      <details<%= ' open' if e.status == "refused" %>><summary>System · <%= number_with_delimiter(request["system"].length) %> chars<%= ", the first #{number_with_delimiter(request['stable'])} its stable prefix" if request["stable"].to_i.positive? %></summary><pre><%= request["system"] %></pre></details>
     <% end %>
     <% if request["recall"].present? %>
       <details><summary>Recalled memory</summary><pre><%= request["recall"] %></pre></details>

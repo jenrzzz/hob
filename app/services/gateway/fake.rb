@@ -2,8 +2,11 @@ module Gateway
   # Scripted transport for tests and offline development. Queue replies with
   # #reply / #refuse / #call_tool / #fail; each call consumes one and is
   # recorded in #calls.
+  #
+  # A call's `system` is the text the model was given; `stable` is the part
+  # of it the caller marked as a cacheable prefix (nil when it marked none).
   class Fake
-    Call = Struct.new(:resolution, :system, :messages, :schema, :params, :tools, :tool_choice, keyword_init: true)
+    Call = Struct.new(:resolution, :system, :stable, :messages, :schema, :params, :tools, :tool_choice, keyword_init: true)
 
     attr_reader :calls
 
@@ -65,7 +68,11 @@ module Gateway
     end
 
     def call(resolution:, system:, messages:, schema:, params:, tools: [], tool_choice: nil, cut: nil, &on_delta)
-      @calls << Call.new(resolution: resolution, system: system, messages: messages, schema: schema, params: params,
+      blocks = Gateway.system_blocks(system)
+      marked = blocks.rindex { |block| block["cache"] }
+      @calls << Call.new(resolution: resolution, system: Gateway.system_text(blocks),
+                         stable: marked && blocks[0..marked].sum("") { |block| block["text"] },
+                         messages: messages, schema: schema, params: params,
                          tools: tools.map(&:to_h), tool_choice: tool_choice)
       raise Gateway::Error, "Gateway::Fake: no scripted reply left" if @queue.empty?
 

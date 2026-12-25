@@ -57,7 +57,8 @@ class PersonaLife
     MORNING = 3.hours
     # What she wakes to: how long she slept, how it ended, whether there was
     # more than one dream, and what she kept of the last (`vivid`, bodies).
-    Morning = Struct.new(:hours, :minutes_ago, :reason, :by, :dreamed, :vivid, keyword_init: true) do
+    # woke_at: when, on her own clock (the life's zone).
+    Morning = Struct.new(:hours, :woke_at, :reason, :by, :dreamed, :vivid, keyword_init: true) do
       def woke
         case reason
         when "message" then "woken by a message#{" from #{by}" if by}"
@@ -67,8 +68,7 @@ class PersonaLife
       end
 
       def facts
-        ago = minutes_ago < 90 ? "#{minutes_ago} minutes ago" : "about #{(minutes_ago / 60.0).round} hours ago"
-        said = [ "You slept #{hours} hours; #{woke}, #{ago}." ]
+        said = [ "You slept #{hours} hours; #{woke} #{Sleep.at(woke_at)}." ]
         said << "You dreamed more than once." if dreamed > 1
         said << "You did not dream." if dreamed.zero?
         said.join(" ")
@@ -90,6 +90,15 @@ class PersonaLife
       after = config["pass_out_after"]
       problems << "life.sleep.pass_out_after is hours, 1 to 8" unless after.nil? || (after.is_a?(Numeric) && after.between?(1, 8))
       problems
+    end
+
+    # When she woke, as it is said to her: the hour on her own clock, which
+    # does not change as the minutes pass. How long ago that was is for the
+    # clock she is shown beside it to say. Where her life is read to her is
+    # read again on every turn, and a count of minutes there would make each
+    # reading a new text.
+    def self.at(time)
+      "at #{time.strftime('%-l:%M%P')} your time"
     end
 
     def self.offered?(persona)
@@ -234,9 +243,8 @@ class PersonaLife
       when "herself" then "you woke yourself out of a dream"
       else "woken"
       end
-      minutes = ((now - woke) / 60).round
-      ago = minutes < 90 ? "#{minutes} minutes ago" : "about #{(minutes / 60.0).round} hours ago"
-      "You slept #{hours} hours and #{last['dreamed']} of the night's #{last['planned']} dreams: #{why}, #{ago}."
+      at = Sleep.at(woke.in_time_zone(PersonaLife.new(@persona).zone))
+      "You slept #{hours} hours and #{last['dreamed']} of the night's #{last['planned']} dreams: #{why} #{at}."
     end
 
     # The morning, while it lasts: nil asleep, before any night, and once
@@ -249,7 +257,7 @@ class PersonaLife
       woke = Time.iso8601(last["woke_at"])
       return nil if now > woke + MORNING || now < woke
 
-      Morning.new(hours: ((woke - Time.iso8601(last["since"])) / 1.hour).round(1), minutes_ago: ((now - woke) / 60).round,
+      Morning.new(hours: ((woke - Time.iso8601(last["since"])) / 1.hour).round(1), woke_at: woke.in_time_zone(life.zone),
                   reason: last["reason"], by: last["by"], dreamed: last["dreamed"].to_i, vivid: vivid(life, last, woke))
     end
 

@@ -196,6 +196,12 @@ module HobWorld
                     prompt: { "system_core" => system_core, "instruction" => instruction }.compact)
   end
 
+  # What the recall stage told the model it remembers on a call: said after
+  # history, as a message of its own ("" when it said nothing).
+  def recalled(call = @fake.calls.last)
+    call.messages.filter_map { |m| m["content"].to_s if m["role"] == "user" && m["content"].to_s.start_with?("## What you remember") }.join
+  end
+
   def user_message(text)
     { "role" => "user", "content" => text }
   end

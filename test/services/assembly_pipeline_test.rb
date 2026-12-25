@@ -31,6 +31,51 @@ class AssemblyPipelineTest < ActiveSupport::TestCase
     assert_nil assemble(context: nil).snapshot.assembled["stages"].find { |s| s["name"] == "scenario" }
   end
 
+  test "the system text is what stays the same, then what changes, and says where the first part ends" do
+    stable = assemble(context: [ { "name" => "plan", "body" => "Monday: soup" } ], personas: [ persona("saffron") ])
+    assert_equal "You are saffron.\n\n## Context\n\n### plan\n\nMonday: soup", stable.system
+    assert_equal stable.system.length, stable.stable, "a context that does not change is part of the stable prefix"
+    assert_equal [ { "text" => stable.system, "cache" => true } ], stable.system_blocks
+
+    mixed = assemble(context: [ { "name" => "now playing", "body" => "track nine", "volatile" => true },
+                                { "name" => "plan", "body" => "Monday: soup" } ], personas: [ persona("maggie") ])
+    assert_equal "You are maggie.\n\n## Context\n\n### plan\n\nMonday: soup\n\n### now playing\n\ntrack nine", mixed.system
+    assert_equal "You are maggie.", mixed.system[0, mixed.stable], "a context with a volatile block is said whole, after what is stable"
+    assert_equal [ { "text" => "You are maggie.", "cache" => true },
+                   { "text" => "\n\n## Context\n\n### plan\n\nMonday: soup\n\n### now playing\n\ntrack nine" } ], mixed.system_blocks
+    assert_equal mixed.system, mixed.system_blocks.sum("") { |block| block["text"] }
+    assert_equal mixed.stable, mixed.snapshot.assembled["stable"]
+
+    bare = assemble(context: [ { "name" => "now playing", "body" => "track nine", "volatile" => true } ])
+    assert_equal bare.system, bare.system_blocks, "nothing stable: the text, unmarked"
+  end
+
+  test "recall follows history; a preset that orders it before history keeps it in the system text, after what is stable" do
+    robyn = persona("robyn")
+    robyn.update!(memory: { "recall" => true, "own" => true })
+    convo = conversation
+    Memory.remember!(about: "persona:robyn", author: robyn.memory_entity, realm: "personal", body: "soup night: garlic, always")
+    head = MessageNode.append!(conversation: convo, parent_hash: MessageNode::ROOT, role: "user", content: "soup and garlic?")
+    scope = Memory::Scope.build(personas: [ robyn ], conversation: convo)
+
+    result = assemble(conversation: convo, head: head, personas: [ robyn ], memory: scope, instruction: "Answer.")
+    assert_equal "You are robyn.", result.system
+    assert_equal [ "soup and garlic?", "## What you remember", "Answer." ], result.messages.map { |m| m["content"][/\A.*$/] }
+    assert_equal [ true, nil, nil ], result.messages.map { |m| m["cache"] }, "his line still ends the cached prefix"
+    assert_equal %w[persona history memory instruction], result.snapshot.assembled["stages"].map { |s| s["name"] }
+
+    old = Preset.create!(key: "before", name: "Before", stages: %w[persona history instruction].map { |n| { "name" => n, "enabled" => true } })
+    assert_equal %w[persona history memory instruction],
+                 assemble(conversation: convo, head: head, personas: [ robyn ], memory: scope, preset: old, instruction: "Answer.")
+                   .snapshot.assembled["stages"].map { |s| s["name"] }, "a preset that never named the stage gets it after history"
+
+    first = Preset.create!(key: "first", name: "First", stages: %w[persona memory history].map { |n| { "name" => n, "enabled" => true } })
+    result = assemble(conversation: convo, head: head, personas: [ robyn ], memory: scope, preset: first)
+    assert_match(/\AYou are robyn\.\n\n## What you remember/, result.system)
+    assert_equal "You are robyn.", result.system[0, result.stable]
+    assert_equal [ "soup and garlic?" ], result.messages.map { |m| m["content"] }
+  end
+
   test "the stage budget drops volatile blocks first" do
     preset = Preset.create!(key: "tight", name: "Tight", stages: [ { "name" => "scenario", "enabled" => true, "budget" => 30 } ])
     result = assemble(preset: preset, context: [

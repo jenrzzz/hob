@@ -39,7 +39,7 @@ class ConductorTest < ActionDispatch::IntegrationTest
     assert_equal %w[c1 c2], done["tool_calls"].map { |c| c["id"] }
     assert_equal [ "recall" ], done["native"].map { |n| n["name"] }
     first_request = @fake.calls.last
-    assert_match "He lingers on lace close-ups.", first_request.system, "the recall stage ran too"
+    assert_match "He lingers on lace close-ups.", recalled(first_request), "the recall stage ran too"
     assert_equal %w[show_image look recall remember forget], first_request.tools.map { |t| t["name"] }
 
     @fake.reply("Lace, then. Stay with it.")
@@ -54,15 +54,18 @@ class ConductorTest < ActionDispatch::IntegrationTest
     assert_equal "success", events.last["status"]
 
     messages = @fake.calls.last.messages
-    assert_equal %w[user assistant tool tool tool], messages.map { |m| m["role"] }
+    assert_equal %w[user assistant tool tool tool user], messages.map { |m| m["role"] }
+    assert_equal recalled, messages.last["content"], "what the recall stage found follows the results"
     turn = messages[1]
     assert_equal "Let me find something.", turn["content"]
     assert_equal %w[n1 c1 c2], turn["tool_calls"].map { |c| c["id"] }
     assert_equal THINKING, turn["reasoning"], "the thinking blocks come back for the resume"
-    image = messages.last["attachments"].first
+    shown = messages[-2]
+    assert shown["cache"], "the round's last result is where the cached prefix ends"
+    image = shown["attachments"].first
     assert_equal "image/png", image["media_type"]
     assert_equal PNG, Blob.fetch!(image["digest"]).bytes
-    refute_includes messages.last.to_json, Base64.strict_encode64(PNG), "nodes and snapshots keep a digest, not the bytes"
+    refute_includes shown.to_json, Base64.strict_encode64(PNG), "nodes and snapshots keep a digest, not the bytes"
 
     get "/v1/conversations/#{@convo}", headers: auth
     nodes = body["messages"] || body["nodes"] || body["timeline"]

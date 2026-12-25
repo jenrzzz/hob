@@ -14,7 +14,9 @@ module V1
   #   DELETE /v1/personas/:key/slip   ends it now; what she wrote under it stays
   #
   # The shelf (Slip::Shelf): slips written down to give again. Every answer
-  # here carries it (`shelf`), as far as this clearance may read.
+  # here carries it (`shelf`), as far as this clearance may read, and
+  # `writer`: the model the altered her is written by when it is not her own
+  # (Slip.writer), else null.
   #
   #   PUT    /v1/personas/:key/slip/shelf   { name, level, minutes?, flicker?, realm?, ops, voice? } writes one down,
   #                                         over any of that name; nothing is given
@@ -68,7 +70,7 @@ module V1
 
     def shown(slip)
       { slip: slip&.as_json(persona: @persona), past: Array(@persona.reload.slip.to_h["past"]),
-        shelf: Slip::Shelf.of(@persona) }
+        shelf: Slip::Shelf.of(@persona), writer: Slip.writer_model(@persona) }
     end
   end
 end

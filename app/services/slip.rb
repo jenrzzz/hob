@@ -17,6 +17,15 @@
 # last thing in her system text (`card`, `said_last`). Nothing else of her
 # card can be reached.
 #
+# The altered her may be written by another model. A page changes what she
+# reads; the model that has been her all week still sounds like the thread
+# in front of it. So when hob has a model role named after hers that ends in
+# `-slipped` (`meluzina-slipped`), the calls the altered her writes are asked
+# of it, under the same prompt, and a call it will not answer is asked of
+# her own (`Slip.writer`, ChatTurn). Which model that is stays a role's
+# business (README: a model is a role, never code); with no such role she
+# is written by her own, as before.
+#
 # Who is writing is drawn, not fixed. `hold` is the chance that it is the
 # altered her: the level's peak times the curve a dose rides (Dose::Curve).
 # It is drawn again at every seam of a turn (Slip::Mind): the start, each
@@ -48,6 +57,9 @@ class Slip
   # VOICE, and runs to the next block that opens on a heading.
   VOICE_HEAD = /\AVOICE\b/
   CARD_HEADING = /\A(?:#|[A-Z][A-Z' ]{2,}(?: —|:| -))/
+  # What ends the name of the model role that writes for the altered her:
+  # her own role's name, then this.
+  WRITER = "-slipped".freeze
   # The tag on a node (MessageNode#meta) the altered her wrote.
   TAG = "slip".freeze
   # The stop reason of a reply hob hung up on (Gateway::Transport).
@@ -58,6 +70,20 @@ class Slip
           "exactly where it stops: don't repeat it, and don't mention the cut.)".freeze
 
   attr_reader :id, :level, :given_at, :minutes, :ops, :realm, :with, :flicker, :name, :voice
+
+  # -> the role that writes for the altered her of a persona whose own role
+  # is `role`, or nil when hob has none.
+  def self.writer(role)
+    slug = "#{role}#{WRITER}"
+    slug if role.present? && ModelRole.exists?(role: slug)
+  end
+
+  # -> the model that role starts with: for the person who gives slips to
+  # see who the altered her is written by. nil when it is her own.
+  def self.writer_model(persona)
+    role = writer(persona&.model_role.presence || ChatTurn::DEFAULT_ROLE) or return nil
+    ModelRole.find_role!(role).chain.first.to_h["model"]
+  end
 
   # -> the slip she is under now, or nil.
   def self.of(persona, now: Time.current)

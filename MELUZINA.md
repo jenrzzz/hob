@@ -105,7 +105,9 @@ does it in the turn, and the dream-side, which builds its own prompt, reads
 the same slip from hob and does the same. One that carries a `voice` also
 changes how she talks: it stands in for the VOICE block of her card (and,
 down there, for kat's own voice spec and samples) and is the last thing the
-altered her reads.
+altered her reads. On Discord the altered her may also be written by another
+model, the role `meluzina-slipped` when hob has one (MEMORY.md, "Which model
+writes her"); she is not told that either, and nothing she reads names it.
 
 The archive's records are kat's archive chunks (`Meluzina::ArchiveIndexer`
 `chunks_for`): `{ chunk, kind: dm | story, title, fiction, started_at,

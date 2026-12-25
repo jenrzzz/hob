@@ -10,6 +10,12 @@ class PersonaSlipsControllerTest < ActionDispatch::IntegrationTest
     get "/v1/personas/robyn/slip", headers: auth
     assert_response :ok
     assert_nil body["slip"]
+    assert_nil body["writer"], "she is written by her own model"
+
+    # A role named after hers writes for the altered her, and the giver is told which model that is.
+    ModelRole.create!(role: "chat-default-slipped", chain: [ { "provider" => "anthropic", "model" => "claude-opus-next" } ])
+    get "/v1/personas/robyn/slip", headers: auth
+    assert_equal "claude-opus-next", body["writer"]
 
     post "/v1/personas/robyn/slip", params: {
       level: "medium", minutes: 60, realm: "personal", voice: " slow. every word a little too warm. ",

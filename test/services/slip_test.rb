@@ -215,6 +215,84 @@ class SlipTest < ActiveSupport::TestCase
     end
   end
 
+  # A model role named after hers, ending in -slipped (Slip.writer).
+  def a_writer
+    ModelRole.create!(role: "chat-default-slipped", chain: [ { "provider" => "anthropic", "model" => "claude-opus-next" } ])
+  end
+
+  test "the altered her is written by her writer's role when hob has one; the sober her by her own" do
+    assert_nil Slip.writer("chat-default"), "with no such role she is written by her own"
+    assert_nil Slip.writer_model(@robyn)
+    a_writer
+    assert_equal "chat-default-slipped", Slip.writer("chat-default")
+    assert_equal "claude-opus-next", Slip.writer_model(@robyn)
+
+    give
+    travel_to(T0 + 30.minutes) do
+      convo = conversation
+      @fake.reply("mm. your hands.")
+      under = turn(convo, "hi", rng: Draws.new(ALTERED, 2))
+      assert_equal "claude-opus-next", @fake.calls.last.resolution.model
+      assert_includes @fake.calls.last.system, "can't stop looking at hands", "the same prompt the altered her reads"
+      assert under.assistant_node.meta["slip"]
+
+      @fake.reply("anyway. soup?")
+      turn(convo, "what about them", rng: Draws.new(SOBER, 2))
+      assert_equal "claude-sonnet-5", @fake.calls.last.resolution.model
+      assert_equal %w[chat-default-slipped chat-default], UsageEvent.order(:id).pluck(:role)
+    end
+
+    # Nobody under a slip is written by it: the role is the altered her's alone.
+    travel_to(T0 + 3.hours) do
+      @fake.reply("soup again.")
+      turn(conversation, "hi", rng: Draws.new)
+      assert_equal "claude-sonnet-5", @fake.calls.last.resolution.model
+    end
+  end
+
+  test "at a seam the model changes with the writer, and the pieces are still one reply" do
+    a_writer
+    give
+    travel_to(T0 + 30.minutes) do
+      @fake.reply("I made soup today. God, your hands though. I keep thinking about them.")
+      @fake.reply("Anyway the soup was fine. I'd rather talk about your hands.")
+      @fake.reply("Misha ate a sock.")
+      result = turn(conversation, "hi", rng: Draws.new(SOBER, 1, ALTERED, 1, SOBER, 2))
+
+      assert_equal %w[claude-sonnet-5 claude-opus-next claude-sonnet-5], @fake.calls.map { |c| c.resolution.model }
+      assert_equal %w[chat-default chat-default-slipped chat-default], UsageEvent.order(:id).pluck(:role)
+      assert_equal "I made soup today. Anyway the soup was fine. Misha ate a sock.", result.assistant_node.content
+      assert_equal [ [ 19, 45 ] ], result.assistant_node.meta["slip"]["altered"]
+    end
+  end
+
+  test "a call her writer fails or declines is asked of her own model, under the same prompt" do
+    a_writer
+    give
+    travel_to(T0 + 30.minutes) do
+      convo = conversation
+      @fake.fail(Gateway::Unavailable.new("overloaded"))
+      @fake.reply("mm. your hands.")
+      result = turn(convo, "hi", rng: Draws.new(ALTERED, 2))
+      assert_equal %w[claude-opus-next claude-sonnet-5], @fake.calls.map { |c| c.resolution.model }
+      assert_equal @fake.calls.first.system, @fake.calls.last.system
+      assert_equal "mm. your hands.", result.assistant_node.content
+      assert result.assistant_node.meta["slip"], "still the altered her's reply, and tagged as hers"
+      assert_equal "chat-default-slipped", UsageEvent.order(:id).last.metadata["fell_back_from"]
+
+      @fake.refuse
+      @fake.reply("still thinking about them.")
+      result = turn(convo, "and now?", rng: Draws.new(ALTERED, 2))
+      assert_equal %w[claude-opus-next claude-sonnet-5], @fake.calls.last(2).map { |c| c.resolution.model }
+      assert_equal "still thinking about them.", result.assistant_node.content
+
+      # When her own model declines too, it is a refusal, as it always was.
+      @fake.refuse
+      @fake.refuse
+      assert_raises(Gateway::Refused) { turn(convo, "and now?", rng: Draws.new(ALTERED, 2)) }
+    end
+  end
+
   test "a reply that opens on a blank line or an ellipsis is not cut before it has said a sentence" do
     give
     travel_to(T0 + 30.minutes) do

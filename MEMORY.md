@@ -405,6 +405,24 @@ The rest of her card, and her laws, are out of its reach. The sober her
 reads her card as it is. A voice moves how long and how bright her lines
 are; it does not stop her analysing a thing she is asked to analyse.
 
+**Which model writes her.** A page changes what she reads; the model that
+has been her all week still sounds like the thread in front of it. Replayed
+on 2026-12-25, the same slip and the same thread gave essays and her usual
+voice on her own model (Opus 4.6) and the voice as written on Opus 5.6. So
+the altered her may be written by another model: when hob has a model role
+named after hers and ending in `-slipped` (`meluzina-slipped`), every call
+the altered her writes is asked of it, under the same prompt, a seam's
+continuation included (`Slip.writer`, `ChatTurn#ask`). The sober her is
+always written by her own. A call the writer's role fails or declines
+before a word of it was heard is asked of her own role instead (its ledger
+row says `fell_back_from`), so a slip never costs her a reply. No such role
+and nothing changes. The role is made and removed with `hob:role`; on
+Anthropic's 5.6 models it needs `thinking.block_binding.prefix_mismatch_behavior:
+"drop_block"`, because a slip changes her system text between calls. The
+slip endpoints answer with `writer`, the model that role starts with, for
+whoever gives slips to see. kat's dream-side builds its own turn and is
+written by her own model throughout.
+
 **Who is writing.** `hold` is the chance that it is the altered her: the
 level's peak (low 0.3, medium 0.6, high 0.9) times the curve a dose rides
 (`Dose::Curve`). It is drawn afresh at every seam of a turn (`Slip::Mind`):

@@ -184,6 +184,11 @@ class ChatTurn
   # mind: a slip's (Slip::Mind), which may hang up on the reply at a seam.
   # said: what this reply had written when it was cut; the call goes on
   # from it (Slip::GO_ON), and neither is a node.
+  #
+  # The altered her is asked of her writer's role when hob has one
+  # (Slip.writer). A call that role fails or declines before a word of it
+  # was heard is asked of her own, under the same prompt: a slip never
+  # costs her a reply.
   def ask(assembly, tools, anchor, stream, nudge: false, mind: nil, said: nil)
     messages = assembly.messages
     messages += [ { "role" => "user", "content" => EMPTY_NUDGE } ] if nudge
@@ -193,13 +198,32 @@ class ChatTurn
     metadata = {}
     metadata["retry"] = "empty reply" if nudge
     metadata["seam"] = true unless said.nil?
-    Gateway.complete(
-      role: @role, system: assembly.system, messages: messages,
-      tools: tools, tool_choice: tool_choice_for(anchor, tools),
-      params: @preset&.params || {}, operation: "chat",
-      ref: "conversation/#{@conversation.id}", snapshot: assembly.snapshot.digest,
-      realm: @conversation.taint_realm, metadata: metadata, cut: mind && ->(text) { mind.cut(text) }
-    ) { |type, text| stream&.call(text) if type == :delta }
+    heard = false
+    complete = lambda do |role, mark = {}|
+      Gateway.complete(
+        role: role, system: assembly.system, messages: messages,
+        tools: tools, tool_choice: tool_choice_for(anchor, tools),
+        params: @preset&.params || {}, operation: "chat",
+        ref: "conversation/#{@conversation.id}", snapshot: assembly.snapshot.digest,
+        realm: @conversation.taint_realm, metadata: metadata.merge(mark), cut: mind && ->(text) { mind.cut(text) }
+      ) do |type, text|
+        next unless type == :delta
+
+        heard = true
+        stream&.call(text)
+      end
+    end
+
+    writer = (Slip.writer(@role) if mind&.altered?)
+    return complete.call(@role) unless writer
+
+    begin
+      response = complete.call(writer)
+      return response if heard || response.empty? || !response.refused?
+    rescue Gateway::Error
+      raise if heard
+    end
+    complete.call(@role, "fell_back_from" => writer)
   end
 
   def result(user_node, assistant_nodes, client_nodes, outcomes, assembly, response, units, cost, rounds)

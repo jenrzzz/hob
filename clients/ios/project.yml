@@ -76,7 +76,7 @@ targets:
         # Only HTTPS, which is exempt: says so up front, so a TestFlight build
         # doesn't wait in App Store Connect on the export-compliance question.
         ITSAppUsesNonExemptEncryption: false
-        # hob://petition/<id>, request, ward-run, ward-threat: the ntfy message's click
+        # hob://petition/<id>, request, ward-run, ward-threat, grant: the ntfy message's click
         # action, and anything else that wants to open an item here.
         CFBundleURLTypes:
           - CFBundleURLName: place.amber.hob
@@ -110,6 +110,7 @@ targets:
       - path: Hob/HobClient.swift
       - path: Hob/Models.swift
       - path: Hob/WardModels.swift
+      - path: Hob/SentinelModels.swift
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: place.amber.hob.share

@@ -34,8 +34,8 @@ struct HobClient: Sendable {
 
     // MARK: Sentinel
 
-    func petitions(status: String? = nil, days: Int? = nil) async throws -> [Petition] {
-        try await get("/v1/sentinel/petitions", query: historyQuery(status: status, days: days))
+    func petitions() async throws -> [Petition] {
+        try await get("/v1/sentinel/petitions")
     }
 
     func petition(_ id: String) async throws -> Petition {
@@ -46,8 +46,8 @@ struct HobClient: Sendable {
         try await post("/v1/sentinel/petitions/\(id)/decide", body: decision)
     }
 
-    func requests(status: String? = nil, days: Int? = nil) async throws -> [SentinelRequest] {
-        try await get("/v1/sentinel/requests", query: historyQuery(status: status, days: days))
+    func requests() async throws -> [SentinelRequest] {
+        try await get("/v1/sentinel/requests")
     }
 
     func request(_ id: String) async throws -> SentinelRequest {
@@ -56,6 +56,29 @@ struct HobClient: Sendable {
 
     func decide(request id: String, _ decision: RequestDecision) async throws -> SentinelRequest {
         try await post("/v1/sentinel/requests/\(id)/decide", body: decision)
+    }
+
+    /// One file a request's context lists, for the ones a phone draws or plays.
+    func requestMedia(_ id: String, index: Int) async throws -> Data {
+        var request = build("/v1/sentinel/requests/\(id)/media/\(index)")
+        request.timeoutInterval = 120
+        return try await data(for: request)
+    }
+
+    func history(_ filter: HistoryFilter, before: String?) async throws -> HistoryPage {
+        try await get("/v1/sentinel/history", query: filter.query + (before.map { [URLQueryItem(name: "before", value: $0)] } ?? []))
+    }
+
+    func grants() async throws -> [Grant] {
+        try await get("/v1/sentinel/policies")
+    }
+
+    func grant(_ id: Int) async throws -> Grant {
+        try await get("/v1/sentinel/policies/\(id)")
+    }
+
+    func update(grant id: Int, _ change: GrantChange) async throws -> Grant {
+        try await post("/v1/sentinel/policies/\(id)/revise", body: change)
     }
 
     // MARK: Ward
@@ -133,13 +156,6 @@ struct HobClient: Sendable {
 
     // MARK: HTTP
 
-    private func historyQuery(status: String?, days: Int?) -> [URLQueryItem] {
-        var items: [URLQueryItem] = []
-        if let status { items.append(URLQueryItem(name: "status", value: status)) }
-        if let days { items.append(URLQueryItem(name: "days", value: String(days))) }
-        return items
-    }
-
     private struct Empty: Encodable {}
 
     private func get<T: Decodable>(_ path: String, query: [URLQueryItem] = []) async throws -> T {
@@ -168,6 +184,11 @@ struct HobClient: Sendable {
     private struct ErrorBody: Decodable { var error: String? }
 
     private func send<T: Decodable>(_ request: URLRequest) async throws -> T {
+        // Some replies are wrapped in hob's own error shape with a 2xx (a refused completion); not ours.
+        try Self.decoder.decode(T.self, from: try await data(for: request))
+    }
+
+    private func data(for request: URLRequest) async throws -> Data {
         let (data, response) = try await URLSession.shared.data(for: request)
         let status = (response as? HTTPURLResponse)?.statusCode ?? 0
         guard (200..<300).contains(status) else {
@@ -175,7 +196,6 @@ struct HobClient: Sendable {
             let message = (try? JSONDecoder().decode(ErrorBody.self, from: data))?.error
             throw Failure(status: status, message: message ?? "hob answered HTTP \(status)")
         }
-        // Some replies are wrapped in hob's own error shape with a 2xx (a refused completion); not ours.
-        return try Self.decoder.decode(T.self, from: data)
+        return data
     }
 }

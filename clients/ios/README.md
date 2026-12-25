@@ -175,6 +175,20 @@ same item as its click action, `hob://petition/<id>`, so the ntfy app's
 notification opens this app too. Banners for the same item collapse, so the latest state
 replaces the last.
 
+## Deciding
+
+A request's screen shows what allowing it would do, laid out by hob
+(`Sentinel::DecisionContext.card`): the photo a mail would send, a segment to
+play, the record a delete would take, both people a merge would join. Under
+it are the grant it was asked under, what deciding cost, and the agent's
+other asks. When an agent quotes you and hob spot-checks it, **I never said
+that** denies the request and freezes the agent.
+
+A petition's grant can be given its own guidance and constraints, or none of
+the proposed ones. **Grants** lists what every agent holds; each can be
+edited, and shows every change made to it. **History** (the clock) is
+everything ever asked, filtered by hob and loaded as you scroll.
+
 ## The ward
 
 A `ward:` notification opens the run it is about: the triage, its next
@@ -197,6 +211,7 @@ Hob/
   HobClient.swift       hob's API with a person's key
   Models.swift          Petition, SentinelRequest, JSONValue, decisions
   Config.swift          server URL in defaults, key in the keychain
+  SentinelModels.swift  what a request would do, grants, history
   WardModels.swift      findings, runs, checks, threats
   Views/                Inbox, Petition, Request, Ward, Settings
 HobShare/               the share extension (compiles Config, HobClient, Models too)

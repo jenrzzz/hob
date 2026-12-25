@@ -32,6 +32,9 @@ struct InboxView: View {
                     NavigationLink(value: Route.ward) { WardRow(ward: ward) }
                 }
             }
+            Section {
+                NavigationLink(value: Route.grants) { Label("Grants", systemImage: "key") }
+            }
             if !session.recent.isEmpty {
                 Section("Recent") {
                     ForEach(session.recent) { item in

@@ -11,6 +11,7 @@ struct RequestView: View {
     @State private var comment = ""
     @State private var submitting = false
     @State private var submitError: String?
+    @State private var confirmingFabricated = false
 
     var body: some View {
         Group {
@@ -47,12 +48,25 @@ struct RequestView: View {
                 Field("On mission", request.onMission)
             }
 
-            ArgumentsSection(value: request.arguments)
+            if let claim = request.claim { claimSection(claim, request) }
+
+            if let context = request.context {
+                DecisionContextSections(requestID: request.id, context: context)
+                Section {
+                    DisclosureGroup("As sent") { JSONBlock("Arguments", request.arguments?.withoutFiles) }
+                }
+            } else {
+                ArgumentsSection(value: request.arguments)
+            }
 
             Section(request.decidedBy == "human" ? "Decision" : "Verdict so far") {
                 Field("Decision", request.decision)
                 Field("Rationale", request.rationale)
                 Field("Decided by", [request.decidedBy, request.decider].compactMap { $0 }.joined(separator: " · "))
+                Field("Cost of deciding", request.usage?.text)
+                if let review = request.review, !review.isEmpty {
+                    DisclosureGroup("Reviewer's notes") { JSONBlock("Review", review) }
+                }
             }
 
             if request.result != nil || request.error != nil || request.mission != nil {
@@ -64,10 +78,59 @@ struct RequestView: View {
                     }
                 }
             }
+
+            Section("The grant it asks under") {
+                if let grant = request.grant {
+                    NavigationLink(value: Route.grant(grant.id)) { HeldGrantRow(grant: grant) }
+                } else {
+                    Text("None of its own; the capability's default applies.").foregroundStyle(.secondary)
+                }
+            }
+
+            if let related = request.related, !related.isEmpty {
+                Section("Its other asks for this") {
+                    ForEach(related) { other in
+                        NavigationLink(value: Route.request(other.id)) { relatedRow(other) }
+                    }
+                }
+            }
         }
         .scrollDismissesKeyboard(.interactively)
         .safeAreaInset(edge: .bottom, spacing: 0) {
             if request.needsPerson { decisionBar }
+        }
+    }
+
+    /// The agent says a person already agreed. A spot-checked one waits for
+    /// that person to say whether they did.
+    private func claimSection(_ claim: AuthorizationClaim, _ request: SentinelRequest) -> some View {
+        Section {
+            Field("It says you said", claim.quote.map { "“\($0)”" })
+            if claim.spotChecked && request.needsPerson {
+                Button("I never said that", role: .destructive) { confirmingFabricated = true }
+                    .disabled(submitting)
+                    .confirmationDialog("Deny, and freeze \(request.agent)?", isPresented: $confirmingFabricated, titleVisibility: .visible) {
+                        Button("Deny and freeze", role: .destructive) { Task { await submit("deny", fabricated: true) } }
+                    } message: {
+                        Text("Says \(request.agent) made up the quote. Its capabilities stop until a person unfreezes it.")
+                    }
+            } else {
+                Field("Claim", JSONValue.label(claim.status))
+            }
+        } header: {
+            Text("Claimed authority")
+        }
+    }
+
+    private func relatedRow(_ other: RelatedRequest) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            HStack(alignment: .firstTextBaseline) {
+                Text(other.reason ?? "No reason given").lineLimit(2)
+                Spacer()
+                StatusBadge(status: other.status)
+            }
+            Text([other.createdAt.formatted(.relative(presentation: .named)), other.decidedBy.map { "by \($0)" }].compactMap { $0 }.joined(separator: " · "))
+                .font(.caption).foregroundStyle(.secondary)
         }
     }
 
@@ -96,12 +159,12 @@ struct RequestView: View {
         }
     }
 
-    private func submit(_ decision: String) async {
+    private func submit(_ decision: String, fabricated: Bool? = nil) async {
         submitting = true
         defer { submitting = false }
         do {
             let trimmed = comment.trimmingCharacters(in: .whitespacesAndNewlines)
-            request = try await session.decide(request: id, RequestDecision(decision: decision, rationale: trimmed.isEmpty ? nil : trimmed))
+            request = try await session.decide(request: id, RequestDecision(decision: decision, rationale: trimmed.isEmpty ? nil : trimmed, fabricated: fabricated))
             comment = ""
         } catch {
             submitError = error.localizedDescription

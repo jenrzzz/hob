@@ -1,111 +1,111 @@
 import SwiftUI
 
-/// Decided petitions and requests from the last month, filterable by agent,
-/// capability, and status — the record of what the sentinel settled.
+/// Everything ever asked of the sentinel, newest first, a page at a time as
+/// it scrolls, filtered by hob rather than among what is loaded.
 struct HistoryView: View {
     @Environment(Session.self) private var session
 
-    @State private var petitions: [Petition] = []
-    @State private var requests: [SentinelRequest] = []
-    @State private var loading = false
+    @State private var filter = HistoryFilter()
+    @State private var rows: [HistoryPage.Row] = []
+    @State private var page: HistoryPage?
+    @State private var loadingMore = false
     @State private var loadError: String?
-
-    @State private var agentFilter = ""
-    @State private var capabilityFilter = ""
-    @State private var statusFilter = ""
 
     var body: some View {
         List {
             if let loadError {
                 Section {
-                    Label(loadError, systemImage: "exclamationmark.triangle")
-                        .foregroundStyle(.red)
+                    Label(loadError, systemImage: "exclamationmark.triangle").foregroundStyle(.red)
+                    Button("Try again") { Task { if rows.isEmpty { await load() } else { await more() } } }
                 }
             }
-            if !items.isEmpty {
+            if let page {
                 Section("Filter") {
-                    Picker("Agent", selection: $agentFilter) {
-                        Text("All agents").tag("")
-                        ForEach(agents, id: \.self) { Text($0).tag($0) }
+                    Picker("Kind", selection: $filter.kind) {
+                        Text("Requests and petitions").tag("")
+                        Text("Requests").tag("requests")
+                        Text("Petitions").tag("petitions")
                     }
-                    Picker("Capability", selection: $capabilityFilter) {
-                        Text("All capabilities").tag("")
-                        ForEach(capabilities, id: \.self) { Text($0).tag($0) }
-                    }
-                    Picker("Status", selection: $statusFilter) {
-                        Text("All statuses").tag("")
-                        ForEach(statuses, id: \.self) { Text($0).tag($0) }
-                    }
+                    picker("Agent", "All agents", $filter.agent, page.agents)
+                    picker("Capability", "All capabilities", $filter.capability, page.capabilities)
+                    picker("Status", "All statuses", $filter.status, page.statuses)
                 }
             }
-            Section("Last 30 days") {
-                if filteredItems.isEmpty {
-                    ContentUnavailableView(
-                        loading ? "Loading" : "Nothing here",
-                        systemImage: "clock",
-                        description: Text("Decided petitions and requests land here once the sentinel has settled them.")
-                    )
-                } else {
-                    ForEach(filteredItems) { item in
-                        NavigationLink(value: item.route) { InboxRow(item: item) }
-                    }
+            Section {
+                ForEach(rows) { row in
+                    NavigationLink(value: row.kind == "petition" ? Route.petition(row.id) : Route.request(row.id)) { HistoryRow(row: row) }
+                }
+                if page?.next != nil, loadError == nil {
+                    ProgressView().frame(maxWidth: .infinity)
+                        .onAppear { Task { await more() } }
+                        .id(rows.count)
                 }
             }
+        }
+        .overlay {
+            if page == nil && loadError == nil { ProgressView() }
+        }
+        .safeAreaInset(edge: .bottom) {
+            if page != nil && rows.isEmpty { Text("Nothing matches").foregroundStyle(.secondary).padding() }
         }
         .navigationTitle("History")
         .navigationBarTitleDisplayMode(.inline)
         .refreshable { await load() }
-        .task { await load() }
+        .task(id: filter) { await load() }
     }
 
-    private var items: [InboxItem] {
-        (petitions.map(InboxItem.petition) + requests.map(InboxItem.request))
-            .sorted { $0.createdAt > $1.createdAt }
-    }
-
-    private var filteredItems: [InboxItem] {
-        items.filter {
-            (agentFilter.isEmpty || agent(of: $0) == agentFilter)
-                && (capabilityFilter.isEmpty || capability(of: $0) == capabilityFilter)
-                && (statusFilter.isEmpty || status(of: $0) == statusFilter)
-        }
-    }
-
-    private var agents: [String] { Set(items.map { agent(of: $0) }).sorted() }
-    private var capabilities: [String] { Set(items.map { capability(of: $0) }).sorted() }
-    private var statuses: [String] { Set(items.map { status(of: $0) }).sorted() }
-
-    private func agent(of item: InboxItem) -> String {
-        switch item {
-        case .petition(let row): return row.agent
-        case .request(let row): return row.agent
-        }
-    }
-
-    private func capability(of item: InboxItem) -> String {
-        switch item {
-        case .petition(let row): return row.capability ?? "—"
-        case .request(let row): return row.capability
-        }
-    }
-
-    private func status(of item: InboxItem) -> String {
-        switch item {
-        case .petition(let row): return row.status
-        case .request(let row): return row.status
+    private func picker(_ title: String, _ all: String, _ selection: Binding<String>, _ values: [String]) -> some View {
+        Picker(title, selection: selection) {
+            Text(all).tag("")
+            ForEach(values, id: \.self) { Text($0).tag($0) }
         }
     }
 
     private func load() async {
-        loading = true
-        defer { loading = false }
         do {
-            let settled = try await session.history()
-            petitions = settled.petitions.filter { !$0.needsPerson }
-            requests = settled.requests.filter { !$0.needsPerson }
+            let first = try await session.history(filter)
+            guard !Task.isCancelled else { return }
+            page = first
+            rows = first.items
             loadError = nil
         } catch {
-            loadError = error.localizedDescription
+            if !Task.isCancelled { loadError = error.localizedDescription }
         }
+    }
+
+    private func more() async {
+        guard !loadingMore, let next = page?.next else { return }
+        loadingMore = true
+        defer { loadingMore = false }
+        let asked = filter
+        do {
+            let following = try await session.history(asked, before: next)
+            // A filter changed, or a refresh, while this was on its way.
+            guard asked == filter, page?.next == next else { return }
+            page = following
+            rows += following.items
+            loadError = nil
+        } catch {
+            if !Task.isCancelled { loadError = error.localizedDescription }
+        }
+    }
+}
+
+private struct HistoryRow: View {
+    let row: HistoryPage.Row
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            HStack(alignment: .firstTextBaseline) {
+                Text("\(Text(row.agent).fontWeight(.semibold)) \(Text(row.kind == "petition" ? "petitioned" : "asked for \(row.capability ?? "")").foregroundStyle(.secondary))")
+                    .font(.subheadline)
+                Spacer()
+                StatusBadge(status: row.status)
+            }
+            if let about = row.about, !about.isEmpty { Text(about).lineLimit(2) }
+            Text([row.createdAt.formatted(.relative(presentation: .named)), row.decidedBy.map { "by \($0)" }].compactMap { $0 }.joined(separator: " · "))
+                .font(.caption).foregroundStyle(.secondary)
+        }
+        .padding(.vertical, 2)
     }
 }

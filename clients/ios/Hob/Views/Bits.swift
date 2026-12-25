@@ -89,9 +89,38 @@ extension JSONValue {
         return words.prefix(1).uppercased() + words.dropFirst()
     }
 
+    /// This value with any long run of base64 replaced by its size.
+    var withoutFiles: JSONValue {
+        switch self {
+        case .string(let text) where text.utf8.count > 1024 && text.utf8.prefix(1024).allSatisfy(Self.isBase64):
+            return .string("(a file, \(ByteCountFormatter.string(fromByteCount: Int64(text.utf8.count / 4 * 3), countStyle: .file)))")
+        case .array(let items): return .array(items.map(\.withoutFiles))
+        case .object(let fields): return .object(fields.mapValues(\.withoutFiles))
+        default: return self
+        }
+    }
+
+    private static func isBase64(_ byte: UInt8) -> Bool {
+        switch byte {
+        case UInt8(ascii: "A")...UInt8(ascii: "Z"), UInt8(ascii: "a")...UInt8(ascii: "z"), UInt8(ascii: "0")...UInt8(ascii: "9"),
+             UInt8(ascii: "+"), UInt8(ascii: "/"), UInt8(ascii: "="): return true
+        default: return false
+        }
+    }
+
+    /// The JSON object a person typed, `{}` for nothing typed; throws what is wrong with it.
+    static func object(from text: String) throws -> JSONValue {
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return .object([:]) }
+        guard let value = try? JSONDecoder().decode(JSONValue.self, from: Data(trimmed.utf8)), case .object = value else {
+            throw HobClient.Failure(status: 0, message: "Constraints must be a JSON object, like {\"days\": {\"max\": 14}}.")
+        }
+        return value
+    }
+
     /// Arguments as a line of text, for a row: "To: … · Subject: …".
     var summary: String {
-        guard case .object(let fields) = self else { return pretty }
+        guard case .object(let fields) = withoutFiles else { return pretty }
         return Self.ordered(fields).map { "\(Self.label($0.key)): \($0.value.stringValue ?? $0.value.pretty)" }.joined(separator: " · ")
     }
 }
@@ -103,7 +132,8 @@ struct ArgumentsSection: View {
     let value: JSONValue?
 
     var body: some View {
-        if let value, !value.isEmpty {
+        // Files travel in arguments as base64: said, not shown.
+        if let value = value?.withoutFiles, !value.isEmpty {
             Section(title) {
                 if case .object(let fields) = value {
                     ForEach(JSONValue.ordered(fields), id: \.key) { key, value in
@@ -181,5 +211,18 @@ struct DecisionBar<Buttons: View>: View {
         .padding(.vertical, 12)
         .background(.bar)
         .overlay(alignment: .top) { Divider() }
+    }
+}
+
+/// A rule in brief: its effect, what the reviewer is told, what it admits.
+struct HeldGrantRow: View {
+    let grant: HeldGrant
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            EffectBadge(effect: grant.effect)
+            if let guidance = grant.guidance, !guidance.isEmpty { Text(guidance).font(.footnote).lineLimit(4) }
+            if let bounds = grant.bounds { Text(bounds).font(.footnote.monospaced()).foregroundStyle(.secondary) }
+        }
     }
 }

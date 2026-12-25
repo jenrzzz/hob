@@ -63,6 +63,13 @@ class Petition < ApplicationRecord
     capability_name && Capability.find_by(name: capability_name)
   end
 
+  # The rule its agent already holds for the capability it would be granted,
+  # if any: a grant then widens that one instead of writing a new one.
+  def held_grant
+    name = capability_name || spec["name"]
+    name.present? ? SentinelPolicy.find_by(principal: principal, capability: name) : nil
+  end
+
   # Record who decided what; the status follows the action. `grant` and
   # `build` are carried out by Sentinel::Steward.apply!, which calls the
   # bang methods below once the side effects exist.

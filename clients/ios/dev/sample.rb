@@ -9,6 +9,7 @@ database = ActiveRecord::Base.connection.current_database
 abort "sample.rb empties petitions and requests: it only runs on hob_ios_development, not #{database}" unless database == "hob_ios_development"
 
 Clearance.with("intimate") do
+  AuthorizationClaim.delete_all
   SentinelRequest.delete_all
   GuidanceChange.delete_all
   Petition.delete_all
@@ -73,6 +74,32 @@ Clearance.with("intimate") do
                                             "properties" => { "item" => { "type" => "string" }, "spend" => { "type" => "number" } } },
                         "constraints" => { "spend" => { "max" => 40 } }, "limits" => { "per_day" => 1 },
                         "guidance" => "Only things the house already buys." })
+
+  # What a phone draws beside the ask: a photo to mail, a segment to hear, a
+  # quote to own or disown, and a grant to widen.
+  chunk = ->(type, data) { [ data.bytesize ].pack("N") + type + data + [ Zlib.crc32(type + data) ].pack("N") }
+  pixels = (0...240).map { |y| "\0".b + (0...320).map { |x| [ x * 255 / 320, y * 255 / 240, 140 ].pack("C3") }.join }.join
+  png = "\x89PNG\r\n\x1A\n".b + chunk.call("IHDR".b, [ 320, 240, 8, 2, 0, 0, 0 ].pack("NNC5")) + chunk.call("IDAT".b, Zlib.deflate(pixels)) + chunk.call("IEND".b, "".b)
+  send_files = capability.call("hob.mail.send_files", "Mail files from the household's address", "act")
+  mailing = request.call("skipsy", 20.minutes, send_files,
+                         { "to" => [ "claims@example.com" ], "subject" => "Damaged suitcase", "body" => "Photos of the damage are attached.",
+                           "attachments" => [ { "filename" => "damage.png", "mime_type" => "image/png", "content_base64" => Base64.strict_encode64(png) },
+                                              { "filename" => "order.txt", "mime_type" => "text/plain", "content_base64" => Base64.strict_encode64("Order 0000\nOne suitcase, blue") } ] },
+                         reason: "You asked me to start the warranty claim.", decision: "escalate", decided_by: "claim", decided_at: 19.minutes.ago,
+                         rationale: "The claim holds up, and was picked for a spot check.")
+  AuthorizationClaim.create!(principal: agents.fetch("skipsy"), sentinel_request: mailing, realm: "personal", status: "spot_checked",
+                             quote: "yes, send them the photos of the suitcase")
+  silence = ([ 0xFF, 0xFB, 0x90, 0x00 ].pack("C4") + "\0".b * 413) * 200 # five seconds of mp3 frames
+  request.call("muse", 40.minutes, capability.call("cast.segment.submit", "Offer a segment for a cast", "act"),
+               { "cast" => "morning", "headline" => "Rain by noon", "transcript" => "Take a coat: rain reaches the house by noon.",
+                 "audio_base64" => Base64.strict_encode64(silence) }, reason: "A guest spot in tomorrow's show")
+  SentinelPolicy.create!(principal: agents.fetch("skipsy"), capability: "hob.mail.send_files", effect: "confirm", guidance: "Warranty and returns mail only.")
+  mail_rule = SentinelPolicy.create!(principal: agents.fetch("muse"), capability: "sample.mail.send", effect: "review", guidance: "School and doctors.",
+                                     constraints: { "to" => { "pattern" => "@example\\.com$" } }, limits: { "per_day" => 5 })
+  mail_rule.update_scope!(guidance: "School, doctors, and the library.", source: "admin", decided_by: "human", decider: jenner, rationale: "Holds were expiring.")
+  petition.call("muse", 50.minutes, "Write to the plumber as well as the school", capability_name: "sample.mail.send", action: "refer",
+                decided_by: "steward", decided_at: 49.minutes.ago, effect: "review", rationale: "It widens who hears from the house.",
+                review: { "verdict" => "grant" }, spec: { "guidance" => "School, doctors, the library, and tradespeople already used." })
 
   # Under way, and settled
   petition.call("muse", 5.hours, "Post a summary of the week to the kitchen display", capability_name: "display.post",

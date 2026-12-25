@@ -16,12 +16,14 @@ struct RootView: View {
                         case .wardRun(let id): WardRunView(id: id)
                         case .wardFinding(let id): WardFindingView(id: id)
                         case .wardThreat(let id): WardThreatView(id: id)
+                        case .grants: GrantsView()
+                        case .grant(let id): GrantView(id: id)
                         }
                     }
             }
             .task { session.navigationStackAppeared() }
             .onOpenURL { url in
-                // hob://petition/<id>, request, ward-run, ward-finding, ward-threat
+                // hob://petition/<id>, request, ward-run, ward-finding, ward-threat, grant
                 if url.scheme == "hob", let kind = url.host, let id = url.pathComponents.dropFirst().first,
                    let route = Route(kind: kind, id: id) {
                     session.open(route)

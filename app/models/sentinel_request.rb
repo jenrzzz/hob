@@ -58,6 +58,16 @@ class SentinelRequest < ApplicationRecord
     "sentinel/#{id}"
   end
 
+  # The agent's own rule for this capability, as it stands now.
+  def held_grant
+    SentinelPolicy.find_by(principal: principal, capability: capability.name)
+  end
+
+  # The same agent's other asks of the same capability, newest first.
+  def related
+    self.class.where(principal: principal, capability: capability).where.not(id: id).recent
+  end
+
   def decide!(decision:, decided_by:, rationale:, decider: nil, review: nil)
     attrs = { decision: decision, decided_by: decided_by, rationale: rationale, decider: decider, decided_at: Time.current }
     attrs[:review] = review if review

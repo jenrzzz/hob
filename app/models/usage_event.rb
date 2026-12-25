@@ -64,6 +64,13 @@ class UsageEvent < ApplicationRecord
 
   def failed? = %w[error rate_limited].include?(status)
 
+  # What hob spent on one thing: the reviewer's, steward's or claim check's
+  # model calls carry the ref of the row they decided.
+  def self.spent_on(ref)
+    events = where(ref: ref)
+    { calls: events.count, cost: events.sum(:cost).to_f, ref: ref }
+  end
+
   # Aggregate a scope into the shape GET /v1/usage returns.
   def self.summarize(scope)
     rows = scope.to_a

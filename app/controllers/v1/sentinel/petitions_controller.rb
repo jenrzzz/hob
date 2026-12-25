@@ -8,6 +8,8 @@ module V1
     #     the steward takes longer than the request waits, pending with
     #     deciding: true (poll it).
     # GET  /v1/sentinel/petitions/:id?wait=25   poll (or long-poll) until it settles
+    #   A person's read of one also carries usage (what deciding it cost) and
+    #   held (the agent's own rule for the capability, if it has one).
     # GET  /v1/sentinel/petitions?status=&agent=&days= agents see their own; people see all.
     #   days widens the window beyond the default most-recent-100 cap, for history.
     # POST /v1/sentinel/petitions/:id/decide { decision: grant|build|deny, capability?, effect?,
@@ -32,7 +34,7 @@ module V1
           deciding = row.deciding?
           long_poll(params[:wait]) { row.reload.settled? || (deciding && !row.deciding?) }
         end
-        render json: serialize(row)
+        render json: serialize(row).merge(detail(row))
       end
 
       def index
@@ -52,13 +54,22 @@ module V1
           spec: hash_param(:spec), rationale: params[:rationale].presence,
           unbounded: ActiveModel::Type::Boolean.new.cast(params[:unbounded]) || false
         )
-        render json: serialize(row)
+        render json: serialize(row).merge(detail(row))
       end
 
       private
 
       def scope
         Current.principal.agent? ? Current.principal.petitions : Petition.all
+      end
+
+      # What a person's screen shows beside the petition; an agent never sees it.
+      def detail(row)
+        return {} if Current.principal.agent?
+
+        held = row.held_grant
+        { surface: row.surface, usage: UsageEvent.spent_on(row.ref).slice(:calls, :cost),
+          held: held && { id: held.id, effect: held.effect, guidance: held.guidance, constraints: held.constraints.presence, bounds: held.bounds }.compact }.compact
       end
 
       def serialize(row)

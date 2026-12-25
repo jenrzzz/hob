@@ -12,6 +12,10 @@ struct PetitionView: View {
     @State private var decision = "grant"
     @State private var capability = ""
     @State private var effect = "review"
+    @State private var guidance = ""
+    @State private var constraints = ""
+    @State private var unbounded = false
+    @State private var started = false
     @State private var comment = ""
     @State private var submitting = false
     @State private var submitError: String?
@@ -59,6 +63,16 @@ struct PetitionView: View {
                 Field("Action", [petition.action, petition.recommendation.map { "(recommended \($0))" }].compactMap { $0 }.joined(separator: " "))
                 Field("Rationale", petition.rationale)
                 Field("Decided by", [petition.decidedBy, petition.decider].compactMap { $0 }.joined(separator: " · "))
+                Field("Cost of deciding", petition.usage?.text)
+                if let review = petition.review, !review.isEmpty {
+                    DisclosureGroup("Steward's notes") { JSONBlock("Review", review) }
+                }
+            }
+
+            if let held = petition.held {
+                Section("Already held") {
+                    NavigationLink(value: Route.grant(held.id)) { HeldGrantRow(grant: held) }
+                }
             }
 
             if petition.capability != nil || petition.effect != nil {
@@ -90,7 +104,9 @@ struct PetitionView: View {
                     if let pr = petition.pullRequest, let url = URL(string: pr) {
                         Link(destination: url) { Label(pr, systemImage: "arrow.up.right.square") }
                     }
-                    Field("Policy", petition.policy.map { "rule #\($0)" })
+                    if let policy = petition.policy {
+                        NavigationLink(value: Route.grant(policy)) { Text("The grant") }
+                    }
                     if let error = petition.error {
                         Field("Error", error).foregroundStyle(.red)
                     }
@@ -121,14 +137,31 @@ struct PetitionView: View {
                     Text("review").tag("review")
                     Text("confirm").tag("confirm")
                 }
-                if petition.proposesBounds {
-                    // hob fills in what this app leaves out (Steward#inherit_bounds), for the capability they were proposed for.
-                    if capability.trimmingCharacters(in: .whitespaces) == petition.capability {
-                        Label("A new grant takes the bounds proposed below. One \(petition.agent) already holds keeps its own.", systemImage: "checkmark.shield")
+                // hob fills in what this app leaves out (Steward#inherit_bounds), for the capability they were proposed for.
+                if forProposed(petition), petition.held == nil, petition.proposesBounds {
+                    Toggle("Grant without the proposed bounds", isOn: $unbounded)
+                } else if !forProposed(petition), petition.proposesBounds || petition.held != nil {
+                    Label("The bounds here are for another capability and will not apply. Edit them to set your own.", systemImage: "exclamationmark.triangle")
+                        .font(.footnote).foregroundStyle(.orange)
+                }
+                if !unbounded {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Guidance for the reviewer").font(.caption).foregroundStyle(.secondary)
+                        TextField("None", text: $guidance, axis: .vertical).lineLimit(1...8).accessibilityLabel("Guidance")
+                    }
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Constraints, as JSON").font(.caption).foregroundStyle(.secondary)
+                        TextField("None", text: $constraints, axis: .vertical).jsonEntry().accessibilityLabel("Constraints")
+                    }
+                    if petition.held != nil, forProposed(petition), petition.proposesBounds {
+                        Button("Use what the steward proposed") {
+                            if let proposed = petition.spec?["guidance"]?.stringValue, !proposed.isEmpty { guidance = proposed }
+                            if let proposed = petition.spec?["constraints"], !proposed.isEmpty { constraints = proposed.pretty }
+                        }
+                    }
+                    if clearedBounds(petition) {
+                        Label(petition.held == nil ? "Left blank, the proposed ones still apply." : "Left blank, the grant keeps what it has.", systemImage: "info.circle")
                             .font(.footnote).foregroundStyle(.secondary)
-                    } else {
-                        Label("The bounds below were proposed for another capability and will not apply.", systemImage: "exclamationmark.triangle")
-                            .font(.footnote).foregroundStyle(.orange)
                     }
                 }
             }
@@ -137,6 +170,25 @@ struct PetitionView: View {
                     .font(.footnote).foregroundStyle(.secondary)
             }
         }
+    }
+
+    /// Whether the capability typed is the one the steward's bounds are for.
+    private func forProposed(_ petition: Petition) -> Bool {
+        capability.trimmingCharacters(in: .whitespaces) == (petition.capability ?? petition.spec?["name"]?.stringValue)
+    }
+
+    /// The bounds the form starts with: what the agent holds, or what the steward proposed.
+    private func startingGuidance(_ petition: Petition) -> String {
+        petition.held?.guidance ?? petition.spec?["guidance"]?.stringValue ?? ""
+    }
+
+    private func startingConstraints(_ petition: Petition) -> String {
+        let held = petition.held?.constraints.flatMap { $0.isEmpty ? nil : $0 }
+        return (held ?? petition.spec?["constraints"]).flatMap { $0.isEmpty ? nil : $0.pretty } ?? ""
+    }
+
+    private func clearedBounds(_ petition: Petition) -> Bool {
+        forProposed(petition) && ((guidance.isEmpty && !startingGuidance(petition).isEmpty) || (constraints.isEmpty && !startingConstraints(petition).isEmpty))
     }
 
     private var decisionBar: some View {
@@ -167,7 +219,12 @@ struct PetitionView: View {
             let row = try await session.petition(id)
             petition = row
             loadError = nil
-            if capability.isEmpty { capability = row.capability ?? "" }
+            // A refresh keeps what the person has typed.
+            guard !started else { return }
+            started = true
+            capability = row.capability ?? row.spec?["name"]?.stringValue ?? ""
+            guidance = startingGuidance(row)
+            constraints = startingConstraints(row)
             if let recommended = row.effect { effect = recommended }
             if row.recommendation == "build" || (row.action == "build" && row.status == "failed") { decision = "build" }
         } catch {
@@ -175,17 +232,30 @@ struct PetitionView: View {
         }
     }
 
+    /// The bounds as shown. For another capability they only go once edited:
+    /// what the form started with was not meant for it.
+    private func bound(_ body: inout PetitionDecision, _ petition: Petition) throws {
+        let meant = forProposed(petition)
+        if !guidance.isEmpty, meant || guidance != startingGuidance(petition) { body.guidance = guidance }
+        if !constraints.isEmpty, meant || constraints != startingConstraints(petition) { body.constraints = try JSONValue.object(from: constraints) }
+    }
+
     private func submit() async {
         submitting = true
         defer { submitting = false }
         do {
             let trimmed = comment.trimmingCharacters(in: .whitespacesAndNewlines)
-            petition = try await session.decide(petition: id, PetitionDecision(
-                decision: decision,
-                capability: decision == "grant" ? capability.trimmingCharacters(in: .whitespaces) : nil,
-                effect: decision == "grant" ? effect : nil,
-                rationale: trimmed.isEmpty ? nil : trimmed
-            ))
+            var body = PetitionDecision(decision: decision, rationale: trimmed.isEmpty ? nil : trimmed)
+            if decision == "grant", let petition {
+                body.capability = capability.trimmingCharacters(in: .whitespaces)
+                body.effect = effect
+                if unbounded && forProposed(petition) && petition.held == nil && petition.proposesBounds {
+                    body.unbounded = true
+                } else {
+                    try bound(&body, petition)
+                }
+            }
+            petition = try await session.decide(petition: id, body)
             comment = ""
         } catch {
             submitError = error.localizedDescription

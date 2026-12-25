@@ -2,8 +2,10 @@ module V1
   module Sentinel
     # The rules. People only.
     # GET    /v1/sentinel/policies?agent=
+    # GET    /v1/sentinel/policies/:id        with history, every change to its scope or effect
     # POST   /v1/sentinel/policies { agent?, capability, effect, constraints?, limits?, guidance? }
     # PATCH  /v1/sentinel/policies/:id
+    # POST   /v1/sentinel/policies/:id/revise { effect?, guidance?, constraints?, rationale? }  one audited change
     # DELETE /v1/sentinel/policies/:id
     class PoliciesController < ApplicationController
       before_action :require_trusted!
@@ -12,6 +14,10 @@ module V1
         rules = SentinelPolicy.includes(:principal).order(:principal_id, :capability)
         rules = rules.where(principal: Principal.find_by!(name: params[:agent])) if params[:agent].present?
         render json: rules.map { |r| serialize(r) }
+      end
+
+      def show
+        render json: detail(SentinelPolicy.find(params[:id]))
       end
 
       def create
@@ -38,6 +44,16 @@ module V1
         render json: serialize(rule)
       end
 
+      # A person editing a grant in the companion app, as /admin/grants does
+      # it: effect, guidance and constraints as one change, all of it on the
+      # record. What is left out stays.
+      def revise
+        rule = SentinelPolicy.find(params[:id])
+        scope = policy_params.slice(:guidance, :constraints, :effect).symbolize_keys
+        rule.update_scope!(**scope, source: "admin", decided_by: "human", decider: Current.principal, rationale: params[:rationale].presence)
+        render json: detail(rule)
+      end
+
       def destroy
         SentinelPolicy.find(params[:id]).destroy!
         head :no_content
@@ -53,9 +69,21 @@ module V1
         end
       end
 
+      def detail(rule)
+        history = rule.guidance_changes.recent.includes(:decider).limit(50).map do |change|
+          entry = { id: change.id, source: change.source, petition: change.petition_id, by: change.decider&.name || change.decided_by,
+                    rationale: change.rationale, created_at: change.created_at }.compact
+          entry[:effect] = { old: change.old_effect, new: change.new_effect } if change.effect_changed?
+          entry[:guidance] = { old: change.old_guidance, new: change.new_guidance } if change.guidance_changed?
+          entry[:constraints] = { old: change.old_constraints, new: change.new_constraints } if change.constraints_changed?
+          entry
+        end
+        serialize(rule).merge(history: history)
+      end
+
       def serialize(rule)
         { id: rule.id, agent: rule.principal&.name, capability: rule.capability, effect: rule.effect,
-          constraints: rule.constraints, limits: rule.limits, guidance: rule.guidance, updated_at: rule.updated_at }
+          constraints: rule.constraints, limits: rule.limits, guidance: rule.guidance, created_at: rule.created_at, updated_at: rule.updated_at }
       end
     end
   end

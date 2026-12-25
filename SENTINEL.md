@@ -380,7 +380,7 @@ capability (below), or a person editing it at `/admin/grants` or over
 `PATCH /v1/sentinel/policies/:id`, all writing through
 `SentinelPolicy#update_scope!`. A petition never moves the effect: widening
 scope cannot turn a `review` into an `allow`. Only a person does, at
-`/admin/grants`, and that is logged with the scope changes (`old_effect`,
+`/admin/grants`, or in the companion app, and that is logged with the scope changes (`old_effect`,
 `new_effect`). A constraint refusal on the
 agent's own rule tells it so: "…; to widen this grant's scope, petition…".
 The steward sees each held rule's constraints, and rewrites them as a whole

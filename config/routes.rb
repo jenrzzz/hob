@@ -173,8 +173,10 @@ Rails.application.routes.draw do
 
     # The sentinel (SENTINEL.md): where external agents ask.
     namespace :sentinel do
+      get "history", to: "history#index"
       resources :requests, only: %i[index show create] do
         post :decide, on: :member
+        get "media/:index", on: :member, action: :media, constraints: { index: /\d+/ }
       end
       resources :petitions, only: %i[index show create] do
         post :decide, on: :member
@@ -182,7 +184,9 @@ Rails.application.routes.draw do
       resources :capabilities, only: %i[index show create update destroy], param: :name, constraints: { name: /[^\/]+/ } do
         post :accept, on: :member
       end
-      resources :policies, only: %i[index create update destroy]
+      resources :policies, only: %i[index show create update destroy] do
+        post :revise, on: :member
+      end
       # The same MCP server for an agent's key (CLAUDE_CODE.md, "Agents"):
       # its tools are what policy grants it, and each call is a request.
       post "mcp", to: "mcp#create"

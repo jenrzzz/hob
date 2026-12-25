@@ -13,6 +13,9 @@ module V1
     #     a known agent with a fresh, complete quote — otherwise it is logged
     #     and ignored, same as not sending one.
     # GET  /v1/sentinel/requests/:id?wait=25   poll (or long-poll) for the outcome
+    #   A person's read of one also carries what deciding it takes: context
+    #   (Sentinel::DecisionContext.card), grant, claim, usage and related.
+    # GET  /v1/sentinel/requests/:id/media/:index  one file its context lists, the bytes  people only
     # GET  /v1/sentinel/requests?status=&agent=&days=  agents see their own; people see all.
     #   days widens the window beyond the default most-recent-100 cap, for history.
     # POST /v1/sentinel/requests/:id/decide { decision: allow|deny, rationale, fabricated? }  people only
@@ -21,7 +24,7 @@ module V1
     class RequestsController < ApplicationController
       self.agent_actions = %i[index show create]
 
-      before_action :require_trusted!, only: :decide
+      before_action :require_trusted!, only: %i[decide media]
 
       def create
         request_row = ::Sentinel.submit!(
@@ -37,7 +40,7 @@ module V1
         if params[:wait].present? && !row.settled?
           long_poll(params[:wait]) { row.reload.settled? }
         end
-        render json: serialize(row)
+        render json: serialize(row).merge(detail(row))
       end
 
       def index
@@ -53,7 +56,18 @@ module V1
         row = ::Sentinel.decide!(SentinelRequest.find(params[:id]), decision: params.require(:decision),
                                  decider: Current.principal, rationale: params[:rationale].presence,
                                  fabricated: ActiveModel::Type::Boolean.new.cast(params[:fabricated]) || false)
-        render json: serialize(row)
+        render json: serialize(row).merge(detail(row))
+      end
+
+      # Only a file the request itself carries or names, and only a type the
+      # app draws or plays; the agent chose the bytes.
+      def media
+        file = ::Sentinel::DecisionContext.media(SentinelRequest.find(params[:id]), params[:index].to_i)
+        raise ActiveRecord::RecordNotFound if file.nil?
+
+        response.headers["X-Content-Type-Options"] = "nosniff"
+        response.headers["Cache-Control"] = "no-store"
+        send_data file[:bytes], type: file[:media_type], disposition: "attachment"
       end
 
       private
@@ -67,6 +81,22 @@ module V1
 
       def scope
         Current.principal.agent? ? Current.principal.sentinel_requests : SentinelRequest.all
+      end
+
+      # What a person's screen shows beside the request; an agent never sees it.
+      def detail(row)
+        return {} if Current.principal.agent?
+
+        grant = row.held_grant
+        claim = row.authorization_claim
+        {
+          surface: row.surface, context: ::Sentinel::DecisionContext.card(row), usage: UsageEvent.spent_on(row.ref).slice(:calls, :cost),
+          grant: grant && { id: grant.id, effect: grant.effect, guidance: grant.guidance, bounds: grant.bounds }.compact,
+          claim: claim && { quote: claim.quote, status: claim.status, spot_checked: claim.spot_checked? },
+          related: row.related.includes(:decider).limit(10).map do |other|
+            { id: other.id, reason: other.reason, status: other.status, decided_by: other.decider&.name || other.decided_by, created_at: other.created_at }.compact
+          end
+        }.compact
       end
 
       def serialize(row)

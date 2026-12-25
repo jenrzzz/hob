@@ -124,6 +124,10 @@ struct Petition: Codable, Identifiable, Hashable {
     let createdAt: Date
     var decidedAt: Date?
     var settledAt: Date?
+    // Only when read on its own (PetitionsController#detail).
+    var surface: String?
+    var usage: DecidingCost?
+    var held: HeldGrant?
 
     /// A person can decide a pending petition, and re-dispatch or deny a failed build.
     var needsPerson: Bool { status == "pending" || status == "failed" }
@@ -158,6 +162,13 @@ struct SentinelRequest: Codable, Identifiable, Hashable {
     let createdAt: Date
     var decidedAt: Date?
     var executedAt: Date?
+    // Only when read on its own (RequestsController#detail).
+    var surface: String?
+    var context: DecisionContext?
+    var grant: HeldGrant?
+    var claim: AuthorizationClaim?
+    var usage: DecidingCost?
+    var related: [RelatedRequest]?
 
     var needsPerson: Bool { status == "pending" }
 }
@@ -228,12 +239,17 @@ struct PetitionDecision: Encodable {
     var decision: String            // grant | build | deny
     var capability: String?
     var effect: String?
+    var guidance: String?
+    var constraints: JSONValue?
+    var unbounded: Bool?
     var rationale: String?
 }
 
 struct RequestDecision: Encodable {
     var decision: String            // allow | deny
     var rationale: String?
+    /// With deny, on a spot-checked claim: the person never said what the agent quoted.
+    var fabricated: Bool?
 }
 
 struct PingResult: Decodable {
@@ -249,6 +265,8 @@ enum Route: Hashable {
     case wardRun(String)
     case wardFinding(String)
     case wardThreat(String)
+    case grants
+    case grant(Int)
 
     init?(kind: String, id: String) {
         switch kind {
@@ -257,6 +275,9 @@ enum Route: Hashable {
         case "ward-run": self = .wardRun(id)
         case "ward-finding": self = .wardFinding(id)
         case "ward-threat": self = .wardThreat(id)
+        case "grant":
+            guard let number = Int(id) else { return nil }
+            self = .grant(number)
         default: return nil
         }
     }

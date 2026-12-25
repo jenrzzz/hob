@@ -104,15 +104,32 @@ final class Session {
         await ward
     }
 
-    /// Decided petitions and requests from the last `days`, for the History
-    /// screen — kept apart from `petitions`/`requests`, which are the live
-    /// inbox and would otherwise be clobbered by a History-driven refetch.
-    func history(days: Int = 30) async throws -> (petitions: [Petition], requests: [SentinelRequest]) {
-        guard let client else { throw HobClient.Failure(status: 0, message: "Not connected.") }
-        async let petitions = client.petitions(days: days)
-        async let requests = client.requests(days: days)
-        return (try await petitions, try await requests)
+    /// A page of everything ever asked, for the History screen — kept apart
+    /// from `petitions`/`requests`, which are the live inbox.
+    func history(_ filter: HistoryFilter, before: String? = nil) async throws -> HistoryPage {
+        try await connected().history(filter, before: before)
     }
+
+    func requestMedia(_ id: String, index: Int) async throws -> Data {
+        try await connected().requestMedia(id, index: index)
+    }
+
+    // MARK: Grants
+
+    /// What each agent holds, and the rules that cover every agent.
+    func grants() async throws -> [Grant] {
+        try await connected().grants()
+    }
+
+    func grant(_ id: Int) async throws -> Grant {
+        try await connected().grant(id)
+    }
+
+    func update(grant id: Int, _ change: GrantChange) async throws -> Grant {
+        try await connected().update(grant: id, change)
+    }
+
+    // MARK: Deciding
 
     /// Petitions and requests a person has to look at, newest first.
     var needsPerson: [InboxItem] {

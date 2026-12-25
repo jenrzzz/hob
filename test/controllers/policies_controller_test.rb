@@ -64,6 +64,31 @@ class PoliciesControllerTest < ActionDispatch::IntegrationTest
     assert_equal 0, rule.guidance_changes.count
   end
 
+  test "one rule comes with its history, newest first, each change only what moved" do
+    rule = policy!(@muse, "hob.usage", "review", guidance: "old", constraints: { "since" => { "max" => 10 } })
+    post "/v1/sentinel/policies/#{rule.id}/revise", params: { guidance: "new", effect: "confirm", rationale: "clearer" }, headers: auth, as: :json
+    assert_equal "confirm", rule.reload.effect
+    post "/v1/sentinel/policies/#{rule.id}/revise", params: { constraints: {} }, headers: auth, as: :json
+    assert_empty body["constraints"], "an empty object takes the constraints away"
+
+    get "/v1/sentinel/policies/#{rule.id}", headers: auth
+    assert_response :ok
+    latest, first = body["history"]
+    assert_equal({ "old" => { "since" => { "max" => 10 } }, "new" => {} }, latest["constraints"])
+    assert_empty latest.keys & %w[guidance effect]
+    assert_equal({ "old" => "review", "new" => "confirm" }, first["effect"])
+    assert_equal({ "old" => "old", "new" => "new" }, first["guidance"])
+    assert_equal [ "clearer", @principal.name ], first.values_at("rationale", "by")
+
+    _, token = agent("muse3")
+    get "/v1/sentinel/policies/#{rule.id}", headers: { "Authorization" => "Bearer #{token}" }
+    assert_response :forbidden
+    post "/v1/sentinel/policies/#{rule.id}/revise", params: { effect: "allow" }, headers: { "Authorization" => "Bearer #{token}" }, as: :json
+    assert_response :forbidden
+    post "/v1/sentinel/policies/#{rule.id}/revise", params: { constraints: { since: { pattern: "(" } } }, headers: auth, as: :json
+    assert_response :unprocessable_entity
+  end
+
   test "writing back the same guidance over the API is a no-op" do
     rule = policy!(@muse, "hob.usage", "review", guidance: "same")
     assert_no_difference -> { GuidanceChange.count } do

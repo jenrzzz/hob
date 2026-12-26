@@ -7,8 +7,8 @@
 #
 #   - hob's own client is out of reach. /admin signs in through it, so a bad
 #     edit would lock out the person who could undo it.
-#   - Nothing here touches users or groups. A client is limited to groups
-#     that already exist; who is in them is decided at the provider.
+#   - A client is limited to groups that already exist. Making them and
+#     saying who is in them is asked for, and approved, apart (OidcGroups).
 #   - Who may sign in is always said: `groups`, or `everyone: true`.
 #   - Changing a client that exists takes `update: true`, so a request that
 #     reads as "a new app" can't quietly change an old one.

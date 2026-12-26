@@ -26,7 +26,7 @@ module Mcp
   # running unattended, and these change who can sign in to the household's
   # apps (OIDC.md). An assistant that should ask for one holds an agent's
   # key and comes in through Mcp::Agent, where it waits for a person.
-  APPROVED_ONLY = %w[oidc.client.provision oidc.client.rotate].freeze
+  APPROVED_ONLY = %w[oidc.client.provision oidc.client.rotate oidc.group.create oidc.group.change].freeze
 
   # What a tool's failure may say to the caller: the same answers the
   # sentinel's executor gives an agent. Anything else is a fault in hob.

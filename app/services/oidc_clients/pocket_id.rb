@@ -11,6 +11,7 @@ class OidcClients
   class PocketId
     CLIENTS = "/api/oidc/clients".freeze
     GROUPS = "/api/user-groups".freeze
+    USERS = "/api/users".freeze
     PAGE = 100 # the most it gives at once
 
     def self.from_env
@@ -23,6 +24,10 @@ class OidcClients
 
     def clients = all(CLIENTS)
     def groups = all(GROUPS)
+    def users = all(USERS)
+    def group(id) = @transport.call(:get, "#{GROUPS}/#{id}", nil)
+    def create_group(fields) = written(:post, GROUPS, fields)
+    def set_members(id, user_ids) = written(:put, "#{GROUPS}/#{id}/users", { "userIds" => user_ids })
     def client(id) = @transport.call(:get, "#{CLIENTS}/#{id}", nil)
     def create(fields) = written(:post, CLIENTS, fields)
     def update(id, fields) = written(:put, "#{CLIENTS}/#{id}", fields)

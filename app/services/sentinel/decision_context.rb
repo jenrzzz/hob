@@ -77,13 +77,23 @@ module Sentinel
       { threat: WardThreat.find_by(id: request.arguments["threat"].to_s) }
     end
 
-    # An oidc.client.* request (OIDC.md), from its arguments alone: a page
+    # An oidc.client.* or oidc.group.* request (OIDC.md), from its arguments alone: a page
     # that lists what is waiting should not wait on the provider. nil for
     # anything else.
     def oidc(request)
-      return nil unless request.capability.name.start_with?("oidc.client.")
+      return nil unless request.capability.name.start_with?("oidc.client.", "oidc.group.")
 
       args = request.arguments
+      people = ->(key) { Array(args[key]).join(", ") }
+      case request.capability.name
+      when "oidc.group.create"
+        return { "New group" => [ args["group"], args["label"] ].compact.join(" · "), "With" => people["members"].presence || "nobody yet",
+                 "Then" => "It lets nobody in anywhere until an app is limited to it", "Why" => args["reason"] }
+      when "oidc.group.change"
+        return { "Group" => args["group"], "Adds" => people["add"], "Takes out" => people["remove"],
+                 "Then" => "This changes who can sign in to every app limited to this group", "Why" => args["reason"] }
+      end
+
       prefix = args["env_prefix"]
       if request.capability.name == "oidc.client.rotate"
         return { "Client" => args["client"], "Gives the new secret to" => "#{args['app']}, as #{prefix}_CLIENT_SECRET, and restarts it",

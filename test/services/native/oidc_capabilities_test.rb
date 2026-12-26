@@ -85,13 +85,13 @@ class OidcCapabilitiesTest < ActiveSupport::TestCase
     @pocket = FakePocketId.new
     @pocket.add("hobs-uuid", name: "hob")
     @coolify = FakeCoolify.new
-    Sentinel::Native::OidcClientHandler.service = OidcClients.new(
+    Sentinel::Native::OidcClientHandler.clients = OidcClients.new(
       provider: OidcClients::PocketId.new(transport: @pocket), coolify: Provision::Coolify.new(transport: @coolify),
       issuer: "https://id.example", own: "hobs-uuid"
     )
   end
 
-  teardown { Sentinel::Native::OidcClientHandler.service = nil }
+  teardown { Sentinel::Native::OidcClientHandler.clients = nil }
 
   def submit(capability, arguments = {})
     as(@butler, realm: "personal") { Sentinel.submit!(agent: @butler, capability: capability, arguments: arguments, reason: "sign-in") }
@@ -120,10 +120,11 @@ class OidcCapabilitiesTest < ActiveSupport::TestCase
     assert_empty @coolify.restarts
   end
 
-  test "both writes need a person, even under an allow-everything rule; the list does not" do
+  test "every write needs a person, even under an allow-everything rule; the lists do not" do
     caps = Capability.where("name LIKE 'oidc.%'").index_by(&:name)
-    assert_equal %w[oidc.client.provision oidc.client.rotate oidc.clients], caps.keys.sort
-    assert_equal %w[oidc.client.provision oidc.client.rotate], caps.values.select(&:requires_person?).map(&:name).sort
+    writes = %w[oidc.client.provision oidc.client.rotate oidc.group.change oidc.group.create]
+    assert_equal (writes + %w[oidc.clients oidc.groups]).sort, caps.keys.sort
+    assert_equal writes, caps.values.select(&:requires_person?).map(&:name).sort
     assert(caps.values.all? { |cap| cap.realm == "personal" && cap.input_schema["additionalProperties"] == false })
 
     submit("oidc.client.provision", ASK)
@@ -131,11 +132,11 @@ class OidcCapabilitiesTest < ActiveSupport::TestCase
     assert_equal "completed", submit("oidc.clients").status
   end
 
-  test "a person's own MCP endpoint, which asks nobody, offers only the list; an agent's offers all three" do
-    assert_equal %w[oidc_clients], (as(@principal, realm: "personal") { Mcp.tools.keys }).grep(/\Aoidc/)
+  test "a person's own MCP endpoint, which asks nobody, offers only the lists; an agent's offers everything" do
+    assert_equal %w[oidc_clients oidc_groups], (as(@principal, realm: "personal") { Mcp.tools.keys }).grep(/\Aoidc/)
     assert_raises(Mcp::UnknownTool) { as(@principal, realm: "personal") { Mcp.call("oidc_client_provision", ASK) } }
     assert_empty @pocket.calls
-    assert_equal %w[oidc_client_provision oidc_client_rotate oidc_clients], Mcp::Agent.capabilities(@butler, "personal").keys.grep(/\Aoidc/).sort
+    assert_equal 6, Mcp::Agent.capabilities(@butler, "personal").keys.grep(/\Aoidc/).size
   end
 
   test "a new client is confidential, PKCE, limited to its groups, and its secret reaches only the app" do

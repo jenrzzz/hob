@@ -10,13 +10,15 @@ module Sentinel
       REASON = { "type" => "string", "description" => "Why, for the person who decides" }.freeze
 
       # Tests put a service with fake transports here.
-      mattr_accessor :service
+      mattr_accessor :clients
 
       private
 
+      def service = OidcClientHandler.clients || ::OidcClients.new
+
       def answer
         known!
-        yield(OidcClientHandler.service || ::OidcClients.new).deep_stringify_keys
+        yield(service).deep_stringify_keys
       rescue ::OidcClients::Error, ::Provision::Error => e
         raise Error, e.message
       end

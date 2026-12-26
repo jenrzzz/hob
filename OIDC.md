@@ -12,9 +12,12 @@ for hob's own keys, for somebody else's.
 | `oidc.clients` | read | the clients: callbacks, who may sign in, how many secrets; and the groups there are |
 | `oidc.client.provision` | act | make a client, or with `update: true` change one, and hand it to its app; only a person approves |
 | `oidc.client.rotate` | act | give an app a new secret, then delete the client's older ones; only a person approves |
+| `oidc.groups` | read | the groups, who is in each, and which apps it lets them into; and who has an account |
+| `oidc.group.create` | act | make a group, optionally with people in it; only a person approves |
+| `oidc.group.change` | act | add people to a group, or take them out; only a person approves |
 
-All three are `personal`. `OidcClients` does the work and `OidcClients::PocketId`
-speaks to the provider.
+All are `personal`. `OidcClients` and `OidcGroups` do the work and
+`OidcClients::PocketId` speaks to the provider.
 
 ```json
 { "client": "parlour", "app": "parlour", "env_prefix": "PARLOUR_OIDC",
@@ -33,13 +36,18 @@ can't be limited. So hob is where the limits are:
 - **A person approves every write**, whatever the rules say (`requires_person`,
   SENTINEL.md), and sees who may sign in, where sign-ins are sent, and which
   app gets the secret. A person's own MCP endpoint (`/v1/mcp`) runs what it is
-  asked without that step, so the two writes are not offered there: ask with
-  an agent's key (`/v1/sentinel/mcp`). `oidc.clients` is on both.
+  asked without that step, so the writes are not offered there: ask with an
+  agent's key (`/v1/sentinel/mcp`). The two lists are on both.
 - **hob's own client is refused** (`HOB_OIDC_CLIENT_ID`), and so are variables
   starting `HOB_`. `/admin` signs in through it, so a bad edit would lock out
   the person who could undo it.
-- **Nothing touches people or groups.** A client can only be limited to a group
-  that exists. Nothing deletes a client either. Both are done at the provider.
+- **Groups that let people into hob are refused**, those `HOB_OIDC_CLIENT_ID` is
+  limited to: whoever is in one can approve anything here. If hob can't read
+  its own client, it changes no group at all.
+- **Nothing makes or changes an account, and nothing is deleted**, neither a
+  client nor a group. Those are done at the provider. A client can only be
+  limited to a group that exists, and a group can only hold people who have an
+  account.
 - **Who may sign in is always said**: `groups`, or `everyone: true`. A client
   limited to groups is restricted from the moment it exists.
 - **Callbacks are exact**: https, or http for localhost, and no wildcards.

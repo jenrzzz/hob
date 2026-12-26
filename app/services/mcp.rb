@@ -21,6 +21,13 @@ module Mcp
   # Mcp::Agent.
   AGENTS_ONLY = %w[hob.agent.message hob.board.post irc.join irc.part irc.say irc.topic].freeze
 
+  # Capabilities that are never a tool here, because nothing here asks a
+  # person first. A key like this one is held by an assistant that may be
+  # running unattended, and these change who can sign in to the household's
+  # apps (OIDC.md). An assistant that should ask for one holds an agent's
+  # key and comes in through Mcp::Agent, where it waits for a person.
+  APPROVED_ONLY = %w[oidc.client.provision oidc.client.rotate].freeze
+
   # What a tool's failure may say to the caller: the same answers the
   # sentinel's executor gives an agent. Anything else is a fault in hob.
   ANSWERS = [ *Sentinel::Executor::ANSWERS, Sentinel::Native::Error, Ward::Error ].freeze
@@ -83,7 +90,7 @@ module Mcp
   end
 
   def capability_tools
-    Capability.offered_to(Current.principal).where(venue: %w[native webhook]).where.not(name: AGENTS_ONLY).order(:name).filter_map do |capability|
+    Capability.offered_to(Current.principal).where(venue: %w[native webhook]).where.not(name: AGENTS_ONLY + APPROVED_ONLY).order(:name).filter_map do |capability|
       handler = capability.native? ? capability.handler : WebhookHandler
       next if handler.nil?
 

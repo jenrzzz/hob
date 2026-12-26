@@ -32,7 +32,9 @@ can't be limited. So hob is where the limits are:
 
 - **A person approves every write**, whatever the rules say (`requires_person`,
   SENTINEL.md), and sees who may sign in, where sign-ins are sent, and which
-  app gets the secret.
+  app gets the secret. A person's own MCP endpoint (`/v1/mcp`) runs what it is
+  asked without that step, so the two writes are not offered there: ask with
+  an agent's key (`/v1/sentinel/mcp`). `oidc.clients` is on both.
 - **hob's own client is refused** (`HOB_OIDC_CLIENT_ID`), and so are variables
   starting `HOB_`. `/admin` signs in through it, so a bad edit would lock out
   the person who could undo it.

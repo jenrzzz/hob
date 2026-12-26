@@ -131,6 +131,13 @@ class OidcCapabilitiesTest < ActiveSupport::TestCase
     assert_equal "completed", submit("oidc.clients").status
   end
 
+  test "a person's own MCP endpoint, which asks nobody, offers only the list; an agent's offers all three" do
+    assert_equal %w[oidc_clients], (as(@principal, realm: "personal") { Mcp.tools.keys }).grep(/\Aoidc/)
+    assert_raises(Mcp::UnknownTool) { as(@principal, realm: "personal") { Mcp.call("oidc_client_provision", ASK) } }
+    assert_empty @pocket.calls
+    assert_equal %w[oidc_client_provision oidc_client_rotate oidc_clients], Mcp::Agent.capabilities(@butler, "personal").keys.grep(/\Aoidc/).sort
+  end
+
   test "a new client is confidential, PKCE, limited to its groups, and its secret reaches only the app" do
     request = approved("oidc.client.provision", ASK)
     assert_equal "completed", request.status, request.error.to_s

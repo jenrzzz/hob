@@ -62,7 +62,7 @@ namespace HobDesk {
     List<Span> spans = new List<Span>();
     bool wanted, failing, sending, browsing;
     string browseError;
-    DateTime since, last, reported = DateTime.MinValue, browsed = DateTime.MinValue, input = DateTime.UtcNow;
+    DateTime since, last, reported = DateTime.MinValue, browsed = DateTime.MinValue, input = DateTime.MinValue;   // no one is there until there is input
     readonly SynchronizationContext here;
 
     public Watcher(string url, string token, string ignore, string log) {

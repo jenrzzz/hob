@@ -77,7 +77,7 @@ class ComputersTest < ActionDispatch::IntegrationTest
 
   test "it is told whether to report, and nothing is kept until something is on" do
     computer = pair
-    assert_equal({ "wanted" => false, "hidden" => [] }, use(computer, [ "Firefox", 5 ]))
+    assert_equal({ "wanted" => false, "hidden" => [], "browsing" => nil }, use(computer, [ "Firefox", 5 ]))
     assert_equal 0, as(@principal, realm: "intimate") { ActivitySpan.count }
     set presence: true
     post "/v1/computers/report", params: {}, headers: computer, as: :json

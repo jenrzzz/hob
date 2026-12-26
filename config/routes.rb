@@ -203,6 +203,7 @@ Rails.application.routes.draw do
     delete "computers/:id", to: "computers#destroy"
     post "computers/pair", to: "computers#pair"
     post "computers/report", to: "computers#report"
+    post "computers/browsing", to: "computers#browsing"
     # A signed-in person's present moment (SITUATION.md); agents ask the sentinel.
     resource :situation, only: %i[show create], controller: "situation" do
       post :end, action: :end_observation

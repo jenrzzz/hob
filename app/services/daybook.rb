@@ -8,6 +8,7 @@
 # more than a name they gave, how they moved, and when. Two things come out,
 # each only if the person turned it on: `presence`, to situation, and the
 # `log`, to them and to an agent holding a grant for daybook.read by name.
+# The sites they visit (Browsing) are in the log for them alone.
 module Daybook
   class Error < StandardError; end
   class Invalid < Error; end
@@ -42,11 +43,11 @@ module Daybook
     DaybookSetting.find_by(principal: person) || DaybookSetting.new(principal: person, realm: REALM)
   end
 
-  # { presence?, log?, lastfm?, steam?, hidden_apps? } Turning the log on puts together the
+  # { presence?, log?, lastfm?, steam?, hidden_apps?, browsing?, hidden_sites? } Turning the log on puts together the
   # trail so far. lastfm and steam are an account to link, or blank to unlink it.
   def set(attrs, person:, surface:)
-    attrs = known!(attrs, %w[presence log lastfm steam hidden_apps])
-    attrs.slice("presence", "log").each { |name, value| raise Invalid, "#{name} is true or false" unless [ true, false ].include?(value) }
+    attrs = known!(attrs, %w[presence log lastfm steam hidden_apps browsing hidden_sites])
+    attrs.slice("presence", "log", "browsing").each { |name, value| raise Invalid, "#{name} is true or false" unless [ true, false ].include?(value) }
     if attrs.key?("steam")
       account = account!(Steam, attrs.delete("steam"))
       attrs = attrs.merge("steam_id" => account&.fetch(:id), "steam_name" => account&.fetch(:name))
@@ -57,13 +58,19 @@ module Daybook
       attrs["lastfm_from"] = [ LISTENED_DAYS.days.ago, settings(person).lastfm_from ].compact.max if account
     end
     attrs["hidden_apps"] = Computers.hidden!(attrs["hidden_apps"]) if attrs.key?("hidden_apps")
+    attrs["hidden_sites"] = Browsing.hidden!(attrs["hidden_sites"]) if attrs.key?("hidden_sites")
     setting = settings(person)
+    # What was visited while it was off is not looked at when it goes on.
+    browsed = setting.log && setting.browsing
+    attrs["browsing_from"] = Time.current if !browsed && attrs.fetch("log", setting.log) && attrs.fetch("browsing", setting.browsing)
+    unsited = attrs["hidden_sites"].to_a - setting.hidden_sites
     hiding = attrs["hidden_apps"].to_a - setting.hidden_apps
     began = attrs["log"] && !setting.log
     ended = attrs["presence"] == false && setting.presence
     DaybookSetting.transaction do
       setting.update!(attrs)
       Computers.hide!(person, hiding) if hiding.any?
+      Browsing.hide!(person, unsited) if unsited.any?
     end
     Presence.hush!(person, surface: surface, kinds: %w[computer]) if hiding.any?
     Presence.hush!(person, surface: surface) if ended
@@ -147,6 +154,8 @@ module Daybook
     within = (time!(from, "from") if from)...(time!(to, "to") if to)
     DaybookEntry.transaction do
       settings(person).update!(log_from: Time.current) unless from || to
+      # The browser still has these, and would tell of them again.
+      DaybookSetting.lock.find_by(principal: person)&.then { |s| s.update!(browsing_from: [ s.browsing_from, [ within.end, Time.current ].min ].compact.max) } if to
       forget!(person, within)
       { "deleted" => DaybookEntry.where(principal: person, started_at: within).delete_all }
     end
@@ -194,13 +203,13 @@ module Daybook
       people = people.where(name: attrs["person"])
       raise NotFound, "#{attrs['person']} keeps no log you can read" if people.none?
     end
-    raise Invalid, "kind is one of #{DaybookEntry::KINDS.join(', ')}" if attrs["kind"].present? && DaybookEntry::KINDS.exclude?(attrs["kind"])
+    raise Invalid, "kind is one of #{DaybookEntry::TOLD.join(', ')}" if attrs["kind"].present? && DaybookEntry::TOLD.exclude?(attrs["kind"])
 
     from = time!(attrs["from"], "from") if attrs["from"].present?
     to = time!(attrs["to"], "to", closing: true) if attrs["to"].present?
     # "When was I last at…" is asked of all of it; "how was my week" is not.
     from ||= (to || Time.current) - DEFAULT_DAYS.days unless %w[place activity].any? { |name| attrs[name].present? }
-    scope = DaybookEntry.shown.where(principal: people).where(started_at: ...to)
+    scope = DaybookEntry.shown.where(principal: people, kind: DaybookEntry::TOLD).where(started_at: ...to)
     scope = scope.where("ended_at IS NULL OR ended_at > ?", from) if from
     scope = scope.where(kind: attrs["kind"]) if attrs["kind"].present?
     %w[place activity].each do |name|
@@ -313,7 +322,7 @@ module Daybook
     end
   end
 
-  # Songs, games and apps go with the lines made of them, since nothing would
+  # Songs, games, apps and sites go with the lines made of them, since nothing would
   # send them again; nor is Last.fm asked for these times again.
   def forget!(person, within, kinds: ActivitySpan::UNREPEATED, surface: nil)
     kinds &= ActivitySpan::UNREPEATED
@@ -358,7 +367,7 @@ module Daybook
   # stretch with no more than SESSION between them: again from the one that
   # was going on at `since`, which more can lengthen. The block says what a
   # stretch's line holds, or nil for no line.
-  def stretches!(person, kind, since, surface: nil)
+  def stretches!(person, kind, since, surface: nil, realm: REALM)
     entries = DaybookEntry.where(principal: person, kind: kind, surface: surface)
     spans = ActivitySpan.where(principal: person, kind: kind)
     spans = spans.where(surface: surface) if surface
@@ -378,7 +387,7 @@ module Daybook
     end.each do |stretch|
       line = yield(stretch) or next
       from = stretch.first.started_at
-      DaybookEntry.create!(id: ids[from], principal: person, realm: REALM, kind: kind, surface: surface, started_at: from,
+      DaybookEntry.create!(id: ids[from], principal: person, realm: realm, kind: kind, surface: surface, started_at: from,
                            ended_at: stretch.map(&:ended_at).max, **line)
     end
   end

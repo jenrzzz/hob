@@ -23,6 +23,7 @@ it on (in the companion app, "My day"):
 | the song or game going on | | now | | yes |
 | the app in front, and on which computer | | now | then | yes |
 | workouts, sleep, music and games | | | then | yes |
+| the sites they visited | | | | yes |
 | a place not named | "away" | "away" | "somewhere unnamed" | on a map |
 | a private place | "away" | "away" | "away" | its name, and on a map |
 | coordinates | | | | yes |
@@ -36,8 +37,9 @@ it on (in the companion app, "My day"):
   a petition for it to a person.
 - Until they mark a place as home, nothing is said of home or away.
 - hob looks no place up. A name is the person's own.
-- Places and spans are stored at `intimate`, the log at `personal`. Request
-  logs filter `spans`, `entry` and `place`.
+- Places, spans and lines of browsing are stored at `intimate`, the rest of
+  the log at `personal`. Request logs filter `spans`, `entry`, `place` and
+  `visits`.
 
 ## How a day is put together
 
@@ -53,6 +55,7 @@ the same day comes out in whatever order it arrives.
 | `music` | songs with no more than fifteen minutes between them, named in `details` (the first hundred) |
 | `game` | a game, for as long as Steam said it was being played |
 | `computer` | time at one computer, with no more than fifteen minutes away from it, and the minutes in each app in `details` |
+| `browsing` | visits in one browser with no more than fifteen minutes between them, and the sites in `details` (fifty, most visited first) |
 
 A still phone says so in its last fix (`still`) and then nothing until it
 leaves, so silence after that is staying.
@@ -113,12 +116,12 @@ looks every five seconds and reports every minute:
   minutes long, a film watched without touching anything stops counting, and a
   game played with a controller counts only through Steam.
 
-A code is good once, for fifteen minutes. The token it buys reports and does
+A code is good once, for fifteen minutes. The token it buys reports, and does
 nothing else: it reads none of the log and is no hob key. While neither
 presence nor the log is on, the helper is told so and sends no app. With only
 presence on, nothing is stored but the present.
 
-**Brave is never recorded.** The helper does not send it, hob drops it if
+**Brave is never recorded**, nor its history read. The helper does not send it, hob drops it if
 something did, and no setting changes that. A person can name others
 (`hidden_apps`): the computer is told not to send them, and what was recorded
 of them is deleted, corrected lines included. Time in any of these is as if no
@@ -129,12 +132,36 @@ Input from a JetKVM is not a person at the desk, so an agent on a console
 ([KVM.md](KVM.md)) is not taken for one. An employer's computer is not to be
 added: the log would hold their business.
 
+## Browsing
+
+A switch of its own, off until the person turns it on, and nothing without the
+log. The helper then reads the browser's own history every ten minutes and
+sends **a site's name and the minute**: `example.com`, 20:05. Never an address, a
+title or a search. It starts from when it was turned on, not the past.
+
+| | Firefox, on Windows | Safari, on a Mac |
+|---|---|---|
+| read by | the helper itself | an app of its own, *Hob Browsing*, installed with `sh -s browsing` |
+| needs | nothing | Full Disk Access, which the person gives that app and nothing else |
+| covers | that computer, every profile | that Mac, and with Safari on in iCloud their iPhone and iPad |
+
+- **No agent reads it.** `daybook.read` leaves browsing out whoever asks, a
+  person's own assistant included, and presence says nothing of it.
+- Private windows leave no history, so nothing of them is known.
+- Each time, the helper sends the whole of the last week, in place of what it
+  said before. So a phone's visits that reach the Mac late are caught, and
+  what the person deletes in the browser within the week goes from hob too.
+- `hidden_sites` are never kept, nor any site under them. The helper is told not
+  to send them, and what was kept of them is deleted, corrected lines included.
+- One Mac is enough for Safari. A second would say the same again, as lines of
+  its own.
+
 ## The surface
 
 | | |
 |---|---|
 | `GET /v1/daybook?from=&to=` | `{ person, settings, home_known, entries }`, with places |
-| `PATCH /v1/daybook` | `{ presence?, log?, lastfm?, steam?, hidden_apps? }`: `lastfm` and `steam` a name or a profile's address to link, or empty to unlink; `hidden_apps` the whole list |
+| `PATCH /v1/daybook` | `{ presence?, log?, lastfm?, steam?, hidden_apps?, browsing?, hidden_sites? }`: `lastfm` and `steam` a name or a profile's address to link, or empty to unlink; `hidden_apps` and `hidden_sites` the whole list |
 | `DELETE /v1/daybook?from=&to=` | for good. Needs a fresh passkey |
 | `POST /v1/daybook/spans` | `{ person, kind: motion\|workout\|sleep, from, to, spans: [{ activity, from, to, distance? }] }`: all of that kind in that stretch, in place of what was there |
 | `PATCH /v1/daybook/entries/:id` | `{ entry: { label?, activity?, from?, to? } }` |
@@ -143,9 +170,6 @@ added: the log would hold their business.
 | `POST /v1/computers` | `{ code, expires_at }` |
 | `DELETE /v1/computers/:id` | its token stops working; what it reported stays |
 | `POST /v1/computers/pair` | `{ code, name, platform: windows\|macos }` → `{ token, name }`. One of the same name is replaced |
-| `POST /v1/computers/report` | by that token: `{ from, to, spans: [{ activity, from, to }], front }`, in place of what was said of that time, or `{}` → `{ wanted, hidden }` |
+| `POST /v1/computers/report` | by that token: `{ from, to, spans: [{ activity, from, to }], front }`, in place of what was said of that time, or `{}` → `{ wanted, hidden, browsing: { from, hidden } or null }` |
+| `POST /v1/computers/browsing` | by that token: `{ browser: firefox\|safari, from, to, visits: [{ site, at }] }`, all of them, in place of what was said of that time → `{ kept }` |
 | `daybook.read` | `{ person?, from?, to?, place?, activity?, kind?, limit? }` → entries newest first, minutes by place and activity. A week, or all of it when asked for a place or an activity |
-
-## Not yet
-
-Browsing would be a further kind of span. It is not collected.

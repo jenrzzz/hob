@@ -521,7 +521,8 @@ CREATE TABLE public.computers (
     code_expires_at timestamp(6) without time zone,
     last_seen_at timestamp(6) without time zone,
     created_at timestamp(6) without time zone NOT NULL,
-    updated_at timestamp(6) without time zone NOT NULL
+    updated_at timestamp(6) without time zone NOT NULL,
+    browsed_at timestamp(6) without time zone
 );
 
 
@@ -653,7 +654,10 @@ CREATE TABLE public.daybook_settings (
     steam_name character varying,
     lastfm_name character varying,
     lastfm_from timestamp(6) without time zone,
-    hidden_apps character varying[] DEFAULT '{}'::character varying[] NOT NULL
+    hidden_apps character varying[] DEFAULT '{}'::character varying[] NOT NULL,
+    browsing boolean DEFAULT false NOT NULL,
+    browsing_from timestamp(6) without time zone,
+    hidden_sites character varying[] DEFAULT '{}'::character varying[] NOT NULL
 );
 
 ALTER TABLE ONLY public.daybook_settings FORCE ROW LEVEL SECURITY;
@@ -6985,6 +6989,7 @@ ALTER TABLE public.usage_payloads ENABLE ROW LEVEL SECURITY;
 SET search_path TO "$user", public;
 
 INSERT INTO "schema_migrations" (version) VALUES
+('20261226000002'),
 ('20261226000001'),
 ('20261225000005'),
 ('20261225000004'),

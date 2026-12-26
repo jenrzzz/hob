@@ -1,6 +1,7 @@
 // Tells hob which app is in front on this PC, and when no one is there
 // (DAYBOOK.md, "Computers"). Its name only: no window titles, no keystrokes, no
-// pictures. The Mac's is desk.js, and the two keep the same rules.
+// pictures. The Mac's is desk.js, and the two keep the same rules. If the person
+// asked for it, also which sites Firefox has been to (Firefox.cs).
 //
 // Loaded by desk.ps1 with Add-Type (Windows PowerShell 5.1: C# 5, no newer syntax).
 //
@@ -11,6 +12,7 @@
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
+using System.Globalization;
 using System.IO;
 using System.Net;
 using System.Runtime.InteropServices;
@@ -24,7 +26,7 @@ namespace HobDesk {
   public class Span { public string App; public DateTime From, To; }
 
   public class Watcher : NativeWindow {
-    const int TICK = 5, REPORT = 60, IDLE = 5 * 60;  // seconds
+    const int TICK = 5, REPORT = 60, IDLE = 5 * 60, BROWSE = 10 * 60;  // seconds
     const int ASLEEP = 30;                           // a longer gap between ticks: the PC slept
     const int MOST = 900, OLDEST = 6 * 86400;        // spans in a report, and how far back; hob takes 1000, and 7 days
     const int LOG_LIMIT = 256 * 1024;
@@ -58,8 +60,9 @@ namespace HobDesk {
     // All of this is the window's own thread's; the sending thread only posts and hands its answer back.
     HashSet<string> hidden = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
     List<Span> spans = new List<Span>();
-    bool wanted, failing, sending;
-    DateTime since, last, reported = DateTime.MinValue, input = DateTime.UtcNow;
+    bool wanted, failing, sending, browsing;
+    string browseError;
+    DateTime since, last, reported = DateTime.MinValue, browsed = DateTime.MinValue, input = DateTime.UtcNow;
     readonly SynchronizationContext here;
 
     public Watcher(string url, string token, string ignore, string log) {
@@ -196,15 +199,48 @@ namespace HobDesk {
       sending = true;
       ThreadPool.QueueUserWorkItem(delegate {
         string text;
-        int status = Post(bytes, out text);
+        int status = Post("report", bytes, out text);
         here.Post(delegate { Answered(now, status, text); }, null);
       });
     }
 
+    // Firefox's visits since hob last forgot any, all of them each time: one
+    // deleted in Firefox is then deleted by hob. null: hob wants none.
+    void Browse(Dictionary<string, object> asked) {
+      DateTime now = DateTime.UtcNow;
+      if (asked == null) { browsed = DateTime.MinValue; return; }
+      if (browsing || (now >= browsed && (now - browsed).TotalSeconds < BROWSE)) return;
+      DateTime from = DateTime.Parse((string)asked["from"], CultureInfo.InvariantCulture, DateTimeStyles.AdjustToUniversal);
+      if (from >= now) return;
+      var never = new List<string>();
+      foreach (object name in (System.Collections.IEnumerable)asked["hidden"]) never.Add((string)name);
+      browsed = now;
+      browsing = true;
+      ThreadPool.QueueUserWorkItem(delegate {
+        string error = null;
+        try {
+          List<Visit> visits = Firefox.Visits(ref from, now, never);
+          if (visits != null) {
+            var list = new List<object>();
+            foreach (Visit v in visits) list.Add(new Dictionary<string, object> { { "site", v.Site }, { "at", Stamp(v.At) } });
+            var body = new Dictionary<string, object> { { "browser", "firefox" }, { "from", Stamp(from) }, { "to", Stamp(now) }, { "visits", list } };
+            string text;
+            int status = Post("browsing", Encoding.UTF8.GetBytes(new JavaScriptSerializer { MaxJsonLength = int.MaxValue }.Serialize(body)), out text);
+            if (status != 200) error = "hob answered " + status + " to Firefox's history";
+          }
+        } catch (Exception e) { error = e.Message; }
+        here.Post(delegate {
+          browsing = false;
+          if (error != browseError) Log(error ?? "Firefox's history can be read again");
+          browseError = error;
+        }, null);
+      });
+    }
+
     // -> the status, or 0 when hob could not be reached.
-    int Post(byte[] bytes, out string text) {
+    int Post(string what, byte[] bytes, out string text) {
       try {
-        var request = (HttpWebRequest)WebRequest.Create(url + "/v1/computers/report");
+        var request = (HttpWebRequest)WebRequest.Create(url + "/v1/computers/" + what);
         request.Method = "POST";
         request.ContentType = "application/json";
         request.Timeout = request.ReadWriteTimeout = 20000;
@@ -233,6 +269,7 @@ namespace HobDesk {
           var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
           if (answer.ContainsKey("hidden")) foreach (object name in (System.Collections.IEnumerable)answer["hidden"]) names.Add((string)name);
           hidden = names;
+          Browse(answer.ContainsKey("browsing") ? answer["browsing"] as Dictionary<string, object> : null);
         } catch (Exception e) { status = 0; text = "an answer that is not hob's: " + e.Message; }
       }
       // Refused is not worth sending again; not reached is.

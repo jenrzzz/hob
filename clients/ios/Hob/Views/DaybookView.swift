@@ -17,6 +17,8 @@ struct DaybookView: View {
     @State private var adding = false
     @State private var hiding = false
     @State private var app = ""
+    @State private var hidingSite = false
+    @State private var site = ""
     @State private var removing: DaybookComputer?
     @State private var loadError: String?
     @State private var actionError: String?
@@ -27,6 +29,7 @@ struct DaybookView: View {
             sharing
             accounts
             computers
+            browsing
             entries
             if daybook != nil {
                 Section {
@@ -162,6 +165,52 @@ struct DaybookView: View {
                                 titleVisibility: .visible, presenting: removing) { computer in
                 Button("Remove", role: .destructive) { remove(computer) }
             } message: { _ in Text("It stops reporting. What it reported stays in your log.") }
+        }
+    }
+
+    /// The sites Firefox and Safari have been to, for no one but them.
+    @ViewBuilder private var browsing: some View {
+        if let daybook, !daybook.computers.isEmpty || daybook.settings.browsing == true {
+            let on = daybook.settings.browsing == true
+            let hidden = daybook.settings.hiddenSites ?? []
+            Section {
+                Toggle("Keep the sites I visit", isOn: setting(\.browsing) { DaybookSettings(browsing: $0) })
+                if on {
+                    if daybook.settings.log != true {
+                        Label("Nothing is kept until you keep a log of your days, above.", systemImage: "exclamationmark.triangle").foregroundStyle(.orange)
+                    }
+                    ForEach(daybook.computers) { computer in
+                        LabeledContent(computer.platform == "windows" ? "Firefox on \(computer.name)" : "Safari on \(computer.name)",
+                                       value: computer.browsedAt.map { $0.formatted(.relative(presentation: .named)) } ?? "not yet")
+                    }
+                    if daybook.computers.contains(where: { $0.platform == "macos" && $0.browsedAt == nil }) {
+                        ShareLink("Set up Safari on a Mac", item: "curl -fsS \(Config.serverURL)/desk/install.sh | sh -s browsing")
+                    }
+                }
+                ForEach(hidden, id: \.self) { name in
+                    LabeledContent {
+                        Button("Allow") { change(DaybookSettings(hiddenSites: hidden.filter { $0 != name })) }.accessibilityLabel("Allow \(name)")
+                    } label: { Label(name, systemImage: "eye.slash") }
+                }
+                if on || !hidden.isEmpty {
+                    Button("Never keep a site") {
+                        site = ""
+                        hidingSite = true
+                    }
+                }
+            } header: { Text("Browsing") } footer: {
+                Text("Only the site, like example.com, and when. Never the page, a title or a search, and nothing from private windows. Only you can see it: no agent can.\n\nSafari on one Mac covers your iPhone too, if Safari is on in iCloud. The line above to set it up is for Terminal there.")
+            }
+            .disabled(changing)
+            .alert("Never keep a site", isPresented: $hidingSite) {
+                TextField("example.com", text: $site)
+                    .textInputAutocapitalization(.never)
+                    .autocorrectionDisabled()
+                    .keyboardType(.URL)
+                Button("Cancel", role: .cancel) {}
+                Button("Never keep it") { change(DaybookSettings(hiddenSites: hidden + [site])) }
+                    .disabled(site.trimmingCharacters(in: .whitespaces).isEmpty)
+            } message: { Text("With every site under it. What is already in the log goes too.") }
         }
     }
 
@@ -335,6 +384,7 @@ extension DaybookEntry {
         case ("music", _): return "music.note"
         case ("game", _): return "gamecontroller"
         case ("computer", _): return "desktopcomputer"
+        case ("browsing", _): return "globe"
         case (_, "driving"): return "car"
         case (_, "cycling"): return "bicycle"
         case (_, "walking"), (_, "hiking"): return "figure.walk"
@@ -398,8 +448,10 @@ private struct DaybookEntryView: View {
             Form {
                 if let at = entry.at { place(at) }
                 if let details = entry.details {
-                    if entry.kind == "computer" { apps(details) } else {
-                        Section("Songs") { ForEach(details, id: \.self) { Text($0) } }
+                    switch entry.kind {
+                    case "computer": apps(details)
+                    case "browsing": sites(details)
+                    default: Section("Songs") { ForEach(details, id: \.self) { Text($0) } }
                     }
                 }
                 if entry.to != nil {
@@ -444,6 +496,21 @@ private struct DaybookEntryView: View {
                 run { _ = try await $0.set(DaybookSettings(hiddenApps: hidden)) }
             }
         } message: { _ in Text("It goes from the rest of your log too, on every computer.") }
+    }
+
+    private func sites(_ details: [String]) -> some View {
+        Section {
+            ForEach(details, id: \.self) { site in
+                Button { hiding = site } label: { Text(site).foregroundStyle(.primary) }
+            }
+        } header: { Text("Sites") } footer: { Text("Tap one never to have it kept.") }
+        .confirmationDialog("Never keep \(hiding ?? "")?", isPresented: Binding(get: { hiding != nil }, set: { if !$0 { hiding = nil } }),
+                            titleVisibility: .visible, presenting: hiding) { site in
+            Button("Never keep it", role: .destructive) {
+                let hidden = (DaybookSync.shared.settings.hiddenSites ?? []) + [site]
+                run { _ = try await $0.set(DaybookSettings(hiddenSites: hidden)) }
+            }
+        } message: { _ in Text("It goes from the rest of your log too, with every site under it.") }
     }
 
     private func place(_ at: DaybookPlace) -> some View {

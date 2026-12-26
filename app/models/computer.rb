@@ -16,6 +16,7 @@ class Computer < ApplicationRecord
   def surface = "desk:#{name}"
 
   def as_json(*)
-    { "id" => id, "name" => name, "platform" => platform, "last_seen_at" => last_seen_at&.utc&.iso8601 }
+    { "id" => id, "name" => name, "platform" => platform, "last_seen_at" => last_seen_at&.utc&.iso8601,
+      "browsed_at" => browsed_at&.utc&.iso8601 }
   end
 end

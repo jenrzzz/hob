@@ -64,7 +64,7 @@ module Daybook
 
       DaybookSetting.transaction do
         setting = DaybookSetting.lock.find_by(principal: person)
-        next { "wanted" => false, "hidden" => [] } if setting.nil?
+        next { "wanted" => false, "hidden" => [], "browsing" => nil } if setting.nil?
 
         if from && setting.log
           floor = [ from, setting.log_from ].compact.max
@@ -73,7 +73,7 @@ module Daybook
         if from && setting.presence && to > now - FUTURE_SKEW
           Presence.using!(person, computer.name, (front unless front && hidden?(setting, front)), now: now, surface: computer.surface)
         end
-        { "wanted" => setting.log || setting.presence, "hidden" => setting.hidden_apps }
+        { "wanted" => setting.log || setting.presence, "hidden" => setting.hidden_apps, "browsing" => Browsing.wanted(setting, now: now) }
       end
     end
 

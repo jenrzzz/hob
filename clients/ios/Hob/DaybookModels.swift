@@ -25,6 +25,10 @@ struct DaybookSettings: Codable, Equatable {
     var steamAvailable: Bool?
     /// Apps on their computers that are never recorded.
     var hiddenApps: [String]?
+    /// The sites they visit are kept in the log, for them alone.
+    var browsing: Bool?
+    /// Sites that are never kept, with those under them.
+    var hiddenSites: [String]?
 }
 
 struct DaybookComputer: Decodable, Identifiable, Hashable {
@@ -32,6 +36,8 @@ struct DaybookComputer: Decodable, Identifiable, Hashable {
     let name: String
     let platform: String
     var lastSeenAt: Date?
+    /// When it last told of a browser.
+    var browsedAt: Date?
 }
 
 /// Good once, on the computer it is typed on.
@@ -49,7 +55,7 @@ struct DaybookEntry: Decodable, Identifiable, Hashable {
     let minutes: Int
     var place: String?
     var activity: String?
-    /// The songs of a stretch of music, or the apps used on a computer, each "Safari 12 min".
+    /// The songs of a stretch of music, the apps used on a computer, each "Safari 12 min", or the sites visited.
     var details: [String]?
     var distanceM: Double?
     var corrected: Bool?

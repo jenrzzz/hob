@@ -601,6 +601,7 @@ PATCH /v1/daybook/places/:id           { place: { name?, home?, private?, radius
 POST /v1/computers                     a one-time code to pair a computer with (DAYBOOK.md); DELETE /v1/computers/:id removes one
 POST /v1/computers/pair                { code, name, platform } → its token, good only for the next
 POST /v1/computers/report              { from, to, spans, front }: which app was in front
+POST /v1/computers/browsing            { browser, from, to, visits }: which sites were visited
 POST /v1/conversations/:id/events      { content, branch, meta }   # role: event node
 POST /v1/conversations/:id/branches    { name, at: <node hash> }   # fork = ref
 GET  /v1/usage?ref=&role=&operation=&since=&surface=

@@ -21,7 +21,7 @@ module Sentinel
             "to" => { "type" => "string", "description" => "A date (that day is included) or ISO 8601 time" },
             "place" => { "type" => "string", "description" => "Part of a place's name" },
             "activity" => { "type" => "string", "description" => "Part of an activity: walking, driving, a song, an artist, a game, an app, a computer's name" },
-            "kind" => { "enum" => DaybookEntry::KINDS },
+            "kind" => { "enum" => DaybookEntry::TOLD },
             "limit" => { "type" => "integer", "minimum" => 1, "maximum" => Daybook::MAX_LIMIT, "description" => "Default #{Daybook::DEFAULT_LIMIT}" }
           },
           "additionalProperties" => false

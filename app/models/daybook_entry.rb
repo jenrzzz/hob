@@ -1,11 +1,12 @@
 # One line of a person's day (DAYBOOK.md): somewhere they stayed, how they
-# got from there, a workout, a night's sleep, music, a game, time at a computer, or a stretch nothing is
+# got from there, a workout, a night's sleep, music, a game, time at a computer, browsing, or a stretch nothing is
 # known of. It holds no coordinates: its place is a row only the person can see,
 # and `label` is what anyone else is told.
 class DaybookEntry < ApplicationRecord
   # Put together from the trail, in one line with no overlaps; the rest lie alongside.
   TRACK = %w[stay trip gap].freeze
-  KINDS = (TRACK + %w[workout sleep music game computer]).freeze
+  KINDS = (TRACK + %w[workout sleep music game computer browsing]).freeze
+  TOLD = (KINDS - %w[browsing]).freeze # to anyone but its person
   UNNAMED = "somewhere unnamed".freeze
 
   belongs_to :principal

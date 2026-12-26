@@ -29,7 +29,7 @@ param([switch]$Remove, [string]$Code = $env:HOB_CODE)
     }
 
     New-Item -ItemType Directory -Force $folder | Out-Null
-    foreach ($file in 'Desk.cs', 'desk.ps1', 'install.ps1') {
+    foreach ($file in 'Desk.cs', 'Firefox.cs', 'desk.ps1', 'install.ps1') {
         Invoke-WebRequest "$url/desk/$file" -UseBasicParsing -OutFile (Join-Path $folder $file)
     }
 
@@ -54,5 +54,6 @@ param([switch]$Remove, [string]$Code = $env:HOB_CODE)
         -Principal (New-ScheduledTaskPrincipal -UserId $user -LogonType Interactive -RunLevel Limited) | Out-Null
     Start-ScheduledTask @task
     "This PC now tells hob which app is in front, while your presence or log is on."
+    "If you turn on browsing in the Hob app, it also tells hob which sites Firefox has been to."
     "Its log: $folder\desk.log"
 } $Remove $Code

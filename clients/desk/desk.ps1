@@ -15,7 +15,7 @@ try {
     $config = Get-Content (Join-Path $PSScriptRoot 'config.json') -Raw | ConvertFrom-Json
     $libraries = 'System.Windows.Forms', 'System.Web.Extensions'
     $libraries | ForEach-Object { Add-Type -AssemblyName $_ }
-    Add-Type -Path (Join-Path $PSScriptRoot 'Desk.cs') -ReferencedAssemblies $libraries
+    Add-Type -Path (Join-Path $PSScriptRoot 'Desk.cs'), (Join-Path $PSScriptRoot 'Firefox.cs') -ReferencedAssemblies $libraries
     $watcher = New-Object HobDesk.Watcher($config.url, $config.token, $Ignore, $log)
     [System.Windows.Forms.Application]::Run()
     exit 0

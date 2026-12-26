@@ -3,7 +3,7 @@ require "test_helper"
 # oidc.group.* (OIDC.md): who the household's sign-in groups hold, a person
 # always confirming, and never one that lets people into hob itself.
 class OidcGroupCapabilitiesTest < ActiveSupport::TestCase
-  # Pocket ID v2, as far as groups go. PUT users replaces the whole set.
+  # Pocket ID v3, as far as groups go. PUT users replaces the whole set.
   class FakePocketId
     attr_reader :members, :writes
     attr_accessor :own
@@ -19,11 +19,11 @@ class OidcGroupCapabilitiesTest < ActiveSupport::TestCase
 
     def call(method, path, body)
       @writes << path unless method == :get
-      case [ method, *path.split("?").first.delete_prefix("/api/").split("/") ]
+      case [ method, *path.split("?").first.delete_prefix("/api/admin/").split("/") ]
       in [ :get, "users" ] then page(@users)
       in [ :get, "user-groups" ] then page(@groups)
-      in [ :get, "oidc", "clients" ] then page([ @own, { "id" => "mise", "name" => "mise", "isGroupRestricted" => true, "allowedUserGroups" => [ { "id" => "g-2" } ] } ].compact)
-      in [ :get, "oidc", "clients", _ ] then @own
+      in [ :get, "clients" ] then page([ @own, { "id" => "mise", "name" => "mise", "isGroupRestricted" => true, "allowedUserGroups" => [ { "id" => "g-2" } ] } ].compact)
+      in [ :get, "clients", _ ] then @own
       in [ :post, "user-groups" ]
         @members["g-3"] = []
         (@groups << body.merge("id" => "g-3")).last

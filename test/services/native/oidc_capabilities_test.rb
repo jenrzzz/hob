@@ -3,8 +3,9 @@ require "test_helper"
 # oidc.* (OIDC.md): an app is given sign-in through the household's provider,
 # a person always confirming, and its secret reaches the app alone.
 class OidcCapabilitiesTest < ActiveSupport::TestCase
-  # Pocket ID v2, as far as clients go: PUT replaces the client, a field left
-  # out reads as false or empty, and only a new secret's answer holds it.
+  # Pocket ID v3, as far as clients go: PUT replaces the client, a field left
+  # out reads as false or empty, a new client comes with a secret, and only a
+  # new secret's answer holds it.
   class FakePocketId
     attr_reader :store, :calls
 
@@ -24,12 +25,12 @@ class OidcCapabilitiesTest < ActiveSupport::TestCase
 
     def call(method, path, body)
       @calls << [ method, path, body&.deep_dup ]
-      parts = path.split("?").first.delete_prefix("/api/").split("/")
+      parts = path.split("?").first.delete_prefix("/api/admin/").split("/")
       return page(@groups) if parts == %w[user-groups]
-      return method == :post ? (@store[body["id"]] = blank.merge(body)) : page(@store.values) if parts == %w[oidc clients]
+      return method == :post ? (@store[body["id"]] = blank.merge(body, "credentials" => { "secrets" => [ { "id" => "auto-1" } ] })) : page(@store.values) if parts == %w[clients]
 
-      client = @store[parts[2]] or return nil
-      case [ method, parts[3] ]
+      client = @store[parts[1]] or return nil
+      case [ method, parts[2] ]
       in [ :get, nil ] then client.deep_dup
       in [ :put, nil ] then client.replace(blank.merge(body).merge(client.slice("id", "allowedUserGroups", "credentials")))
       in [ :put, "allowed-user-groups" ] then client.merge!("allowedUserGroups" => @groups.select { |g| body["userGroupIds"].include?(g["id"]) })
@@ -38,7 +39,7 @@ class OidcCapabilitiesTest < ActiveSupport::TestCase
         made = { "id" => "new-#{@minted += 1}" }
         secrets(client) << made
         made.merge("secret" => "s3cret-#{@minted}")
-      in [ :delete, "secrets" ] then secrets(client).reject! { |s| s["id"] == parts[4] } || {}
+      in [ :delete, "secrets" ] then secrets(client).reject! { |s| s["id"] == parts[3] } || {}
       end
     end
 
@@ -150,13 +151,14 @@ class OidcCapabilitiesTest < ActiveSupport::TestCase
     assert_equal [ "/applications/app-1/restart" ], @coolify.restarts
     assert_equal [ true, true ], request.result.values_at("created", "new_secret")
     refute_match(/s3cret/, request.reload.attributes.to_json)
+    assert_equal %w[new-1], @pocket.secret_ids("parlour"), "the one the provider made by itself is gone"
   end
 
   test "it is restricted from the moment it exists, before its groups are set" do
     completed("oidc.client.provision", ASK)
     writes = @pocket.calls.reject { |method, *| method == :get }
-    assert_equal [ :post, "/api/oidc/clients", true ], [ *writes[0].first(2), writes[0][2]["isGroupRestricted"] ]
-    assert_match(/allowed-user-groups\z/, writes[1][1])
+    assert_equal [ :post, "/api/admin/clients", true ], [ *writes[0].first(2), writes[0][2]["isGroupRestricted"] ]
+    assert_match(/allowed-user-groups\z/, writes.find { |method, *| method == :put }[1])
   end
 
   test "what is asked for is checked before anything is written" do
@@ -183,7 +185,7 @@ class OidcCapabilitiesTest < ActiveSupport::TestCase
   end
 
   test "a client that exists is changed only when the request says so, and keeps what was left out" do
-    @pocket.add("parlour", skipConsent: true, isGroupRestricted: true, allowedUserGroups: [ { "id" => "g-1", "name" => "hob-admins" } ])
+    @pocket.add("parlour", skipConsent: true, disabled: true, notes: "ours", isGroupRestricted: true, allowedUserGroups: [ { "id" => "g-1", "name" => "hob-admins" } ])
     @coolify.env[SECRET] = "held"
     refused(/already exists.*update: true/, ASK)
 
@@ -191,6 +193,7 @@ class OidcCapabilitiesTest < ActiveSupport::TestCase
     client = @pocket.store["parlour"]
     assert_equal ASK["callbacks"], client["callbackURLs"]
     assert_equal [ true, true, true ], client.values_at("skipConsent", "isGroupRestricted", "pkceEnabled")
+    assert_equal [ true, "ours" ], client.values_at("disabled", "notes"), "an update doesn't turn a client back on"
     assert_equal [ "hob-admins" ], result.dig("client", "who")
     assert_equal [ "held", false ], [ @coolify.env[SECRET], result["new_secret"] ], "the app keeps the secret it holds"
   end

@@ -21,9 +21,9 @@ class OidcClients
 
   # What an update must send back unchanged: the provider replaces the whole
   # client, and reads a field left out as false or empty.
-  KEPT = %w[name description callbackURLs logoutCallbackURLs isPublic pkceEnabled requiresReauthentication
+  KEPT = %w[name notes disabled callbackURLs logoutCallbackURLs backchannelLogoutURL isPublic pkceEnabled requiresReauthentication
             requiresPushedAuthorizationRequests skipConsent credentials launchURL isGroupRestricted
-            accessTokenDurationMinutes refreshTokenDurationMinutes].freeze
+            accessTokenDurationMinutes refreshTokenDurationMinutes deviceCodeEnabled tokenSigningAlg claimMappingPolicyId].freeze
 
   def initialize(provider: nil, coolify: nil, issuer: ENV["HOB_OIDC_ISSUER"], own: ENV["HOB_OIDC_CLIENT_ID"])
     @provider = provider
@@ -160,8 +160,15 @@ class OidcClients
     fields["callbackURLs"] = callbacks if callbacks
     fields["isGroupRestricted"] = access != :everyone if access
 
-    existing ? provider.update(id, fields) : provider.create(fields.merge("id" => id))
+    existing ? provider.update(id, fields) : create(id, fields)
     provider.set_groups(id, access) if access.is_a?(Array)
+  end
+
+  # The provider gives a new client a secret of its own. Nobody is told it, so
+  # it doesn't stay live beside the one the app is given.
+  def create(id, fields)
+    provider.create(fields.merge("id" => id))
+    provider.secrets(id).each { |secret| provider.delete_secret(id, secret["id"]) }
   end
 
   def hand_over(id, uuid, prefix, mint:)

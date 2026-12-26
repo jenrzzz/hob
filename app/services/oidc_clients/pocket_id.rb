@@ -6,12 +6,11 @@ class OidcClients
   # for a 404; the default talks to POCKET_ID_URL (HOB_OIDC_ISSUER when that
   # is not set) with POCKET_ID_API_KEY, the provider's STATIC_API_KEY.
   #
-  # These are v2's paths. v3 moves the admin API under /api/admin
-  # (/api/oidc/clients becomes /api/admin/clients), so change them with it.
+  # These are v3's paths. v2 had them outside /api/admin.
   class PocketId
-    CLIENTS = "/api/oidc/clients".freeze
-    GROUPS = "/api/user-groups".freeze
-    USERS = "/api/users".freeze
+    CLIENTS = "/api/admin/clients".freeze
+    GROUPS = "/api/admin/user-groups".freeze
+    USERS = "/api/admin/users".freeze
     PAGE = 100 # the most it gives at once
 
     def self.from_env
@@ -48,7 +47,7 @@ class OidcClients
       page = 1
       loop do
         answer = @transport.call(:get, "#{path}?pagination[page]=#{page}&pagination[limit]=#{PAGE}", nil)
-        raise Error, "Pocket ID has no #{path} (is it still v2?)" if answer.nil?
+        raise Error, "Pocket ID has no #{path} (is it still v3?)" if answer.nil?
 
         rows.concat(Array(answer["data"]))
         return rows if page >= answer.dig("pagination", "totalPages").to_i
@@ -81,7 +80,7 @@ class OidcClients
         data = parse(response.body)
         return data if response.code.start_with?("2")
 
-        raise Error, "Pocket ID #{method.to_s.upcase} #{uri.path}: HTTP #{response.code} #{data['error'] if data.is_a?(Hash)}".strip
+        raise Error, "Pocket ID #{method.to_s.upcase} #{uri.path}: HTTP #{response.code} #{data['detail'] if data.is_a?(Hash)}".strip
       rescue SocketError, SystemCallError, IOError, OpenSSL::SSL::SSLError, ::Net::OpenTimeout, ::Net::ReadTimeout => e
         raise Error, "Pocket ID is unreachable at #{@base}: #{e.message}"
       end

@@ -75,5 +75,6 @@ the restart failed, `oidc.client.rotate` puts it right.
 doesn't need the key: what a person approves runs in hob. To revoke it, take
 `STATIC_API_KEY` off Pocket ID and redeploy.
 
-The paths are Pocket ID v2's. v3 moves its admin API to `/api/admin`, so
-`OidcClients::PocketId` changes when the provider is upgraded.
+The paths are Pocket ID v3's (`/api/admin/…`). When the provider goes to
+another major version, check `OidcClients::PocketId` against it, and
+`OidcClients::KEPT` against the fields a client has.

@@ -6,7 +6,7 @@
 Rails.application.config.filter_parameters += [
   :passw, :email, :secret, :token, :_key, :crypt, :salt, :certificate, :otp, :ssn, :cvv, :cvc,
   /\Apoints\z/, # a metric's readings, as POSTed to /v1/metrics/points: someone's weight, say
-  /\A(spans|entry|place)\z/, # what someone was doing and where, as sent to /v1/daybook
+  /\A(spans|entry|place|front|hidden_apps)\z/, # what someone was doing and where, as sent to /v1/daybook and /v1/computers
   /\Afixes\z/, # where someone has been, as POSTed to /v1/locations
   /\Acards\z/, # someone's contacts, as POSTed to /v1/people/import
   /(\A|\.)config\.key\z/ # a todo backend's bearer key, as POSTed to /v1/todo_backends (TodoBackend)

@@ -1,9 +1,8 @@
 module Daybook
   # Where a person is and what they are doing, told to situation
   # (SITUATION.md) as their phone reports it: home or away for the household,
-  # a place they named for `personal`, how they are moving, and what they
-  # are listening to or playing. Never a
-  # coordinate, and of a private place, or one not named, only "away".
+  # a place they named for `personal`, how they are moving, what they are
+  # listening to or playing, and the app in front of them. Never a coordinate, and of a private place, or one not named, only "away".
   module Presence
     # A phone that is still says nothing until it leaves, which can be a night.
     STILL_TTL = 12.hours
@@ -12,6 +11,8 @@ module Daybook
     LATE = 1.hour
     # Asked after every two minutes, so a song or a game outlives a few misses.
     PLAYING_TTL = 10.minutes
+    # A computer reports every minute.
+    USING_TTL = 5.minutes
 
     # How it knows its own word from anyone else's.
     REF = "daybook".freeze
@@ -41,10 +42,19 @@ module Daybook
       say!(person, by, kind, "personal", title && { "title" => title }, now, PLAYING_TTL, since: since)
     end
 
-    # Take back what this said, when a person turns it off.
-    def hush!(person, surface:, kinds: %w[location activity music game])
+    # The app in front of them on one computer, or nil when they are not at
+    # it, which says nothing of another.
+    def using!(person, machine, app, now:, surface:)
+      return unless app || Situation.latest_rows(person, kind: "computer").any? { |row| row.value["machine"] == machine }
+
       by = Situation::Writer.new(principal: person, surface: surface, clearance: "intimate")
-      said = [ %w[location household], %w[location personal], %w[activity personal], %w[music personal], %w[game personal] ]
+      say!(person, by, "computer", "personal", app && { "machine" => machine, "app" => app }, now, USING_TTL)
+    end
+
+    # Take back what this said, when a person turns it off.
+    def hush!(person, surface:, kinds: %w[location activity music game computer])
+      by = Situation::Writer.new(principal: person, surface: surface, clearance: "intimate")
+      said = [ %w[location household], %w[location personal], %w[activity personal], %w[music personal], %w[game personal], %w[computer personal] ]
       said.select { |kind, _| kinds.include?(kind) }.each { |kind, realm| say!(person, by, kind, realm, nil, Time.current, nil) }
     end
 

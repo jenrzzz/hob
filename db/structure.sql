@@ -508,6 +508,43 @@ ALTER TABLE ONLY public.code_repos FORCE ROW LEVEL SECURITY;
 
 
 --
+-- Name: computers; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.computers (
+    id bigint NOT NULL,
+    principal_id bigint NOT NULL,
+    name character varying,
+    platform character varying,
+    token_digest character varying,
+    code_digest character varying,
+    code_expires_at timestamp(6) without time zone,
+    last_seen_at timestamp(6) without time zone,
+    created_at timestamp(6) without time zone NOT NULL,
+    updated_at timestamp(6) without time zone NOT NULL
+);
+
+
+--
+-- Name: computers_id_seq; Type: SEQUENCE; Schema: public; Owner: -
+--
+
+CREATE SEQUENCE public.computers_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1;
+
+
+--
+-- Name: computers_id_seq; Type: SEQUENCE OWNED BY; Schema: public; Owner: -
+--
+
+ALTER SEQUENCE public.computers_id_seq OWNED BY public.computers.id;
+
+
+--
 -- Name: console_sessions; Type: TABLE; Schema: public; Owner: -
 --
 
@@ -592,7 +629,8 @@ CREATE TABLE public.daybook_entries (
     realm character varying NOT NULL,
     created_at timestamp(6) without time zone NOT NULL,
     updated_at timestamp(6) without time zone NOT NULL,
-    details character varying[] DEFAULT '{}'::character varying[] NOT NULL
+    details character varying[] DEFAULT '{}'::character varying[] NOT NULL,
+    surface character varying
 );
 
 ALTER TABLE ONLY public.daybook_entries FORCE ROW LEVEL SECURITY;
@@ -614,7 +652,8 @@ CREATE TABLE public.daybook_settings (
     steam_id character varying,
     steam_name character varying,
     lastfm_name character varying,
-    lastfm_from timestamp(6) without time zone
+    lastfm_from timestamp(6) without time zone,
+    hidden_apps character varying[] DEFAULT '{}'::character varying[] NOT NULL
 );
 
 ALTER TABLE ONLY public.daybook_settings FORCE ROW LEVEL SECURITY;
@@ -2485,6 +2524,13 @@ ALTER TABLE ONLY public.capabilities ALTER COLUMN id SET DEFAULT nextval('public
 
 
 --
+-- Name: computers id; Type: DEFAULT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.computers ALTER COLUMN id SET DEFAULT nextval('public.computers_id_seq'::regclass);
+
+
+--
 -- Name: daybook_settings id; Type: DEFAULT; Schema: public; Owner: -
 --
 
@@ -2768,6 +2814,14 @@ ALTER TABLE ONLY public.casts
 
 ALTER TABLE ONLY public.code_repos
     ADD CONSTRAINT code_repos_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: computers computers_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.computers
+    ADD CONSTRAINT computers_pkey PRIMARY KEY (id);
 
 
 --
@@ -3680,6 +3734,34 @@ CREATE UNIQUE INDEX index_code_repos_on_name ON public.code_repos USING btree (n
 --
 
 CREATE INDEX index_code_repos_on_principal_id ON public.code_repos USING btree (principal_id);
+
+
+--
+-- Name: index_computers_on_code_digest; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX index_computers_on_code_digest ON public.computers USING btree (code_digest);
+
+
+--
+-- Name: index_computers_on_principal_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_computers_on_principal_id ON public.computers USING btree (principal_id);
+
+
+--
+-- Name: index_computers_on_principal_id_and_name; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX index_computers_on_principal_id_and_name ON public.computers USING btree (principal_id, name);
+
+
+--
+-- Name: index_computers_on_token_digest; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX index_computers_on_token_digest ON public.computers USING btree (token_digest);
 
 
 --
@@ -5987,6 +6069,14 @@ ALTER TABLE ONLY public.persona_sheet_revisions
 
 
 --
+-- Name: computers fk_rails_f7fddb2e93; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.computers
+    ADD CONSTRAINT fk_rails_f7fddb2e93 FOREIGN KEY (principal_id) REFERENCES public.principals(id);
+
+
+--
 -- Name: ward_observations fk_rails_f90f44b0cd; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -6895,6 +6985,7 @@ ALTER TABLE public.usage_payloads ENABLE ROW LEVEL SECURITY;
 SET search_path TO "$user", public;
 
 INSERT INTO "schema_migrations" (version) VALUES
+('20261226000001'),
 ('20261225000005'),
 ('20261225000004'),
 ('20261225000003'),

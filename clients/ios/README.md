@@ -298,6 +298,8 @@ recording, and **Always**.
   asks about motion, workouts and sleep; what you refuse is left out.
 - **Music and games**: link Last.fm and Steam, and hob asks them itself. Each
   needs the household's key first (`LASTFM_API_KEY`, `STEAM_API_KEY`).
+- **Computers**: **Add a computer** shows a line to run on it and a one-time
+  code. Name apps never to record there, or tap one in a line of the log.
 - Tap a line to name its place, mark it private, correct it, or take it out.
 - **Settings → Focus → a Focus → Add Filter → Hob** says you are busy while
   that Focus is on.

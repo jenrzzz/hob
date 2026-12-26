@@ -71,6 +71,9 @@ Rails.application.routes.draw do
   get "salver/:token/editions/latest.bmp", to: "salver#frame", format: false
   get "salver/:token/opds", to: "salver#opds", format: false
 
+  # The desk helper's installers and scripts (clients/desk).
+  get "desk/:file", to: "desk#show", format: false, constraints: { file: /[A-Za-z]+\.[a-z0-9]+/ }
+
   # Miniflux's webhook: a new forecast discussion redraws the weather board
   # (DISPLAY.md, "The weather board"). Signed, not keyed.
   post "hooks/miniflux", to: "hooks/miniflux#create", format: false
@@ -195,6 +198,11 @@ Rails.application.routes.draw do
     patch "daybook/entries/:id", to: "daybook#correct"
     delete "daybook/entries/:id", to: "daybook#remove"
     patch "daybook/places/:id", to: "daybook#name_place"
+    # The computers that report to it (DAYBOOK.md, "Computers"); the last two are the computer's own.
+    post "computers", to: "computers#create"
+    delete "computers/:id", to: "computers#destroy"
+    post "computers/pair", to: "computers#pair"
+    post "computers/report", to: "computers#report"
     # A signed-in person's present moment (SITUATION.md); agents ask the sentinel.
     resource :situation, only: %i[show create], controller: "situation" do
       post :end, action: :end_observation

@@ -7,6 +7,8 @@ struct Daybook: Decodable {
     let person: String
     let settings: DaybookSettings
     let homeKnown: Bool
+    /// Those that report which app is in front.
+    let computers: [DaybookComputer]
     let entries: [DaybookEntry]
 }
 
@@ -21,7 +23,23 @@ struct DaybookSettings: Codable, Equatable {
     /// Whether this hob has a key to ask each service with.
     var lastfmAvailable: Bool?
     var steamAvailable: Bool?
+    /// Apps on their computers that are never recorded.
+    var hiddenApps: [String]?
 }
+
+struct DaybookComputer: Decodable, Identifiable, Hashable {
+    let id: Int
+    let name: String
+    let platform: String
+    var lastSeenAt: Date?
+}
+
+/// Good once, on the computer it is typed on.
+struct ComputerCode: Decodable {
+    let code: String
+    let expiresAt: Date
+}
+struct ComputerRemoved: Decodable { let removed: Int }
 
 struct DaybookEntry: Decodable, Identifiable, Hashable {
     let id: String
@@ -31,7 +49,7 @@ struct DaybookEntry: Decodable, Identifiable, Hashable {
     let minutes: Int
     var place: String?
     var activity: String?
-    /// The songs of a stretch of music.
+    /// The songs of a stretch of music, or the apps used on a computer, each "Safari 12 min".
     var details: [String]?
     var distanceM: Double?
     var corrected: Bool?

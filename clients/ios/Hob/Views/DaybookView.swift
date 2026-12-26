@@ -14,6 +14,10 @@ struct DaybookView: View {
     @State private var deletingAll = false
     @State private var linking: DaybookAccount?
     @State private var account = ""
+    @State private var adding = false
+    @State private var hiding = false
+    @State private var app = ""
+    @State private var removing: DaybookComputer?
     @State private var loadError: String?
     @State private var actionError: String?
 
@@ -22,6 +26,7 @@ struct DaybookView: View {
             if let loadError { Label(loadError, systemImage: "exclamationmark.triangle").foregroundStyle(.red) }
             sharing
             accounts
+            computers
             entries
             if daybook != nil {
                 Section {
@@ -52,6 +57,7 @@ struct DaybookView: View {
             await sync.sync()
         }
         .onChange(of: tracker.lastSent) { Task { await load() } }
+        .sheet(isPresented: $adding, onDismiss: { Task { await load() } }) { AddComputerView() }
         .sheet(item: $editing, onDismiss: { Task { await load() } }) { DaybookEntryView(entry: $0) }
     }
 
@@ -117,6 +123,59 @@ struct DaybookView: View {
         }
     }
 
+    /// Which app is in front on their own computers (clients/desk).
+    @ViewBuilder private var computers: some View {
+        if let daybook {
+            let hidden = daybook.settings.hiddenApps ?? []
+            Section {
+                ForEach(daybook.computers) { computer in
+                    LabeledContent {
+                        Menu(computer.lastSeenAt.map { $0.formatted(.relative(presentation: .named)) } ?? "not yet") {
+                            Button("Remove \(computer.name)", role: .destructive) { removing = computer }
+                        }
+                        .accessibilityLabel("\(computer.name), last heard from")
+                    } label: { Label(computer.name, systemImage: computer.platform == "windows" ? "pc" : "desktopcomputer") }
+                }
+                Button("Add a computer") { adding = true }
+                if !daybook.computers.isEmpty || !hidden.isEmpty {
+                    ForEach(hidden, id: \.self) { name in
+                        LabeledContent {
+                            Button("Allow") { change(DaybookSettings(hiddenApps: hidden.filter { $0 != name })) }.accessibilityLabel("Allow \(name)")
+                        } label: { Label(name, systemImage: "eye.slash") }
+                    }
+                    Button("Never record an app") {
+                        app = ""
+                        hiding = true
+                    }
+                }
+            } header: { Text("Computers") } footer: {
+                Text("The name of the app in front, and whether you are there. Never what is in a window, and never Brave. Add only computers that are yours, not your employer's.")
+            }
+            .disabled(changing)
+            .alert("Never record an app", isPresented: $hiding) {
+                TextField("Its name", text: $app).autocorrectionDisabled()
+                Button("Cancel", role: .cancel) {}
+                Button("Never record") { change(DaybookSettings(hiddenApps: hidden + [app])) }
+                    .disabled(app.trimmingCharacters(in: .whitespaces).isEmpty)
+            } message: { Text("As your log names it. What is already in the log goes too.") }
+            .confirmationDialog("Remove \(removing?.name ?? "")?", isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } }),
+                                titleVisibility: .visible, presenting: removing) { computer in
+                Button("Remove", role: .destructive) { remove(computer) }
+            } message: { _ in Text("It stops reporting. What it reported stays in your log.") }
+        }
+    }
+
+    private func remove(_ computer: DaybookComputer) {
+        changing = true
+        Task {
+            defer { changing = false }
+            do {
+                _ = try await session.reading { try await $0.remove(computer: computer.id) }
+                await load()
+            } catch { actionError = error.localizedDescription }
+        }
+    }
+
     private var entries: some View {
         Section {
             DatePicker("Day", selection: $day, in: ...Date(), displayedComponents: .date)
@@ -177,6 +236,58 @@ private enum DaybookAccount: String, CaseIterable, Identifiable {
     }
 }
 
+/// A code, and the one line to run on the computer it is for.
+private struct AddComputerView: View {
+    @Environment(Session.self) private var session
+    @Environment(\.dismiss) private var dismiss
+    @State private var windows = false
+    @State private var code: ComputerCode?
+    @State private var error: String?
+
+    private var command: String {
+        let base = "\(Config.serverURL)/desk/install"
+        return windows ? "irm \(base).ps1 | iex" : "curl -fsS \(base).sh | sh"
+    }
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Picker("Computer", selection: $windows) {
+                    Text("Mac").tag(false)
+                    Text("Windows").tag(true)
+                }
+                .pickerStyle(.segmented)
+                Section {
+                    Text(command).font(.callout.monospaced()).textSelection(.enabled)
+                    ShareLink("Send to the computer", item: command)
+                } header: { Text(windows ? "In PowerShell, run" : "In Terminal, run") }
+                Section {
+                    if let code {
+                        Text(code.code).font(.largeTitle.monospaced().bold()).frame(maxWidth: .infinity).textSelection(.enabled)
+                    } else if let error {
+                        Text(error).foregroundStyle(.red)
+                        Button("Try again") { Task { await ask() } }
+                    } else {
+                        ProgressView().frame(maxWidth: .infinity)
+                    }
+                } header: { Text("And give it this code") } footer: {
+                    if let code { Text("Good once, until \(code.expiresAt.formatted(date: .omitted, time: .shortened)).") }
+                }
+            }
+            .navigationTitle("Add a computer")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
+            .task { await ask() }
+        }
+    }
+
+    private func ask() async {
+        guard code == nil else { return }
+        error = nil
+        do { code = try await session.reading { try await $0.computerCode() } } catch { self.error = error.localizedDescription }
+    }
+}
+
 private struct DaybookRow: View {
     let entry: DaybookEntry
 
@@ -223,6 +334,7 @@ extension DaybookEntry {
         case ("sleep", _): return "bed.double"
         case ("music", _): return "music.note"
         case ("game", _): return "gamecontroller"
+        case ("computer", _): return "desktopcomputer"
         case (_, "driving"): return "car"
         case (_, "cycling"): return "bicycle"
         case (_, "walking"), (_, "hiking"): return "figure.walk"
@@ -246,6 +358,7 @@ private struct DaybookEntryView: View {
     @State private var words: String
     @State private var from: Date
     @State private var to: Date
+    @State private var hiding: String?
     @State private var working = false
     @State private var error: String?
 
@@ -284,8 +397,10 @@ private struct DaybookEntryView: View {
         NavigationStack {
             Form {
                 if let at = entry.at { place(at) }
-                if let songs = entry.details {
-                    Section("Songs") { ForEach(songs, id: \.self) { Text($0) } }
+                if let details = entry.details {
+                    if entry.kind == "computer" { apps(details) } else {
+                        Section("Songs") { ForEach(details, id: \.self) { Text($0) } }
+                    }
                 }
                 if entry.to != nil {
                     Section {
@@ -313,6 +428,22 @@ private struct DaybookEntryView: View {
                 }
             }
         }
+    }
+
+    private func apps(_ details: [String]) -> some View {
+        Section {
+            ForEach(details, id: \.self) { detail in
+                let name = detail.replacing(/\s\d+ min$/, with: "")
+                Button { hiding = name } label: { Text(detail).foregroundStyle(.primary) }
+            }
+        } header: { Text("Apps") } footer: { Text("Tap one never to have it recorded.") }
+        .confirmationDialog("Never record \(hiding ?? "")?", isPresented: Binding(get: { hiding != nil }, set: { if !$0 { hiding = nil } }),
+                            titleVisibility: .visible, presenting: hiding) { name in
+            Button("Never record it", role: .destructive) {
+                let hidden = (DaybookSync.shared.settings.hiddenApps ?? []) + [name]
+                run { _ = try await $0.set(DaybookSettings(hiddenApps: hidden)) }
+            }
+        } message: { _ in Text("It goes from the rest of your log too, on every computer.") }
     }
 
     private func place(_ at: DaybookPlace) -> some View {

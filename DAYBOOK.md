@@ -21,6 +21,7 @@ it on (in the companion app, "My day"):
 | a place they named | | now | then | yes |
 | how they are moving | | now | then | yes |
 | the song or game going on | | now | | yes |
+| the app in front, and on which computer | | now | then | yes |
 | workouts, sleep, music and games | | | then | yes |
 | a place not named | "away" | "away" | "somewhere unnamed" | on a map |
 | a private place | "away" | "away" | "away" | its name, and on a map |
@@ -51,6 +52,7 @@ the same day comes out in whatever order it arrives.
 | `workout`, `sleep` | as Apple Health has them, alongside the rest |
 | `music` | songs with no more than fifteen minutes between them, named in `details` (the first hundred) |
 | `game` | a game, for as long as Steam said it was being played |
+| `computer` | time at one computer, with no more than fifteen minutes away from it, and the minutes in each app in `details` |
 
 A still phone says so in its last fix (`still`) and then nothing until it
 leaves, so silence after that is staying.
@@ -98,20 +100,52 @@ game out, or deleting the log, deletes the songs and games it was made of too,
 and Last.fm is not asked for that time again: a song scrobbled late from before
 then is not picked up.
 
+## Computers
+
+A person adds a computer in the app, which gives a one-time code and a line to
+run there. The helper it installs ([clients/desk](clients/desk/README.md))
+looks every five seconds and reports every minute:
+
+- **the name of the app in front**, and nothing in it: no window title, page,
+  file, keystroke or picture;
+- **that no one is there**, by not reporting: five minutes without a key or
+  the mouse, or a locked screen. So time at a computer can run up to five
+  minutes long, a film watched without touching anything stops counting, and a
+  game played with a controller counts only through Steam.
+
+A code is good once, for fifteen minutes. The token it buys reports and does
+nothing else: it reads none of the log and is no hob key. While neither
+presence nor the log is on, the helper is told so and sends no app. With only
+presence on, nothing is stored but the present.
+
+**Brave is never recorded.** The helper does not send it, hob drops it if
+something did, and no setting changes that. A person can name others
+(`hidden_apps`): the computer is told not to send them, and what was recorded
+of them is deleted, corrected lines included. Time in any of these is as if no
+one was there; nothing says there was something to hide.
+
+Taking a line out, or deleting the log, deletes the reports it was made of.
+Input from a JetKVM is not a person at the desk, so an agent on a console
+([KVM.md](KVM.md)) is not taken for one. An employer's computer is not to be
+added: the log would hold their business.
+
 ## The surface
 
 | | |
 |---|---|
 | `GET /v1/daybook?from=&to=` | `{ person, settings, home_known, entries }`, with places |
-| `PATCH /v1/daybook` | `{ presence?, log?, lastfm?, steam? }`: the last two a name or a profile's address to link, or empty to unlink |
+| `PATCH /v1/daybook` | `{ presence?, log?, lastfm?, steam?, hidden_apps? }`: `lastfm` and `steam` a name or a profile's address to link, or empty to unlink; `hidden_apps` the whole list |
 | `DELETE /v1/daybook?from=&to=` | for good. Needs a fresh passkey |
 | `POST /v1/daybook/spans` | `{ person, kind: motion\|workout\|sleep, from, to, spans: [{ activity, from, to, distance? }] }`: all of that kind in that stretch, in place of what was there |
 | `PATCH /v1/daybook/entries/:id` | `{ entry: { label?, activity?, from?, to? } }` |
 | `DELETE /v1/daybook/entries/:id` | take a line out |
 | `PATCH /v1/daybook/places/:id` | `{ place: { name?, home?, private?, radius? } }` |
+| `POST /v1/computers` | `{ code, expires_at }` |
+| `DELETE /v1/computers/:id` | its token stops working; what it reported stays |
+| `POST /v1/computers/pair` | `{ code, name, platform: windows\|macos }` → `{ token, name }`. One of the same name is replaced |
+| `POST /v1/computers/report` | by that token: `{ from, to, spans: [{ activity, from, to }], front }`, in place of what was said of that time, or `{}` → `{ wanted, hidden }` |
 | `daybook.read` | `{ person?, from?, to?, place?, activity?, kind?, limit? }` → entries newest first, minutes by place and activity. A week, or all of it when asked for a place or an activity |
 
 ## Not yet
 
-The computers and browsing would be further kinds of span. Neither is
-collected.
+Browsing would be a further kind of span. It is not collected.

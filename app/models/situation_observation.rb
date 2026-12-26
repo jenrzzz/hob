@@ -3,7 +3,7 @@
 # and an ending is a tombstone row with `ended_at` set. This keeps provenance
 # and makes the future situation.changes feed honest.
 class SituationObservation < ApplicationRecord
-  KINDS = %w[location sleep company availability activity music game energy mood health plans topic].freeze
+  KINDS = %w[location sleep company availability activity music game computer energy mood health plans topic].freeze
   BASES = %w[sensed stated inferred].freeze
   SOURCE_KINDS = %w[device automation surface agent person].freeze
 

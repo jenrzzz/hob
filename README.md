@@ -593,11 +593,14 @@ GET  /v1/locations?from=&to=           where this key's person has been, to them
 POST /v1/locations                     { person, fixes: [{ at, latitude, longitude, accuracy, … }] }
 DELETE /v1/locations?from=&to=         for good, after a fresh passkey
 GET  /v1/daybook?from=&to=             this key's person's day, put together from it (DAYBOOK.md)
-PATCH /v1/daybook                      { presence?, log?, lastfm?, steam? }: what of it to keep and tell, and accounts to link
+PATCH /v1/daybook                      { presence?, log?, lastfm?, steam?, hidden_apps? }: what of it to keep and tell, and accounts to link
 DELETE /v1/daybook?from=&to=           for good, after a fresh passkey
 POST /v1/daybook/spans                 { person, kind, from, to, spans }: motion, workouts, sleep
 PATCH /v1/daybook/entries/:id          { entry: { label?, activity?, from?, to? } }; DELETE takes it out
 PATCH /v1/daybook/places/:id           { place: { name?, home?, private?, radius? } }
+POST /v1/computers                     a one-time code to pair a computer with (DAYBOOK.md); DELETE /v1/computers/:id removes one
+POST /v1/computers/pair                { code, name, platform } → its token, good only for the next
+POST /v1/computers/report              { from, to, spans, front }: which app was in front
 POST /v1/conversations/:id/events      { content, branch, meta }   # role: event node
 POST /v1/conversations/:id/branches    { name, at: <node hash> }   # fork = ref
 GET  /v1/usage?ref=&role=&operation=&since=&surface=

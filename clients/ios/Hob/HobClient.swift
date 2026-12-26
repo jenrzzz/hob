@@ -348,6 +348,16 @@ struct HobClient: Sendable {
         return try await send(request)
     }
 
+    func computerCode() async throws -> ComputerCode {
+        try await post("/v1/computers", body: Empty())
+    }
+
+    func remove(computer id: Int) async throws -> ComputerRemoved {
+        var request = build("/v1/computers/\(id)")
+        request.httpMethod = "DELETE"
+        return try await send(request)
+    }
+
     /// All of it. Needs a fresh passkey.
     func deleteDaybook() async throws -> DaybookDeleted {
         var request = build("/v1/daybook")

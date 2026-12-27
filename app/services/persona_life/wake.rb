@@ -44,8 +44,8 @@ class PersonaLife
   # `per_day` or held back by it, and ends her run.
   #
   # Two things off IRC wake her the same way (`tell!`): a message to her agent
-  # (hob.agent.message), and work her agent handed to Claude Code settling
-  # (Commissions). Both are news, not talk: they keep her plain gap with no
+  # (hob.agent.message, or a surface's news, SurfaceMessages), and work her
+  # agent handed to Claude Code settling (Commissions). Both are news, not talk: they keep her plain gap with no
   # backoff, are counted toward `per_day`, and neither lengthen nor end her
   # run. A message waits for her inbox to be one she can read; what is
   # dropped is still in her next beat's page.
@@ -131,8 +131,8 @@ class PersonaLife
       Rails.logger.error("irc wake from #{channel.name}: #{e.class}: #{e.message}")
     end
 
-    # An agent was sent `message` (hob.agent.message). -> whether it wakes
-    # a persona. Never fails the send.
+    # An agent was sent `message` (hob.agent.message, SurfaceMessages).
+    # -> whether it wakes a persona. Never fails the send.
     def self.messaged(message)
       return false if message.sender_id == message.recipient_id
 
@@ -413,7 +413,7 @@ class PersonaLife
       ids = Array(state["messages"])
       return nil if ids.empty? || !reads_messages?
 
-      from = ::AgentMessage.to(agent).unread.where(id: ids).includes(:sender).order(:created_at).map { |m| m.sender.name }.uniq
+      from = ::AgentMessage.to(agent).unread.where(id: ids).includes(:sender).order(:created_at).map(&:from_in_words).uniq
       { realm: @life.realm, messages: from } if from.any?
     end
 

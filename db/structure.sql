@@ -60,10 +60,11 @@ CREATE TABLE public.agent_messages (
     sender_id bigint NOT NULL,
     recipient_id bigint NOT NULL,
     body text NOT NULL,
-    sentinel_request_id character varying NOT NULL,
+    sentinel_request_id character varying,
     read_at timestamp(6) without time zone,
     created_at timestamp(6) without time zone NOT NULL,
-    updated_at timestamp(6) without time zone NOT NULL
+    updated_at timestamp(6) without time zone NOT NULL,
+    ref character varying
 );
 
 
@@ -2314,6 +2315,38 @@ ALTER TABLE ONLY public.stake_recipients FORCE ROW LEVEL SECURITY;
 
 
 --
+-- Name: surface_correspondents; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.surface_correspondents (
+    id bigint NOT NULL,
+    plugin_id bigint NOT NULL,
+    agent_id bigint NOT NULL,
+    created_at timestamp(6) without time zone NOT NULL,
+    updated_at timestamp(6) without time zone NOT NULL
+);
+
+
+--
+-- Name: surface_correspondents_id_seq; Type: SEQUENCE; Schema: public; Owner: -
+--
+
+CREATE SEQUENCE public.surface_correspondents_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1;
+
+
+--
+-- Name: surface_correspondents_id_seq; Type: SEQUENCE OWNED BY; Schema: public; Owner: -
+--
+
+ALTER SEQUENCE public.surface_correspondents_id_seq OWNED BY public.surface_correspondents.id;
+
+
+--
 -- Name: text_backends; Type: TABLE; Schema: public; Owner: -
 --
 
@@ -2755,6 +2788,13 @@ ALTER TABLE ONLY public.sign_in_grants ALTER COLUMN id SET DEFAULT nextval('publ
 --
 
 ALTER TABLE ONLY public.situation_observations ALTER COLUMN seq SET DEFAULT nextval('public.situation_observations_seq_seq'::regclass);
+
+
+--
+-- Name: surface_correspondents id; Type: DEFAULT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.surface_correspondents ALTER COLUMN id SET DEFAULT nextval('public.surface_correspondents_id_seq'::regclass);
 
 
 --
@@ -3437,6 +3477,14 @@ ALTER TABLE ONLY public.stake_recipients
 
 
 --
+-- Name: surface_correspondents surface_correspondents_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.surface_correspondents
+    ADD CONSTRAINT surface_correspondents_pkey PRIMARY KEY (id);
+
+
+--
 -- Name: text_backends text_backends_pkey; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -3586,6 +3634,13 @@ CREATE INDEX index_agent_messages_on_recipient_id ON public.agent_messages USING
 --
 
 CREATE INDEX index_agent_messages_on_sender_id ON public.agent_messages USING btree (sender_id);
+
+
+--
+-- Name: index_agent_messages_on_sender_id_and_recipient_id_and_ref; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX index_agent_messages_on_sender_id_and_recipient_id_and_ref ON public.agent_messages USING btree (sender_id, recipient_id, ref) WHERE (ref IS NOT NULL);
 
 
 --
@@ -5024,6 +5079,20 @@ CREATE UNIQUE INDEX index_stake_recipients_on_name ON public.stake_recipients US
 
 
 --
+-- Name: index_surface_correspondents_on_agent_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_surface_correspondents_on_agent_id ON public.surface_correspondents USING btree (agent_id);
+
+
+--
+-- Name: index_surface_correspondents_on_plugin_id_and_agent_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX index_surface_correspondents_on_plugin_id_and_agent_id ON public.surface_correspondents USING btree (plugin_id, agent_id);
+
+
+--
 -- Name: index_text_backends_on_name; Type: INDEX; Schema: public; Owner: -
 --
 
@@ -6045,6 +6114,14 @@ ALTER TABLE ONLY public.persona_sheet_revisions
 
 
 --
+-- Name: surface_correspondents fk_rails_c436cdcff5; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.surface_correspondents
+    ADD CONSTRAINT fk_rails_c436cdcff5 FOREIGN KEY (plugin_id) REFERENCES public.plugins(id);
+
+
+--
 -- Name: records fk_rails_c8d9734b1e; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -6090,6 +6167,14 @@ ALTER TABLE ONLY public.authorization_claims
 
 ALTER TABLE ONLY public.shell_hosts
     ADD CONSTRAINT fk_rails_d0003b8138 FOREIGN KEY (agent_id) REFERENCES public.principals(id);
+
+
+--
+-- Name: surface_correspondents fk_rails_d03277218e; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.surface_correspondents
+    ADD CONSTRAINT fk_rails_d03277218e FOREIGN KEY (agent_id) REFERENCES public.principals(id);
 
 
 --
@@ -7270,6 +7355,7 @@ ALTER TABLE public.usage_payloads ENABLE ROW LEVEL SECURITY;
 SET search_path TO "$user", public;
 
 INSERT INTO "schema_migrations" (version) VALUES
+('20261227180001'),
 ('20261227000001'),
 ('20261226000002'),
 ('20261226000001'),

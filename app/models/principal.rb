@@ -49,6 +49,13 @@ class Principal < ApplicationRecord
     kind == "agent"
   end
 
+  # Whether a message travelling at `tier` may land in this agent's inbox:
+  # one cleared above it takes them only once a person has opened it
+  # (accepts_lower_messages, hob:inbox).
+  def takes_messages_from?(tier)
+    Realm.rank_of(max_clearance) <= Realm.rank_of(tier) || accepts_lower_messages?
+  end
+
   # Whether this agent may be heard at `realm` on IRC.
   def heard_at?(realm)
     irc_floor.blank? || Realm.rank_of(realm) >= Realm.rank_of(irc_floor)

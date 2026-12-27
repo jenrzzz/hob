@@ -278,7 +278,8 @@ Proposal:
   protects against origin takeover without the credential; compromise of the plugin and its keys
   remains outside that guarantee. Existing unsigned integrations retain explicit HTTPS-origin
   trust until migrated and must not enter automatic discovery.
-- A plugin key reaches **only** plugin-management endpoints (manifest push/self-announce) — never
+- A plugin key reaches **only** plugin-management endpoints (manifest push/self-announce) and, for an
+  agent a person has let it message, that agent's inbox (SENTINEL.md, "News from a surface") — never
   the sentinel, never a conversation, never another plugin's data. This is the same structural
   rule the sentinel already holds for agents ("an agent key reaches only the sentinel and the
   mission queue") applied one level over. It also means a plugin can't hold policy rules at all:

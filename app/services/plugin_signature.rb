@@ -19,10 +19,14 @@ require "openssl"
 #
 #   X-Hob-Installation: <namespace>
 #   X-Hob-Signature: t=<unix seconds>,v1=<hex HMAC-SHA256(key, "hob-announce.v1\n<namespace>\n<t>\n<raw body>")>
+#
+# News for an agent, POSTed to hob's /v1/plugins/messages, is signed the same
+# way under "hob-message.v1".
 module PluginSignature
   TOLERANCE = 300
   MANIFEST = "hob-manifest.v1".freeze
   ANNOUNCE = "hob-announce.v1".freeze
+  MESSAGE = "hob-message.v1".freeze
 
   Manifest = Struct.new(:revision, :kid, :key, keyword_init: true)
 
@@ -51,17 +55,18 @@ module PluginSignature
     key && Manifest.new(revision: revision.to_i, kid: kid, key: key)
   end
 
-  def sign_announcement(key:, namespace:, body:, timestamp: Time.now.to_i)
-    "t=#{timestamp},v1=#{hmac(key, [ ANNOUNCE, namespace, timestamp, body ])}"
+  # A request it makes of hob: `context` is ANNOUNCE or MESSAGE.
+  def sign_request(context:, key:, namespace:, body:, timestamp: Time.now.to_i)
+    "t=#{timestamp},v1=#{hmac(key, [ context, namespace, timestamp, body ])}"
   end
 
   # -> the key among `keys` that signed it, or nil.
-  def verify_announcement(header, keys:, namespace:, body:, now: Time.now.to_i, tolerance: TOLERANCE)
+  def verify_request(header, context:, keys:, namespace:, body:, now: Time.now.to_i, tolerance: TOLERANCE)
     parts = pairs(header)
     timestamp = parts["t"].to_i
     return nil if timestamp.zero? || (now - timestamp).abs > tolerance
 
-    Array(keys).compact_blank.find { |key| match?(hmac(key, [ ANNOUNCE, namespace, timestamp, body ]), parts["v1"]) }
+    Array(keys).compact_blank.find { |key| match?(hmac(key, [ context, namespace, timestamp, body ]), parts["v1"]) }
   end
 
   def hmac(key, parts)

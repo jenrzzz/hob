@@ -100,6 +100,8 @@ Rails.application.routes.draw do
     # A fresh passkey raises the app's key for a few minutes.
     post "elevation", to: "elevations#create"
     post "plugins/announce", to: "plugin_announcements#create", as: :plugin_announcement
+    # News from a surface for an agent (SENTINEL.md).
+    post "plugins/messages", to: "plugin_messages#create", as: :plugin_messages
     resources :conversations, only: %i[index create show] do
       resources :branches, only: %i[index create update], param: :name
       resource :chat, only: :create, controller: "chats"

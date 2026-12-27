@@ -226,6 +226,17 @@ Hob::Plugin.announce   # after boot: -> true when hob queued a refresh
 
 `revision` must never go down (the process's boot time will do).
 
+From 0.7.0 a plugin can also leave an agent news of something ready for it, once a person has let it
+(`hob:surface:inbox[<plugin>,<agent>,open]`; hob's SENTINEL.md, "News from a surface"):
+
+```ruby
+Hob::Plugin.message(to: "meluzina", body: "3 pictures landed: 41, 42, 43", ref: "mirror/43")
+# -> { "id" => "...", "to" => "meluzina", "delivered_at" => "...", "wakes" => true }
+```
+
+`ref` is the plugin's own name for the message, and the same one again is delivered once, so a call that
+raised `Hob::Plugin::Unavailable` may be made again. Any other `Hob::Plugin::Error` is a refusal.
+
 `Hob::Fake` scripts the sentinel (`fake.sentinel.allow(result)`, `.deny`,
 `.hold`), petitions (`.grant(name)`, `.build(name)`, `.hold_petition`,
 `.deny_petition`), and keeps an in-memory mission queue.

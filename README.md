@@ -584,6 +584,7 @@ POST /v1/conversations/:id/chat        { content?, branch, persona | personas[],
                                        content / tool_results[].content: a string or [{ type: text|image, ... }]
                                        no content: the assistant speaks at the branch head
                                        context: string | hash | [{ name, body, budget, volatile }]
+GET  /v1/conversations/:id/pictures/:digest   a picture a tool of the persona's showed in it, as a clean JPEG (MELUZINA.md)
 GET  /v1/situation                     the signed-in person's visible facets and topics
 POST /v1/situation                     { observations: [{ kind, slot?, value, realm?, basis?, observed_at?, ttl?, ref? }] }
 POST /v1/situation/end                 { kind, slot? }

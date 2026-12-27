@@ -608,12 +608,36 @@ posts every node in the turn's `assistants`, not only the last: the line
 she says alongside a tool call is meant for him. His reactions on her lines
 don't start a turn; parlour holds them per channel, in memory, and puts
 them ahead of his next message as "(he reacted 😂 to your message: ...)".
-Pictures he sends reach her as images. Her whispers arrive
+Pictures he sends reach her as images; the other way is "Pictures to him",
+below. Her whispers arrive
 through the long-poll above: parlour's `Follower` keeps one thread per DM
 conversation, posts the nodes with `meta.whisper` (everything else on the
 branch is a turn it asked for and already posted), and keeps how far it has
 read in `$PARLOUR_STATE/following.json`, so a restart catches up on a
 whisper sent while it was down, unless it is over twelve hours old.
+
+**Pictures to him.** `send_picture`, parlour's third client tool, takes up
+to four digests, the `[image sha256:...]` her history labels each picture
+with, and posts those pictures to the DM. A digest works as the handle
+because the conversation already keeps what her tools showed her: `_images`
+are left out of the sentinel's request row, but the turn that asked has them
+as attachments (`Blob`, at the conversation's realm). So there is no second
+cache, and the ways to a picture are the ones she has: `kat_mirror` and
+`kat_look` for KAT's, `shell_view_image` for a file on her machine. parlour
+fetches each from `GET /v1/conversations/:id/pictures/:digest`, which knows
+only pictures a native tool showed in that conversation, answers only the
+surface the conversation belongs to, and hands out a clean copy
+(`PictureCopy`: decoded and written anew as a JPEG, no metadata, small enough
+that four fit in a message). A picture she saw on a beat, or in another
+conversation, is not in this one: she looks again and sends that. Whether it
+may go is parlour's to check, on Discord's word and never hers: only a 1:1 DM
+whose other party is `DISCORD_OWNER`. The call and its answer are in the
+conversation like any tool's, so she remembers which she sent.
+
+Not built: a whisper with a picture. A beat's pictures are in the beat's own
+conversation and it does not label them, so `whisper` would take digests,
+check them against the beat's nodes, copy them up to the home's realm, and
+name them in the node's `meta` for this route and parlour's `Follower`.
 
 Lessons from the first night (2026-11-20): two archive searches in one turn
 outgrew the history budget and the cut landed between a tool call and its

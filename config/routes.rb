@@ -108,6 +108,7 @@ Rails.application.routes.draw do
       resources :events, only: :create
       get "nodes/:hash/siblings", to: "nodes#siblings"
       get "nodes", to: "nodes#index"
+      get "pictures/:digest", to: "pictures#show"
     end
     resources :personas, param: :key, only: %i[index show create update] do
       post :import, on: :collection

@@ -2260,15 +2260,16 @@ namespace :hob do
 
     desc "Call a persona's visit over now and fold what is unfolded of her home conversation into her memory " \
          "(MELUZINA.md, \"The fold\"): bin/rails \"hob:persona:fold[meluzina]\". GUIDANCE=\"...\" is a note on how " \
-         "this stretch is to be kept, read by this fold only. Prints what she kept."
+         "this stretch is to be kept, read by this fold only. ROOM=<conversation> folds one of her rooms instead. Prints what she kept."
     task :fold, [ :persona ] => :environment do |_task, args|
       persona = Persona.find_by(key: args[:persona]) or abort "usage: bin/rails \"hob:persona:fold[persona]\""
       life = PersonaLife.new(persona)
-      abort "#{persona.key} has no fold, or no home conversation to fold" unless PersonaLife::Fold.new(life).configured?
+      room = ENV["ROOM"].presence && (life.rooms.find { |r| r.id == ENV["ROOM"] } or abort "#{ENV['ROOM']} is not a room of hers")
+      abort "#{persona.key} has no fold, or no home conversation to fold" unless PersonaLife::Fold.new(life, room: room).configured?
 
       folds = 0
       # A long backlog takes several folds; each reads on from the last.
-      while (result = PersonaLife::Fold.new(life).run!(close: true, guidance: ENV["GUIDANCE"].presence))
+      while (result = PersonaLife::Fold.new(life, room: room).run!(close: true, guidance: ENV["GUIDANCE"].presence))
         folds += 1
         puts "folded #{result.nodes} lines through #{result.through.content_hash[0, 8]}"
         result.kept.each { |memory| puts "  kept: #{memory.body}" }

@@ -93,7 +93,7 @@ module Hob
 
     # In-memory lives: what was imported or chewed, read back as hob shapes it.
     def lives
-      @lives ||= FakeLives.new
+      @lives ||= FakeLives.new(self)
     end
 
     # A whisper her life appended to a conversation (PersonaLife), for a
@@ -715,7 +715,8 @@ module Hob
     end
 
     class FakeLives
-      def initialize
+      def initialize(fake = nil)
+        @fake = fake
         @lives = Hash.new { |h, k| h[k] = { "diary" => [], "mood" => nil, "chew" => nil, "dial" => "off" } }
       end
 
@@ -742,6 +743,21 @@ module Hob
           life["chew"] = nil
         end
         show(persona)
+      end
+
+      # Her rooms: conversations of the fake's, listed as hob lists them.
+      def open_room(persona, conversation: nil, title: nil, realm: nil)
+        conversation ||= @fake.conversations.create(title: title, realm: realm).id
+        room = @fake.conversations.show(conversation)
+        rooms = (@lives[persona.to_s]["rooms"] ||= [])
+        rooms << { "conversation" => room.id, "title" => room.title, "realm" => room.realm }.compact if rooms.none? { |r| r["conversation"] == room.id }
+        { "conversation" => room.id, "rooms" => rooms.dup }
+      end
+
+      def close_room(persona, conversation)
+        rooms = (@lives[persona.to_s]["rooms"] ||= [])
+        rooms.reject! { |r| r["conversation"] == conversation.to_s }
+        { "rooms" => rooms.dup }
       end
 
       def import(persona, diary: [], mood: nil, chew: nil)

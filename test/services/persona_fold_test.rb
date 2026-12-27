@@ -167,4 +167,70 @@ class PersonaFoldTest < ActiveSupport::TestCase
     @mel.life = LIFE.merge("fold" => LIFE["fold"].merge("every" => 3))
     refute @mel.valid?
   end
+
+  # --- rooms (MELUZINA.md, "Rooms") ---------------------------------------
+
+  def room(title)
+    conversation(realm: "intimate").tap do |c|
+      c.update!(title: title)
+      PersonaLife.new(@mel.reload).open_room!(c)
+    end
+  end
+
+  def say_in(room, role, text, at:)
+    branch = room.branch
+    node = MessageNode.append!(conversation: room, parent_hash: branch.head_hash, role: role, content: text)
+    node.update_columns(created_at: at)
+    branch.advance!(node)
+    node
+  end
+
+  test "a room is folded by itself: its own bookmark and its own where things stand" do
+    say("user", "ordinary tuesday", at: T0)
+    answer([ "an ordinary tuesday." ], "nothing open at home.")
+    fold(T0 + 7.hours).run!
+
+    shed = room("the shed")
+    last = say_in(shed, "user", "the door opens on a salt marsh", at: T0 + 8.hours)
+    life = PersonaLife.new(@mel.reload)
+    home_fold, shed_fold = PersonaLife::Fold.all(life, now: T0 + 15.hours)
+    assert shed_fold.room?
+    refute home_fold.due?, "the room's lines are not the home's"
+    assert shed_fold.due?
+
+    answer([ "in the shed, the door opened on a salt marsh." ], "we are standing at the marsh's edge.")
+    result = shed_fold.run!
+    page = @fake.calls.last.messages.last["content"]
+    assert_match(/WHERE THIS WAS: a room of its own.*: the shed\./, page)
+    refute_match(/WHERE THINGS STOOD/, page, "the home's is not this room's")
+    refute_match(/ordinary tuesday\n|him: ordinary tuesday/, page)
+    assert_equal({ "via" => "fold", "room" => shed.id, "title" => "the shed" }, result.stand.source)
+    assert_equal [ shed.id, last.content_hash ], [ result.kept.sole.conversation_id, result.kept.sole.node_hash ]
+
+    stands = hers("where_things_stand")
+    assert_equal %w[current current], stands.map(&:status), "neither replaced the other"
+
+    say("user", "wednesday then", at: T0 + 20.hours)
+    answer([], "wednesday is open.")
+    fold(T0 + 30.hours).run!
+    page = @fake.calls.last.messages.last["content"]
+    assert_match(/WHERE THINGS STOOD.*nothing open at home\./m, page, "the home picks up its own thread")
+    assert_equal "we are standing at the marsh's edge.",
+                 hers("where_things_stand").select(&:current?).find { |o| o.source["room"] }.body
+    refute PersonaLife::Fold.new(life, now: T0 + 30.hours, room: shed).due?, "nothing new in the shed"
+  end
+
+  test "her rooms are listed with her life, kept across a push, and closed without losing anything" do
+    shed = room("the shed")
+    say_in(shed, "user", "hello shed", at: T0)
+    life = PersonaLife.new(@mel.reload)
+    listed = Clearance.with("intimate") { life.as_json["rooms"] }
+    assert_equal [ [ shed.id, "the shed" ] ], listed.map { |r| r.values_at("conversation", "title") }
+    assert_nil Clearance.with("personal") { life.as_json["rooms"] }, "out of sight below the room's realm"
+
+    assert_raises(PersonaLife::Invalid) { life.open_room!(@home) }
+    life.close_room!(shed.id)
+    assert_empty PersonaLife.new(@mel.reload).rooms
+    assert Conversation.exists?(shed.id)
+  end
 end

@@ -23,6 +23,12 @@ class PersonaLife
   # kept (`guidance`) is read with it, for that one fold.
   #
   #   life.fold: { "instruction" => "...", "about" => "principal:jenner", "quiet_hours" => 6 }
+  #
+  # Her rooms (`life.rooms`, MELUZINA.md, "Rooms") are folded the same way,
+  # each by itself: a room has its own bookmark and its own where-things-stand
+  # (`source.room`), so a world she is in the middle of never replaces where
+  # her everyday talk was left, and the page says which room the stretch is
+  # from, since a memory comes back with no room on it.
   class Fold
     OPTIONS = %w[instruction about quiet_hours].freeze
     DEFAULT_QUIET_HOURS = 6
@@ -89,15 +95,26 @@ class PersonaLife
       ].compact
     end
 
-    def initialize(life, now: Time.current)
+    # One fold for her home and one for each of her rooms, home first.
+    def self.all(life, now: Time.current)
+      [ new(life, now: now) ] + life.rooms.map { |room| new(life, now: now, room: room) }
+    end
+
+    # room: one of her rooms (a Conversation), folded in place of her home.
+    def initialize(life, now: Time.current, room: nil)
       @life = life
       @persona = life.persona
       @config = life.config["fold"].to_h.stringify_keys
       @now = now
+      @room = room
     end
 
     def configured?
-      @config["instruction"].present? && @life.home.present?
+      @config["instruction"].present? && home.present?
+    end
+
+    def room?
+      @room.present?
     end
 
     # Is there a stretch to fold now? Read above her life's realm, as the
@@ -153,8 +170,9 @@ class PersonaLife
       (@config["quiet_hours"] || DEFAULT_QUIET_HOURS).to_i.hours
     end
 
+    # The conversation this fold reads: her home, or the room it was given.
     def home
-      @life.home
+      @room || @life.home
     end
 
     def realm
@@ -174,7 +192,7 @@ class PersonaLife
     end
 
     def rest_key
-      "persona-fold-rest/#{@persona.key}"
+      room? ? "persona-fold-rest/#{@persona.key}/#{@room.id}" : "persona-fold-rest/#{@persona.key}"
     end
 
     # The last fold's bookmark: the newest where-things-stand a fold wrote
@@ -248,10 +266,21 @@ class PersonaLife
       parts << "ALREADY IN YOUR MEMORY (do not keep these again):\n#{held.map { |o| "- #{o.body.squish.truncate(300)}" }.join("\n")}" if held.any?
       stood = standing
       parts << "WHERE THINGS STOOD (you will replace this):\n#{stood.body}" if stood
+      parts << where if room?
       parts << "THE STRETCH LEAVING LIVING PRESENCE (oldest first):\n#{nodes.map { |n| line(n) }.join("\n\n")}"
       parts << "A NOTE ON THIS STRETCH (for this fold only):\n#{guidance.to_s.strip}" if guidance.present?
       parts << "Fold it: the memories worth keeping, and where things stand now."
       parts.join("\n\n")
+    end
+
+    # A memory comes back alone, weeks on, with no room on it.
+    def where
+      "WHERE THIS WAS: a room of its own, apart from your everyday talk with him: #{room_name}. What you keep of " \
+        "it says so in its own words, so that later you know it happened there and not in the everyday."
+    end
+
+    def room_name
+      @room.title.presence || "a room with no name yet"
     end
 
     def line(node)
@@ -271,9 +300,12 @@ class PersonaLife
                  .where.not(kind: LIFE_KINDS + [ STAND ]).order(observed_at: :desc).limit(ALREADY_SHOWN).to_a.reverse
     end
 
+    # Where things stand is kept per place: a room's is its own, and her
+    # home's is the newest that no room wrote.
     def standing
-      Observation.current.where(author_entity_id: entity.id, entity_id: about.id, realm: realm, kind: STAND)
-                 .order(observed_at: :desc).first
+      stands = Observation.current.where(author_entity_id: entity.id, entity_id: about.id, realm: realm, kind: STAND)
+      stands = room? ? stands.where("source->>'room' = ?", @room.id) : stands.where("source->>'room' IS NULL")
+      stands.order(observed_at: :desc).first
     end
 
     def keep!(nodes, answer)
@@ -297,7 +329,11 @@ class PersonaLife
 
     def write(body, kind:, through:)
       Memory.remember!(about: about, body: body, kind: kind, author: entity, realm: realm, observed_at: through.created_at,
-                       conversation: home, node: through.content_hash, source: { "via" => VIA })
+                       conversation: home, node: through.content_hash, source: source)
+    end
+
+    def source
+      room? ? { "via" => VIA, "room" => @room.id, "title" => @room.title }.compact : { "via" => VIA }
     end
   end
 end

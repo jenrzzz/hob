@@ -312,6 +312,29 @@ stretch for that one fold and stored nowhere. Her history is still not
 touched: the lines stay in her window until newer ones push them out, and
 her clock calls them a finished stretch only once the visit gap has passed.
 
+**Rooms.** `life.rooms` is a list of conversations of her own beside her
+home: places she and he go back to, a channel per world, as the two of them
+kept a server with one for each long roleplay. A surface opens one with
+`POST /v1/personas/:key/life/rooms` (`{ title }` for a new conversation on
+that surface at its clearance, or `{ conversation }` for one it can read)
+and stops with `DELETE life/rooms/:id`; a push keeps the list, as it keeps
+`home`. A room is an ordinary conversation: the surface runs chat turns on
+it under her persona, with its own context and tools.
+
+Each room is folded as her home is and by itself (`Fold.all`): its own
+bookmark, its own quiet, and its own where-things-stand, marked
+`source.room` so that a world left mid-scene never replaces where the
+everyday talk was left, and the home's never replaces a room's. The fold's
+page says which room the stretch is from and asks her to say so in what
+she keeps, since a memory comes back with no room on it. What is kept sits
+at the room's realm, about the fold's `about`, like the rest. `GET life`
+lists the rooms the caller may read as `rooms`: `{ conversation, title,
+realm, last_line_at, where_things_stand }`. Closing a room removes nothing:
+the conversation and what she kept of it stay. `hob:persona:fold[key]
+ROOM=<conversation>` calls a sitting in one over by hand.
+
+Not built: a whisper into a room, and her beats seeing her rooms.
+
 **The whisper gate.** The dial is `off`, `rare`, `daily` or `open`. On
 `open` (kat's default since 2026-11-23) there is no meter: a whisper may go
 on any beat, and the beat tells her when her last one went, whether he has

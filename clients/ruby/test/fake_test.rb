@@ -58,6 +58,14 @@ class FakeTest < Minitest::Test
     assert @hob.conversations.follow(convo.id, after: "gone")["missing"]
   end
 
+  def test_lives_rooms_open_once_and_close
+    opened = @hob.lives.open_room("mel", title: "the shed")
+    @hob.lives.open_room("mel", conversation: opened["conversation"])
+    assert_equal [ "the shed" ], @hob.lives.show("mel")["rooms"].map { |r| r["title"] }
+    assert_empty @hob.lives.close_room("mel", opened["conversation"])["rooms"]
+    assert_equal "the shed", @hob.conversations.show(opened["conversation"]).title
+  end
+
   def test_lives_import_once_and_chew
     life = @hob.lives.import("mel", diary: [ { entry: "soup", at: "2026-11-19T08:00:00Z" } ], mood: { disposition: "rar" })
     assert_equal "soup", life["diary"].first["entry"]

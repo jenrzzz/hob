@@ -43,9 +43,13 @@ class PersonaLifeJob < ApplicationJob
   private
 
   # A fold that fails costs the fold, never the beat or the next persona.
+  # Her home and each of her rooms, one stretch apiece.
   def fold(persona, now)
-    fold = PersonaLife::Fold.new(PersonaLife.new(persona), now: now)
-    fold.run! if fold.due?
+    PersonaLife::Fold.all(PersonaLife.new(persona), now: now).each do |fold|
+      fold.run! if fold.due?
+    rescue StandardError => e
+      Rails.logger.error("persona fold #{persona.key}: #{e.class}: #{e.message}")
+    end
   rescue StandardError => e
     Rails.logger.error("persona fold #{persona.key}: #{e.class}: #{e.message}")
   end

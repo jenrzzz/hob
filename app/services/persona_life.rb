@@ -51,7 +51,11 @@ class PersonaLife
   class Invalid < StandardError; end
 
   OPTIONS = %w[instruction realm zone odds min_gap_minutes role max_iterations note unworn fold beats lane_realms paper
-               dial home wakes budget irc company sleep window].freeze
+               dial home rooms wakes budget irc company sleep window].freeze
+  # What a push from a surface never replaces: where her whispers land, and
+  # the rooms a surface opened for her.
+  KEPT = %w[home rooms].freeze
+  ROOMS_MAX = 60
   MAX_ITERATIONS = 60
   UNWORN_MAX = 40
   DIALS = %w[off rare daily open].freeze
@@ -110,6 +114,10 @@ class PersonaLife
     unworn = config["unworn"]
     unless unworn.nil? || (unworn.is_a?(Array) && unworn.size <= UNWORN_MAX && unworn.all? { |w| w.is_a?(String) && w.match?(/\A[[:alpha:]' -]{1,40}\z/) })
       problems << "life.unworn is a list of at most #{UNWORN_MAX} words that never wear out"
+    end
+    rooms = config["rooms"]
+    unless rooms.nil? || (rooms.is_a?(Array) && rooms.size <= ROOMS_MAX && rooms.all? { |id| id.is_a?(String) && id.present? })
+      problems << "life.rooms is a list of at most #{ROOMS_MAX} conversation ids"
     end
     problems.concat(Fold.problems(config["fold"]))
     problems.concat(Wake.problems(config["wakes"]))
@@ -260,6 +268,32 @@ class PersonaLife
     @home = config["home"].presence && at_home { Conversation.find_by(id: config["home"]) }
   end
 
+  # Her rooms (MELUZINA.md, "Rooms"): conversations of their own beside her
+  # home, each a place she and someone go back to (a world they play in). A
+  # surface opens one (POST life/rooms); the fold keeps each as it keeps her
+  # home, by itself. Read as her home is, above her life's realm.
+  def rooms
+    ids = Array(config["rooms"])
+    return [] if ids.empty?
+
+    at_home { Conversation.chats.where(id: ids).index_by(&:id).values_at(*ids).compact }
+  end
+
+  # conversation: one the caller can read. -> her rooms' ids, after.
+  def open_room!(conversation)
+    ids = Array(config["rooms"])
+    raise Invalid, "#{conversation.id} is her home" if conversation.id == config["home"]
+    raise Invalid, "a room is a chat conversation" unless conversation.kind == "chat"
+    raise Invalid, "she has #{ROOMS_MAX} rooms already; close one" if ids.size >= ROOMS_MAX && ids.exclude?(conversation.id)
+
+    keep_rooms!(ids | [ conversation.id ])
+  end
+
+  # The conversation and what she kept of it stay; it is only no longer folded.
+  def close_room!(id)
+    keep_rooms!(Array(config["rooms"]) - [ id.to_s ])
+  end
+
   def home_readable?(at = realm)
     home.present? && Realm.rank_of(home.realm) <= Realm.rank_of(at)
   end
@@ -377,6 +411,7 @@ class PersonaLife
       }.compact,
       "chew" => current_chew && chew_json(current_chew, now),
       "errands" => errands.as_json(now).presence,
+      "rooms" => rooms_json.presence,
       "sleep" => (sleep.as_json if Sleep.offered?(persona))
     }.compact
   end
@@ -387,6 +422,26 @@ class PersonaLife
       "notes" => Array(source["notes"]), "picked_up_at" => source["picked_up_at"],
       "moved_at" => observation.observed_at.utc.iso8601,
       "stale" => observation.observed_at < now - CHEW_STALE, "worn_out" => Array(source["notes"]).size >= CHEW_NOTES_MAX }.compact
+  end
+
+  # Her rooms as a surface lists them: only those the caller may read.
+  def rooms_json
+    ids = Array(config["rooms"])
+    return [] if ids.empty?
+
+    Conversation.chats.where(id: ids).index_by(&:id).values_at(*ids).compact.map do |room|
+      last = room.message_nodes.where(role: %w[user assistant], kind: "text").maximum(:created_at)
+      stand = Observation.current.where(author_entity_id: entity.id, kind: Fold::STAND).where("source->>'room' = ?", room.id)
+                         .order(observed_at: :desc).first
+      { "conversation" => room.id, "title" => room.title, "realm" => room.realm, "last_line_at" => last&.utc&.iso8601,
+        "where_things_stand" => stand&.body }.compact
+    end
+  end
+
+  def keep_rooms!(ids)
+    persona.update!(life: persona.life.to_h.merge("rooms" => ids))
+    @config = persona.life.to_h.stringify_keys
+    ids
   end
 
   # Her day, for the persona stage of a conversation turn: what she has

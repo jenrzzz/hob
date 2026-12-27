@@ -149,6 +149,18 @@ module Hob
                  { move: move, subject: subject, from: from, note: note, take: take }.compact)
     end
 
+    # A room of hers: a conversation of its own beside her home, folded into
+    # her memory the same way. Give an existing `conversation`, or a `title`
+    # for a new one. -> { "conversation" => id, "rooms" => [...] }
+    def open_room(persona, conversation: nil, title: nil, realm: nil)
+      @http.post("/v1/personas/#{persona}/life/rooms", { conversation: conversation, title: title, realm: realm }.compact)
+    end
+
+    # No longer folded; the conversation and what she kept of it stay.
+    def close_room(persona, conversation)
+      @http.delete("/v1/personas/#{persona}/life/rooms/#{conversation}")
+    end
+
     # Once, into an empty life: the diary, mood and chew kept somewhere else.
     def import(persona, diary: [], mood: nil, chew: nil)
       @http.post("/v1/personas/#{persona}/life/import", { diary: diary, mood: mood, chew: chew }.compact)

@@ -7,6 +7,9 @@ module V1
   #   POST /v1/personas/:key/life/import   { diary: [{ entry, at, lane? }], mood?: { disposition, obsession?,
   #                                          manifestation?, at? }, chew?: { subject, from?, take?, notes?: [{ note, at }],
   #                                          picked_up_at?, moved_at? } }   once, into an empty life
+  #   POST /v1/personas/:key/life/rooms    { conversation } | { title, realm? }   open a room of hers (a
+  #                                          conversation of its own, folded like her home); -> { conversation, rooms }
+  #   DELETE /v1/personas/:key/life/rooms/:id   stop folding it; the conversation and what she kept stay
   #
   # Her life is kept at its realm; a key below it reads nothing and writes
   # nothing.
@@ -26,6 +29,24 @@ module V1
       @life.chew!(action: params.require(:move), subject: params[:subject], from: params[:from],
                   note: params[:note], take: params[:take], at: at)
       render json: @life.as_json
+    end
+
+    # An existing conversation the caller can read, or a new one on the
+    # caller's surface at its clearance (or a `realm` no higher).
+    def open_room
+      conversation = if params[:conversation].present?
+        Conversation.chats.find(params[:conversation])
+      else
+        realm = requested_realm
+        Conversation.create!(surface: Current.surface, realm: realm, taint_realm: realm, title: params.require(:title))
+      end
+      @life.open_room!(conversation)
+      render json: { conversation: conversation.id, rooms: @life.rooms_json }, status: :created
+    end
+
+    def close_room
+      @life.close_room!(params[:id])
+      render json: { rooms: @life.rooms_json }
     end
 
     def import

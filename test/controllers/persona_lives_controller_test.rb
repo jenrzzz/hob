@@ -80,6 +80,27 @@ class PersonaLivesControllerTest < ActionDispatch::IntegrationTest
     assert_equal "floury", body["mood"]["disposition"]
   end
 
+  test "a surface opens a room of hers, a push keeps it, and closing it leaves the conversation" do
+    post "/v1/personas/mel/life/rooms", params: { title: "the shed" }, headers: auth, as: :json
+    assert_response :created
+    id = response.parsed_body["conversation"]
+    assert_equal [ [ id, "the shed" ] ], response.parsed_body["rooms"].map { |r| r.values_at("conversation", "title") }
+    post "/v1/personas/mel/life/rooms", params: { conversation: id }, headers: auth, as: :json
+    assert_equal [ id ], @mel.reload.life["rooms"], "opened once"
+
+    patch "/v1/personas/mel", params: { life: { instruction: "new beats", rooms: [ "elsewhere" ] } }, headers: auth, as: :json
+    assert_response :ok
+    assert_equal [ id ], @mel.reload.life["rooms"]
+    get "/v1/personas/mel/life", headers: auth
+    assert_equal [ "the shed" ], response.parsed_body["rooms"].pluck("title")
+
+    delete "/v1/personas/mel/life/rooms/#{id}", headers: auth
+    assert_response :ok
+    assert_empty @mel.reload.life["rooms"]
+    get "/v1/conversations/#{id}", headers: auth
+    assert_response :ok
+  end
+
   test "a persona push carries the life but keeps her home" do
     @mel.update!(life: @mel.life.merge("home" => "conv-1"))
     patch "/v1/personas/mel", params: { life: { instruction: "new beats", dial: "daily", home: "elsewhere",

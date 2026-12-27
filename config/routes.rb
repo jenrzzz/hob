@@ -123,6 +123,8 @@ Rails.application.routes.draw do
       get "life", to: "persona_lives#show"
       post "life/chew", to: "persona_lives#chew"
       post "life/import", to: "persona_lives#import"
+      post "life/rooms", to: "persona_lives#open_room"
+      delete "life/rooms/:id", to: "persona_lives#close_room"
       # A slip (Slip): given by a person, never shown to her.
       get "slip", to: "persona_slips#show"
       post "slip", to: "persona_slips#create"

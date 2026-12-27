@@ -27,8 +27,9 @@ module V1
       # The agent link (AgentTools) is a person's to set, at the box: a push
       # replaces the corpora and keeps it.
       attrs[:tools] = attrs[:tools].merge(persona.tools.to_h.slice("agent")) if attrs.key?(:tools)
-      # Likewise where her whispers land (life.home): set with hob:persona:home.
-      attrs[:life] = attrs[:life].merge(persona.life.to_h.slice("home")) if attrs.key?(:life) && attrs[:life].present?
+      # Likewise where her whispers land (life.home, set with hob:persona:home)
+      # and the rooms a surface opened for her (life.rooms).
+      attrs[:life] = attrs[:life].merge(persona.life.to_h.slice(*PersonaLife::KEPT)) if attrs.key?(:life) && attrs[:life].present?
       persona.update!(attrs)
       render json: serialize(persona)
     end

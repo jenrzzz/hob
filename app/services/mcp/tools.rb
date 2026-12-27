@@ -10,6 +10,8 @@ module Mcp
       Mcp::Tools::WardFindings
       Mcp::Tools::WardAck
       Mcp::Tools::WardUnack
+      Mcp::Tools::ArtifactsDecide
+      Mcp::Tools::ArtifactsResolve
     ].freeze
 
     module_function

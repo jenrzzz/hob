@@ -69,3 +69,6 @@ gem "rrule", "~> 0.8"
 
 # Markdown for display posts and readers' EPUBs (DISPLAY.md)
 gem "kramdown", "~> 2.5"
+
+# Tables out of the CSV an agent publishes (ARTIFACTS.md)
+gem "csv", "~> 3.3"

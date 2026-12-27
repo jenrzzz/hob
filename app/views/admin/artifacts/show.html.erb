@@ -1,0 +1,194 @@
+<% content_for :head do %>
+  <style>
+    main { max-width: 1480px; }
+    .review { display: grid; grid-template-columns: minmax(0, 1fr) 380px; gap: 16px; align-items: start; }
+    @media (max-width: 960px) { .review { grid-template-columns: minmax(0, 1fr); } }
+    .panel { position: sticky; top: 12px; max-height: calc(100vh - 24px); overflow-y: auto; }
+    @media (max-width: 960px) { .panel { position: static; max-height: none; } }
+    .versions { display: flex; flex-wrap: wrap; gap: 6px; align-items: baseline; margin: 8px 0 0; }
+    .versions a, .versions b { padding: 1px 9px; border: 1px solid var(--line); border-radius: 99px; text-decoration: none; font-size: 13px; }
+    .versions b { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); font-weight: 550; }
+    .viewer { min-width: 0; }
+    #doc { font-size: 16px; line-height: 1.65; max-width: 78ch; overflow-wrap: break-word; }
+    #doc h1 { font-size: 26px; margin: 0.6em 0 0.4em; } #doc h2 { font-size: 21px; margin: 1.2em 0 0.4em; } #doc h3 { font-size: 17px; margin: 1.1em 0 0.3em; }
+    #doc pre.plain { background: none; padding: 0; font-size: 14px; line-height: 1.55; }
+    #doc blockquote { margin: 0.8em 0; padding-left: 14px; border-left: 3px solid var(--line); color: var(--muted); }
+    #doc table { width: auto; } #doc td, #doc th { white-space: normal; padding-right: 16px; }
+    mark.hl { background: color-mix(in srgb, #f2c94c 45%, transparent); color: inherit; border-radius: 2px; cursor: pointer; }
+    mark.hl.cut { background: color-mix(in srgb, var(--danger) 22%, transparent); text-decoration: line-through; text-decoration-color: var(--danger); }
+    ins.sugg { background: color-mix(in srgb, #3f9b5c 28%, transparent); text-decoration: none; border-radius: 2px; margin-left: 2px; cursor: pointer; white-space: pre-wrap; }
+    mark.hl.focus, ins.sugg.focus { outline: 2px solid var(--accent); }
+    iframe.page { width: 100%; height: 82vh; border: 1px solid var(--line); border-radius: 8px; background: #fff; }
+    #stage { position: relative; display: inline-block; max-width: 100%; line-height: 0; cursor: crosshair; user-select: none; }
+    #stage img { max-width: 100%; height: auto; border: 1px solid var(--line); border-radius: 4px; }
+    .box { position: absolute; border: 2px solid var(--accent); background: color-mix(in srgb, var(--accent) 14%, transparent); border-radius: 3px; cursor: pointer; }
+    .box.draft { border-style: dashed; pointer-events: none; }
+    .box.focus { background: color-mix(in srgb, var(--accent) 34%, transparent); }
+    .box b { position: absolute; top: -11px; left: -11px; min-width: 20px; line-height: 20px; border-radius: 99px; background: var(--accent); color: var(--accent-ink); font-size: 12px; text-align: center; }
+    table.data td, table.data th { cursor: pointer; padding: 4px 10px; border: 1px solid var(--line); max-width: 360px; overflow: hidden; text-overflow: ellipsis; }
+    table.data th { position: sticky; top: 0; background: var(--panel); }
+    table.data td.n { color: var(--muted); text-align: right; font-variant-numeric: tabular-nums; }
+    table.data .hl { background: color-mix(in srgb, #f2c94c 40%, transparent); }
+    table.data .picked, table.data .focus { outline: 2px solid var(--accent); outline-offset: -2px; }
+    .data-wrap { overflow: auto; max-height: 82vh; }
+    pre.diff { background: none; padding: 0; white-space: pre-wrap; }
+    pre.diff span { display: block; padding: 0 6px; min-height: 1.4em; }
+    pre.diff .add { background: color-mix(in srgb, #3f9b5c 24%, transparent); }
+    pre.diff .del { background: color-mix(in srgb, var(--danger) 20%, transparent); text-decoration: line-through; }
+    textarea { font: inherit; color: var(--ink); background: var(--panel); border: 1px solid var(--line); border-radius: 7px; padding: 6px 9px; width: 100%; min-height: 64px; resize: vertical; }
+    .pinned { border-left: 3px solid #f2c94c; padding: 2px 0 2px 9px; margin: 0 0 8px; font-size: 14px; display: flex; gap: 8px; align-items: flex-start; }
+    .pinned span { flex: 1; min-width: 0; max-height: 5.5em; overflow: hidden; white-space: pre-wrap; overflow-wrap: anywhere; }
+    .thread { border-top: 1px solid var(--line); padding: 12px 0 10px; scroll-margin-top: 12px; }
+    .thread.focus { background: color-mix(in srgb, var(--accent) 8%, transparent); }
+    .thread .quote { border-left: 3px solid #f2c94c; padding-left: 9px; margin: 0 0 6px; font-size: 14px; color: var(--muted); max-height: 5.5em; overflow: hidden; white-space: pre-wrap; overflow-wrap: anywhere; cursor: pointer; }
+    .thread .redline { font-size: 14px; margin: 0 0 6px; white-space: pre-wrap; overflow-wrap: anywhere; }
+    .thread .redline del { background: color-mix(in srgb, var(--danger) 20%, transparent); }
+    .thread .redline ins { background: color-mix(in srgb, #3f9b5c 28%, transparent); text-decoration: none; }
+    .said { margin: 6px 0 0; font-size: 14px; }
+    .said .who { color: var(--muted); font-size: 13px; }
+    .said .body { white-space: pre-wrap; overflow-wrap: anywhere; }
+    .said.reply { margin-left: 14px; padding-left: 10px; border-left: 2px solid var(--line); }
+    .verdict { border-top: 1px solid var(--line); padding: 10px 0; font-size: 14px; }
+    .lost { display: none; color: var(--danger); font-size: 13px; }
+    .thread.is-lost .lost { display: block; }
+    .row-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 8px; }
+    [hidden] { display: none !important; }
+  </style>
+<% end %>
+
+<% viewing_current = @version.version == @artifact.version %>
+<% raw_path = admin_artifact_raw_path(@artifact, @version.version) %>
+<% open_threads, settled = @threads.reject(&:verdict).partition { |t| !t.resolved? } %>
+
+<p class="muted" style="margin: 0 0 4px"><%= link_to "Artifacts", admin_artifacts_path %> /</p>
+<h1 style="margin-bottom: 6px"><%= @artifact.title %>
+  <span class="tag"><%= @artifact.kind %></span>
+  <span class="tag<%= " bad" if @artifact.status == "review" %>"><%= artifact_status(@artifact) %></span>
+  <% if @artifact.retracted? %><span class="tag bad">taken away</span><% end %>
+</h1>
+<p class="muted" style="margin: 0">
+  by <%= @artifact.made_by.name %><% if @artifact.surface && @artifact.surface != @artifact.made_by.name %> via <%= @artifact.surface %><% end %>
+  <% if @artifact.reviewer %> · for <%= @artifact.reviewer.name %><% end %> · <%= @artifact.realm %>
+  · <%= number_to_human_size(@version.size) %> <%= @version.media_type %>
+  · <%= link_to "open alone", raw_path, target: "_blank", rel: "noopener" %>
+  · <%= link_to "download", admin_artifact_raw_path(@artifact, @version.version, download: 1) %>
+  <% if @artifact.links.any? %> · <%= @artifact.links.join(" · ") %><% end %>
+</p>
+<% if @artifact.description.present? %><p style="margin: 8px 0 0; white-space: pre-wrap"><%= @artifact.description %></p><% end %>
+
+<div class="versions">
+  <% @versions.each do |v| %>
+    <% label = "v#{v.version}" %>
+    <% if v.version == @version.version %><b><%= label %></b><% else %><%= link_to label, admin_artifact_path(@artifact, version: v.version), title: v.note %><% end %>
+  <% end %>
+  <span class="muted" style="font-size: 13px">
+    <%= @version.made_by.name %>, <span title="<%= @version.created_at.utc.iso8601 %>"><%= time_ago_in_words(@version.created_at) %> ago</span><% if @version.note.present? %>: <%= @version.note %><% end %>
+    <% if @artifact.kind == "text" && @version.version > 1 %>
+      · <% if @diffing %><%= link_to "read it", admin_artifact_path(@artifact, version: @version.version) %><% else %><%= link_to "what changed from v#{@version.version - 1}", admin_artifact_path(@artifact, version: @version.version, diff: 1) %><% end %>
+    <% end %>
+    <% unless viewing_current %> · <strong>not the current version</strong><% end %>
+  </span>
+</div>
+
+<div class="review" style="margin-top: 14px">
+  <section class="card viewer">
+    <% if @diffing %>
+      <% if @diff %>
+        <pre class="diff"><% @diff.each do |op, line| %><span class="<%= op %>"><%= line %></span><% end %></pre>
+      <% else %>
+        <p class="muted">Too much changed between v<%= @version.version - 1 %> and v<%= @version.version %> to show line by line.</p>
+      <% end %>
+    <% elsif @artifact.kind == "text" %>
+      <div id="doc"><%= artifact_text(@version) %></div>
+    <% elsif @artifact.kind == "page" %>
+      <iframe class="page" id="page" sandbox="allow-scripts" referrerpolicy="no-referrer" title="<%= @artifact.title %>"
+              src="<%= admin_artifact_raw_path(@artifact, @version.version, review: 1) %>"></iframe>
+      <p class="muted" style="font-size: 13px; margin: 6px 0 0">Shown in a sandbox: it runs its own scripts, loads nothing from the network, and cannot reach hob. Select words in it to quote them in a remark.</p>
+    <% elsif @artifact.kind == "image" %>
+      <div id="stage"><img src="<%= raw_path %>" alt="<%= @artifact.title %>" draggable="false"></div>
+      <p class="muted" style="font-size: 13px; margin: 6px 0 0">Drag across the picture to pin a remark to a region.</p>
+    <% elsif @table %>
+      <div class="data-wrap">
+        <table class="data" id="data">
+          <tr><th></th><% @table.columns.each do |column| %><th data-col="<%= column %>"><%= column %></th><% end %></tr>
+          <% @table.rows.each_with_index do |row, i| %>
+            <tr>
+              <td class="n" data-row="<%= i + 1 %>"><%= i + 1 %></td>
+              <% row.each_with_index do |value, c| %><td data-row="<%= i + 1 %>" data-col="<%= @table.columns[c] %>" title="<%= value %>"><%= value.nil? ? "" : value %></td><% end %>
+            </tr>
+          <% end %>
+        </table>
+      </div>
+      <p class="muted" style="font-size: 13px; margin: 6px 0 0">
+        <%= @table.total %> rows<% if @table.truncated? %>, the first <%= @table.rows.size %> shown<% end %>. Click a cell, a row's number, or a column's name to pin a remark to it.
+      </p>
+    <% else %>
+      <p class="muted">This did not read as a table, so here it is as text.</p>
+      <pre><%= @version.text.truncate(Artifacts::CONTENT_LIMIT) %></pre>
+    <% end %>
+  </section>
+
+  <aside class="card panel">
+    <% unless @artifact.retracted? %>
+      <%= form_with url: admin_artifact_remarks_path(@artifact), id: "new-remark" do |f| %>
+        <%= f.hidden_field :version, value: @version.version %>
+        <%= f.hidden_field :anchor, value: "" %>
+        <div class="pinned" id="pinned" hidden><span id="pinned-text"></span><button type="button" class="link" id="unpin">unpin</button></div>
+        <%= f.text_area :body, placeholder: "Say something about #{@diffing ? 'this version' : 'it'}#{', or select part of it first' unless @diffing}", "aria-label": "Remark" %>
+        <div id="redline-row" hidden style="margin-top: 6px">
+          <label style="font-size: 14px"><%= f.check_box :redline, { id: "redline" }, "1", "" %> Suggest what it should say instead</label>
+          <%= f.text_area :suggestion, id: "suggestion", hidden: true, "aria-label": "Replacement text", style: "margin-top: 6px" %>
+        </div>
+        <div class="row-actions"><%= f.button "Remark", class: "primary" %></div>
+      <% end %>
+    <% end %>
+
+    <% if open_threads.empty? && settled.empty? %>
+      <p class="muted" style="margin-bottom: 0">Nothing said yet.</p>
+    <% end %>
+    <% open_threads.each_with_index do |thread, i| %>
+      <%= render "thread", thread: thread, number: i + 1, artifact: @artifact, viewing: @version.version %>
+    <% end %>
+
+    <% @threads.select(&:verdict).each do |v| %>
+      <div class="verdict">
+        <strong><%= v.author.name %></strong> <%= v.verdict == "accepted" ? "accepted" : "asked for changes to" %> v<%= v.version %>
+        <span class="muted" title="<%= v.created_at.utc.iso8601 %>">· <%= time_ago_in_words(v.created_at) %> ago</span>
+        <% if v.body.present? %><div class="body" style="white-space: pre-wrap"><%= v.body %></div><% end %>
+      </div>
+    <% end %>
+
+    <% if settled.any? %>
+      <details style="border-top: 1px solid var(--line); padding-top: 10px">
+        <summary>Resolved (<%= settled.size %>)</summary>
+        <% settled.each do |thread| %><%= render "thread", thread: thread, number: nil, artifact: @artifact, viewing: @version.version %><% end %>
+      </details>
+    <% end %>
+
+    <% if @artifact.retracted? %>
+      <div class="row-actions" style="border-top: 1px solid var(--line); padding-top: 12px">
+        <%= button_to "Restore", admin_restore_artifact_path(@artifact), class: "primary", form_class: "inline" %>
+        <%= button_to "Purge for good", admin_purge_artifact_path(@artifact), class: "danger", form_class: "inline" %>
+      </div>
+    <% else %>
+      <%= form_with url: admin_decide_artifact_path(@artifact), style: "border-top: 1px solid var(--line); padding-top: 12px; margin-top: 4px" do |f| %>
+        <% if viewing_current %>
+          <%= f.text_area :body, placeholder: "Anything to tell #{@artifact.made_by.name} with the verdict", "aria-label": "Verdict note", style: "min-height: 44px" %>
+          <div class="row-actions">
+            <%= f.button "Ask for changes", name: "verdict", value: "changes" %>
+            <%= f.button "Accept v#{@artifact.version}", name: "verdict", value: "accepted", class: "primary" %>
+          </div>
+        <% else %>
+          <p class="muted" style="margin: 0; font-size: 14px">A verdict is on the current version: <%= link_to "v#{@artifact.version}", admin_artifact_path(@artifact) %>.</p>
+        <% end %>
+      <% end %>
+      <div class="row-actions"><%= button_to "Take it away", admin_retract_artifact_path(@artifact), class: "link", form_class: "inline" %></div>
+    <% end %>
+  </aside>
+</div>
+
+<script type="application/json" id="review-data"><%= raw json_escape({
+  kind: @artifact.kind, viewing: @version.version,
+  threads: open_threads.each_with_index.map { |t, i| { id: t.id, number: i + 1, anchor: t.anchor, suggestion: t.suggestion, version: t.version } }
+}.to_json) %></script>
+<%= render "review_script" %>

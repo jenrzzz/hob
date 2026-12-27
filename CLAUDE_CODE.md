@@ -50,7 +50,7 @@ a realm; a misspelt one must not quietly mean "everything".
 |---|---|---|
 | capability rows, `venue: native`, enabled, realm ≤ clearance | everything the household's agents can be granted | `todo_list`, `todo_create`, `budget_transactions`, `ward_status`, `hob_usage`, ... |
 | capability rows, `venue: webhook`, enabled, realm ≤ clearance | what a surface offers agents (SENTINEL.md, *Capabilities*) | `mise_recipes`, `mise_plan_add`, `mise_chefs_ask`, ... |
-| `Mcp::Tools` | what a person's key may do and no agent is offered | `todo_delete`, `ward_findings`, `ward_ack`, `ward_unack` |
+| `Mcp::Tools` | what a person's key may do and no agent is offered | `todo_delete`, `ward_findings`, `ward_ack`, `ward_unack`, `artifacts_decide`, `artifacts_resolve` |
 
 - A tool's name is the capability's with the dots turned to underscores
   (`todo.list` → `todo_list`); the dotted name is its `title`.
@@ -96,6 +96,7 @@ plugins/hob/.mcp.json               the one server, over HTTP
 plugins/hob/skills/todos            how to read and write the household's todos well
 plugins/hob/skills/capture          /hob:capture <what>: one call, into the inbox
 plugins/hob/skills/ward             reading the ward; acknowledging is the person's call
+plugins/hob/skills/artifacts        publishing work for review, and acting on the redlines
 ```
 
 ```sh

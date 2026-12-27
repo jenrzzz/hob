@@ -44,6 +44,16 @@ Rails.application.routes.draw do
     post "records/r/:id/purge", to: "records#purge_record", as: :purge_record
     get "metrics", to: "metrics#index"
     get "metrics/:name", to: "metrics#show", as: :metric, constraints: { name: %r{[^/]+} }
+    # What agents made, for a person to read and answer (ARTIFACTS.md).
+    get "artifacts", to: "artifacts#index"
+    get "artifacts/:id", to: "artifacts#show", as: :artifact
+    get "artifacts/:id/versions/:version/raw", to: "artifacts#raw", as: :artifact_raw, constraints: { version: /\d+/ }
+    post "artifacts/:id/remarks", to: "artifacts#remark", as: :artifact_remarks
+    post "artifacts/:id/remarks/:remark/resolve", to: "artifacts#resolve", as: :resolve_artifact_remark
+    post "artifacts/:id/decide", to: "artifacts#decide", as: :decide_artifact
+    post "artifacts/:id/retract", to: "artifacts#retract", as: :retract_artifact
+    post "artifacts/:id/restore", to: "artifacts#restore", as: :restore_artifact
+    post "artifacts/:id/purge", to: "artifacts#purge", as: :purge_artifact
     resources :keys, only: [] do
       member do
         post :rotate
@@ -182,6 +192,13 @@ Rails.application.routes.draw do
       post ":name/restore", action: :restore_collection, constraints: { name: %r{[^/]+} }
       post ":name/purge", action: :purge_collection, constraints: { name: %r{[^/]+} }
     end
+    # What agents made (ARTIFACTS.md), for a person's key: a file too big
+    # to pass through a model goes up as a request body.
+    get "artifacts", to: "artifacts#index"
+    post "artifacts", to: "artifacts#create"
+    get "artifacts/:id", to: "artifacts#show"
+    post "artifacts/:id/versions", to: "artifacts#create"
+    get "artifacts/:id/remarks", to: "artifacts#remarks"
     # What the household counts (METRICS.md), for a person's app to define and report.
     get "metrics", to: "metrics#index"
     post "metrics", to: "metrics#create"

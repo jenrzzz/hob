@@ -1,0 +1,250 @@
+<script>
+(function () {
+  "use strict";
+  var data = JSON.parse(document.getElementById("review-data").textContent);
+  var form = document.getElementById("new-remark");
+  var byId = function (id) { return document.getElementById(id); };
+
+  // ---- the remark being written: where it is pinned --------------------------
+  function pin(anchor, label) {
+    if (!form) return;
+    form.elements.anchor.value = anchor ? JSON.stringify(anchor) : "";
+    byId("pinned").hidden = !anchor;
+    byId("pinned-text").textContent = label || "";
+    var quote = !!anchor && anchor.type === "quote";
+    byId("redline-row").hidden = !quote;
+    if (!quote) byId("redline").checked = false;
+    byId("suggestion").value = quote ? anchor.exact : "";
+    byId("suggestion").hidden = !byId("redline").checked;
+  }
+  if (form) {
+    byId("redline").addEventListener("change", function () {
+      byId("suggestion").hidden = !this.checked;
+      if (this.checked) byId("suggestion").focus();
+    });
+    byId("unpin").addEventListener("click", function () {
+      pin(null);
+      document.querySelectorAll(".box.draft, .picked").forEach(function (el) { el.classList.contains("draft") ? el.remove() : el.classList.remove("picked"); });
+    });
+  }
+
+  // ---- threads and the places they point at, each lighting the other ---------
+  function marksOf(id) { return document.querySelectorAll('.viewer [data-thread="' + id + '"]'); }
+  function focus(id, on) {
+    marksOf(id).forEach(function (el) { el.classList.toggle("focus", on); });
+    var card = byId("thread-" + id);
+    if (card) card.classList.toggle("focus", on);
+  }
+  document.querySelectorAll(".thread").forEach(function (card) {
+    var id = card.dataset.thread;
+    card.addEventListener("mouseenter", function () { focus(id, true); });
+    card.addEventListener("mouseleave", function () { focus(id, false); });
+    var go = card.querySelector("[data-goto]");
+    if (go) go.addEventListener("click", function () {
+      var mark = marksOf(id)[0];
+      if (mark) mark.scrollIntoView({ block: "center", behavior: "smooth" });
+    });
+  });
+  function toThread(id) {
+    var card = byId("thread-" + id);
+    if (!card) return;
+    card.scrollIntoView({ block: "nearest", behavior: "smooth" });
+    focus(id, true);
+    setTimeout(function () { focus(id, false); }, 1200);
+  }
+  var viewer = document.querySelector(".viewer");
+  viewer.addEventListener("click", function (event) {
+    var el = event.target.closest("[data-thread]");
+    if (el && window.getSelection().isCollapsed) toThread(el.dataset.thread);
+  });
+
+  // ---- text: quotes found in the words, and a selection made into a quote ----
+  var doc = byId("doc");
+  if (doc) {
+    // The document's own words: a redline's inserted text is not among them.
+    var textNodes = function () {
+      var walker = document.createTreeWalker(doc, NodeFilter.SHOW_TEXT, {
+        acceptNode: function (node) { return node.parentElement.closest("ins.sugg") ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT; }
+      });
+      var nodes = [], node;
+      while ((node = walker.nextNode())) nodes.push(node);
+      return nodes;
+    };
+    var textOf = function (nodes) { return nodes.map(function (n) { return n.data; }).join(""); };
+    var squash = function (s) { return (s || "").replace(/\s+/g, " "); };
+    // Whitespace runs as one space, with where each character came from.
+    var normalize = function (raw) {
+      var out = "", map = [], space = false;
+      for (var i = 0; i < raw.length; i++) {
+        if (/\s/.test(raw[i])) { if (!space) { out += " "; map.push(i); } space = true; }
+        else { out += raw[i]; map.push(i); space = false; }
+      }
+      return { text: out, map: map };
+    };
+    var tail = function (a, b) { var n = 0; while (n < a.length && n < b.length && a[a.length - 1 - n] === b[b.length - 1 - n]) n++; return n; };
+    var head = function (a, b) { var n = 0; while (n < a.length && n < b.length && a[n] === b[n]) n++; return n; };
+    // The occurrence of the quote whose surroundings look most like the anchor's.
+    var locate = function (norm, anchor) {
+      var exact = squash(anchor.exact).trim();
+      if (!exact) return null;
+      var prefix = squash(anchor.prefix).trim(), suffix = squash(anchor.suffix).trim(), best = -1, bestScore = -1;
+      for (var at = norm.text.indexOf(exact); at !== -1; at = norm.text.indexOf(exact, at + 1)) {
+        var score = tail(norm.text.slice(0, at).trim(), prefix) + head(norm.text.slice(at + exact.length).trim(), suffix);
+        if (score > bestScore) { best = at; bestScore = score; }
+      }
+      return best < 0 ? null : { start: norm.map[best], end: norm.map[best + exact.length - 1] + 1 };
+    };
+    var wrap = function (start, end, thread) {
+      var pos = 0, last = null;
+      textNodes().forEach(function (node) {
+        var from = pos, to = pos + node.data.length;
+        pos = to;
+        if (to <= start || from >= end) return;
+        var s = Math.max(start, from) - from, e = Math.min(end, to) - from;
+        if (!node.data.slice(s, e).trim()) return;
+        var range = document.createRange();
+        range.setStart(node, s);
+        range.setEnd(node, e);
+        var mark = document.createElement("mark");
+        mark.className = "hl" + (thread.suggestion != null ? " cut" : "");
+        mark.dataset.thread = thread.id;
+        range.surroundContents(mark);
+        last = mark;
+      });
+      if (last && thread.suggestion) {
+        var ins = document.createElement("ins");
+        ins.className = "sugg";
+        ins.dataset.thread = thread.id;
+        ins.textContent = thread.suggestion;
+        last.after(ins);
+      }
+      return !!last;
+    };
+
+    var norm = normalize(textOf(textNodes()));
+    data.threads.forEach(function (thread) {
+      if (!thread.anchor || thread.anchor.type !== "quote") return;
+      var found = locate(norm, thread.anchor);
+      if (!found || !wrap(found.start, found.end, thread)) byId("thread-" + thread.id).classList.add("is-lost");
+    });
+
+    // Where a selection's end falls among the document's own characters.
+    var offsetOf = function (nodes, container, offset) {
+      var before = document.createRange(), total = 0;
+      before.selectNodeContents(doc);
+      before.setEnd(container, offset);
+      for (var i = 0; i < nodes.length; i++) {
+        if (nodes[i] === container) return total + offset;
+        if (before.comparePoint(nodes[i], nodes[i].data.length) > 0) return total;
+        total += nodes[i].data.length;
+      }
+      return total;
+    };
+    var timer;
+    document.addEventListener("selectionchange", function () {
+      clearTimeout(timer);
+      timer = setTimeout(function () {
+        var selection = window.getSelection();
+        if (!selection.rangeCount || selection.isCollapsed) return;
+        var range = selection.getRangeAt(0);
+        if (!doc.contains(range.startContainer) || !doc.contains(range.endContainer)) return;
+        var nodes = textNodes(), raw = textOf(nodes);
+        var start = offsetOf(nodes, range.startContainer, range.startOffset), end = offsetOf(nodes, range.endContainer, range.endOffset);
+        while (start < end && /\s/.test(raw[start])) start++;
+        while (end > start && /\s/.test(raw[end - 1])) end--;
+        if (end - start < 1 || end - start > <%= Artifacts::QUOTE_LIMIT %>) return;
+        var exact = raw.slice(start, end);
+        // A little of what is around it, to tell this occurrence from another.
+        pin({ type: "quote", exact: exact, prefix: squash(raw.slice(Math.max(0, start - 200), start)).slice(-60),
+              suffix: squash(raw.slice(end, end + 200)).slice(0, 60) }, exact);
+      }, 200);
+    });
+  }
+
+  // ---- a page: it tells us what was selected inside its sandbox --------------
+  var page = byId("page");
+  if (page) {
+    window.addEventListener("message", function (event) {
+      var said = event.data;
+      if (event.source !== page.contentWindow || !said || said.hob !== "selection" || typeof said.exact !== "string") return;
+      var exact = said.exact.trim().slice(0, <%= Artifacts::QUOTE_LIMIT %>);
+      if (!exact) return;
+      var around = function (text) { return String(text || "").replace(/\s+/g, " "); };
+      pin({ type: "quote", exact: exact, prefix: around(said.prefix).slice(-60), suffix: around(said.suffix).slice(0, 60) }, exact);
+    });
+  }
+
+  // ---- a picture: regions, as fractions of it --------------------------------
+  var stage = byId("stage");
+  if (stage) {
+    var place = function (box, r) {
+      box.style.left = r.x * 100 + "%"; box.style.top = r.y * 100 + "%";
+      box.style.width = r.w * 100 + "%"; box.style.height = r.h * 100 + "%";
+    };
+    data.threads.forEach(function (thread) {
+      if (!thread.anchor || thread.anchor.type !== "region") return;
+      var box = document.createElement("div"), label = document.createElement("b");
+      box.className = "box";
+      box.dataset.thread = thread.id;
+      label.textContent = thread.number;
+      box.appendChild(label);
+      place(box, thread.anchor);
+      stage.appendChild(box);
+    });
+    var origin = null, draft = null, region = null;
+    var at = function (event) {
+      var b = stage.getBoundingClientRect();
+      return { x: Math.min(1, Math.max(0, (event.clientX - b.left) / b.width)), y: Math.min(1, Math.max(0, (event.clientY - b.top) / b.height)) };
+    };
+    // A finger scrolls; a mouse or a pen draws.
+    stage.addEventListener("pointerdown", function (event) {
+      if (!form || event.pointerType === "touch" || event.button !== 0 || event.target.closest(".box:not(.draft)")) return;
+      event.preventDefault();
+      origin = at(event);
+      region = null;
+      if (!draft || !draft.isConnected) { draft = document.createElement("div"); draft.className = "box draft"; stage.appendChild(draft); }
+      place(draft, { x: origin.x, y: origin.y, w: 0, h: 0 });
+      stage.setPointerCapture(event.pointerId);
+    });
+    stage.addEventListener("pointermove", function (event) {
+      if (!origin) return;
+      var p = at(event);
+      region = { x: Math.min(origin.x, p.x), y: Math.min(origin.y, p.y), w: Math.abs(p.x - origin.x), h: Math.abs(p.y - origin.y) };
+      place(draft, region);
+    });
+    stage.addEventListener("pointerup", function () {
+      if (!origin) return;
+      origin = null;
+      if (!region || region.w < 0.01 || region.h < 0.01) { draft.remove(); return pin(null); }
+      var round = function (n) { return Math.round(n * 10000) / 10000; };
+      pin({ type: "region", x: round(region.x), y: round(region.y), w: round(region.w), h: round(region.h) }, "a region of the picture");
+      form.elements.body.focus();
+    });
+  }
+
+  // ---- a table: cells, rows and columns --------------------------------------
+  var table = byId("data");
+  if (table) {
+    data.threads.forEach(function (thread) {
+      var a = thread.anchor;
+      if (!a || a.type !== "cell") return;
+      table.querySelectorAll(a.row ? '[data-row="' + a.row + '"]' : "[data-col]").forEach(function (cell) {
+        if (a.column != null && cell.dataset.col !== a.column) return;
+        cell.classList.add("hl");
+        cell.dataset.thread = thread.id;
+      });
+    });
+    table.addEventListener("click", function (event) {
+      var cell = event.target.closest("[data-row], [data-col]");
+      if (!form || !cell || cell.dataset.thread) return;
+      var anchor = { type: "cell" };
+      if (cell.dataset.row) anchor.row = Number(cell.dataset.row);
+      if (cell.dataset.col != null) anchor.column = cell.dataset.col;
+      table.querySelectorAll(".picked").forEach(function (el) { el.classList.remove("picked"); });
+      cell.classList.add("picked");
+      pin(anchor, [anchor.row ? "row " + anchor.row : null, anchor.column].filter(function (part) { return part != null; }).join(" · "));
+      form.elements.body.focus();
+    });
+  }
+})();
+</script>

@@ -1,0 +1,42 @@
+<article class="thread" id="thread-<%= thread.id %>" data-thread="<%= thread.id %>">
+  <% anchor = thread.anchor %>
+  <% if anchor && anchor["type"] == "quote" %>
+    <% if thread.suggestion %>
+      <p class="redline" data-goto><del><%= anchor["exact"] %></del><% if thread.suggestion.present? %> → <ins><%= thread.suggestion %></ins><% else %> <span class="muted">(cut)</span><% end %></p>
+    <% else %>
+      <p class="quote" data-goto><%= anchor["exact"] %></p>
+    <% end %>
+    <p class="lost">These words are not in v<%= viewing %>.</p>
+  <% elsif anchor %>
+    <p class="quote" data-goto><% if number && anchor["type"] == "region" %><strong><%= number %></strong> · <% end %><%= anchor_label(anchor) %></p>
+  <% end %>
+  <div class="said">
+    <span class="who"><strong><%= remark_author(thread) %></strong> · <span title="<%= thread.created_at.utc.iso8601 %>"><%= time_ago_in_words(thread.created_at) %> ago</span><% if thread.version != viewing %> · on v<%= thread.version %><% end %></span>
+    <% if thread.body.present? %><div class="body"><%= thread.body %></div><% end %>
+  </div>
+  <% thread.replies.each do |reply| %>
+    <div class="said reply">
+      <span class="who"><strong><%= remark_author(reply) %></strong> · <span title="<%= reply.created_at.utc.iso8601 %>"><%= time_ago_in_words(reply.created_at) %> ago</span></span>
+      <div class="body"><%= reply.body %></div>
+    </div>
+  <% end %>
+  <% unless artifact.retracted? %>
+    <div class="row-actions">
+      <details style="flex: 1 1 100%">
+        <summary>Reply</summary>
+        <%= form_with url: admin_artifact_remarks_path(artifact) do |f| %>
+          <%= f.hidden_field :reply_to, value: thread.id %>
+          <%= f.hidden_field :version, value: viewing %>
+          <%= f.text_area :body, "aria-label": "Reply", style: "min-height: 44px; margin-top: 6px" %>
+          <div class="row-actions"><%= f.button "Reply" %></div>
+        <% end %>
+      </details>
+      <% if thread.resolved? %>
+        <span class="muted" style="font-size: 13px">resolved<% if thread.resolved_by %> by <%= thread.resolved_by.name %><% end %></span>
+        <%= button_to "Reopen", admin_resolve_artifact_remark_path(artifact, thread.id), params: { reopen: 1, version: viewing }, class: "link", form_class: "inline" %>
+      <% else %>
+        <%= button_to "Resolve", admin_resolve_artifact_remark_path(artifact, thread.id), params: { version: viewing }, form_class: "inline" %>
+      <% end %>
+    </div>
+  <% end %>
+</article>

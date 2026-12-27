@@ -1,0 +1,50 @@
+<h1>Artifacts</h1>
+<p class="muted">What the household's agents made for someone to read and answer (ARTIFACTS.md). The ones nobody has answered yet come first.</p>
+
+<section class="card">
+  <% if @artifacts.empty? %>
+    <p class="muted">Nothing yet. An agent publishes with <code>artifacts.publish</code>; your own assistant has it as the <code>artifacts_publish</code> tool.</p>
+  <% else %>
+    <div class="table-wrap">
+      <table>
+        <tr><th>Artifact</th><th>Kind</th><th>Review</th><th>Open</th><th>Made by</th><th>For</th><th>Realm</th><th>Changed</th></tr>
+        <% @artifacts.each do |a| %>
+          <tr>
+            <td style="white-space: normal"><%= link_to a.title, admin_artifact_path(a) %> <span class="muted">· v<%= a.version %></span></td>
+            <td><%= a.kind %></td>
+            <td><span class="tag<%= " bad" if a.status == "review" %>"><%= artifact_status(a) %></span></td>
+            <td><%= @open.fetch(a.id, 0).then { |n| n.zero? ? "—" : n } %></td>
+            <td><%= a.made_by.name %><% if a.surface && a.surface != a.made_by.name %> <span class="muted">via <%= a.surface %></span><% end %></td>
+            <td><%= a.reviewer&.name || "—" %></td>
+            <td><%= a.realm %></td>
+            <td><span title="<%= a.updated_at.utc.iso8601 %>"><%= time_ago_in_words(a.updated_at) %> ago</span></td>
+          </tr>
+        <% end %>
+      </table>
+    </div>
+  <% end %>
+</section>
+
+<% if @retracted.any? %>
+  <h1 style="margin-top: 32px">Taken away</h1>
+  <section class="card">
+    <p class="muted">No agent can read these. Restoring brings one back whole; purging removes it, its versions and its remarks for good.</p>
+    <table>
+      <% @retracted.each do |a| %>
+        <tr>
+          <td style="white-space: normal"><%= link_to a.title, admin_artifact_path(a) %> <span class="muted">· <%= a.kind %> · by <%= a.made_by.name %></span></td>
+          <td><span title="<%= a.retracted_at.utc.iso8601 %>"><%= time_ago_in_words(a.retracted_at) %> ago</span><% if a.retracted_by %> by <%= a.retracted_by.name %><% end %></td>
+          <td class="actions">
+            <%= button_to "Restore", admin_restore_artifact_path(a), form_class: "inline" %>
+            <%= button_to "Purge for good", admin_purge_artifact_path(a), class: "danger", form_class: "inline", data: { confirm: "Purge “#{a.title}” for good?" } %>
+          </td>
+        </tr>
+      <% end %>
+    </table>
+  </section>
+  <script>
+    document.querySelectorAll("button[data-confirm]").forEach(function (button) {
+      button.addEventListener("click", function (event) { if (!confirm(button.dataset.confirm)) event.preventDefault(); });
+    });
+  </script>
+<% end %>

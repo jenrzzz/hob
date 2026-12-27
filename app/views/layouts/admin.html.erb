@@ -86,6 +86,7 @@
         <%= link_to "Grants", admin_grants_path, class: ("current" if controller_name == "grants") %>
         <%= link_to "Gofer keys", admin_gofer_keys_path, class: ("current" if controller_name == "gofer_keys") %>
         <%= link_to "Herald keys", admin_herald_keys_path, class: ("current" if controller_name == "herald_keys") %>
+        <%= link_to admin_artifacts_path, class: ("current" if controller_name == "artifacts") do %>Artifacts<% if (unread = Artifact.live.where(status: "review").count).positive? %> <span class="badge"><%= unread %></span><% end %><% end %>
         <%= link_to "Records", admin_records_path, class: ("current" if controller_name == "records") %>
         <%= link_to "Metrics", admin_metrics_path, class: ("current" if controller_name == "metrics") %>
         <%= link_to "People", admin_people_path, class: ("current" if controller_name == "people") %>

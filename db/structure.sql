@@ -116,6 +116,103 @@ CREATE TABLE public.ar_internal_metadata (
 
 
 --
+-- Name: artifact_remarks; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.artifact_remarks (
+    id character varying NOT NULL,
+    artifact_id character varying NOT NULL,
+    version integer NOT NULL,
+    parent_id character varying,
+    author_id bigint NOT NULL,
+    surface character varying,
+    body text DEFAULT ''::text NOT NULL,
+    anchor jsonb,
+    suggestion text,
+    verdict character varying,
+    resolved_at timestamp(6) without time zone,
+    resolved_by_id bigint,
+    sentinel_request_id character varying,
+    seq bigint NOT NULL,
+    realm character varying NOT NULL,
+    created_at timestamp(6) without time zone NOT NULL
+);
+
+ALTER TABLE ONLY public.artifact_remarks FORCE ROW LEVEL SECURITY;
+
+
+--
+-- Name: artifact_remarks_seq_seq; Type: SEQUENCE; Schema: public; Owner: -
+--
+
+CREATE SEQUENCE public.artifact_remarks_seq_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1;
+
+
+--
+-- Name: artifact_remarks_seq_seq; Type: SEQUENCE OWNED BY; Schema: public; Owner: -
+--
+
+ALTER SEQUENCE public.artifact_remarks_seq_seq OWNED BY public.artifact_remarks.seq;
+
+
+--
+-- Name: artifact_versions; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.artifact_versions (
+    id character varying NOT NULL,
+    artifact_id character varying NOT NULL,
+    version integer NOT NULL,
+    media_type character varying NOT NULL,
+    filename character varying,
+    size integer NOT NULL,
+    digest character varying NOT NULL,
+    bytes bytea NOT NULL,
+    note text,
+    made_by_id bigint NOT NULL,
+    surface character varying,
+    sentinel_request_id character varying,
+    mission_id character varying,
+    realm character varying NOT NULL,
+    created_at timestamp(6) without time zone NOT NULL
+);
+
+ALTER TABLE ONLY public.artifact_versions FORCE ROW LEVEL SECURITY;
+
+
+--
+-- Name: artifacts; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.artifacts (
+    id character varying NOT NULL,
+    title character varying NOT NULL,
+    kind character varying NOT NULL,
+    description text,
+    version integer DEFAULT 0 NOT NULL,
+    status character varying DEFAULT 'review'::character varying NOT NULL,
+    made_by_id bigint NOT NULL,
+    surface character varying,
+    reviewer_id bigint,
+    decided_by_id bigint,
+    decided_at timestamp(6) without time zone,
+    links text[] DEFAULT '{}'::text[] NOT NULL,
+    retracted_at timestamp(6) without time zone,
+    retracted_by_id bigint,
+    realm character varying NOT NULL,
+    created_at timestamp(6) without time zone NOT NULL,
+    updated_at timestamp(6) without time zone NOT NULL
+);
+
+ALTER TABLE ONLY public.artifacts FORCE ROW LEVEL SECURITY;
+
+
+--
 -- Name: audio_clips; Type: TABLE; Schema: public; Owner: -
 --
 
@@ -2507,6 +2604,13 @@ ALTER TABLE ONLY public.api_keys ALTER COLUMN id SET DEFAULT nextval('public.api
 
 
 --
+-- Name: artifact_remarks seq; Type: DEFAULT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.artifact_remarks ALTER COLUMN seq SET DEFAULT nextval('public.artifact_remarks_seq_seq'::regclass);
+
+
+--
 -- Name: branches id; Type: DEFAULT; Schema: public; Owner: -
 --
 
@@ -2690,6 +2794,30 @@ ALTER TABLE ONLY public.api_keys
 
 ALTER TABLE ONLY public.ar_internal_metadata
     ADD CONSTRAINT ar_internal_metadata_pkey PRIMARY KEY (key);
+
+
+--
+-- Name: artifact_remarks artifact_remarks_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.artifact_remarks
+    ADD CONSTRAINT artifact_remarks_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: artifact_versions artifact_versions_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.artifact_versions
+    ADD CONSTRAINT artifact_versions_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: artifacts artifacts_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.artifacts
+    ADD CONSTRAINT artifacts_pkey PRIMARY KEY (id);
 
 
 --
@@ -3479,6 +3607,34 @@ CREATE INDEX index_api_keys_on_principal_id ON public.api_keys USING btree (prin
 --
 
 CREATE UNIQUE INDEX index_api_keys_on_token_digest ON public.api_keys USING btree (token_digest);
+
+
+--
+-- Name: index_artifact_remarks_on_artifact_id_and_seq; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_artifact_remarks_on_artifact_id_and_seq ON public.artifact_remarks USING btree (artifact_id, seq);
+
+
+--
+-- Name: index_artifact_remarks_on_parent_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_artifact_remarks_on_parent_id ON public.artifact_remarks USING btree (parent_id);
+
+
+--
+-- Name: index_artifact_versions_on_artifact_id_and_version; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX index_artifact_versions_on_artifact_id_and_version ON public.artifact_versions USING btree (artifact_id, version);
+
+
+--
+-- Name: index_artifacts_on_status_and_updated_at; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_artifacts_on_status_and_updated_at ON public.artifacts USING btree (status, updated_at);
 
 
 --
@@ -5097,6 +5253,14 @@ ALTER TABLE ONLY public.console_sessions
 
 
 --
+-- Name: artifacts fk_rails_0d9f4aa960; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.artifacts
+    ADD CONSTRAINT fk_rails_0d9f4aa960 FOREIGN KEY (reviewer_id) REFERENCES public.principals(id);
+
+
+--
 -- Name: plugins fk_rails_0ef226f090; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -5182,6 +5346,14 @@ ALTER TABLE ONLY public.schedules
 
 ALTER TABLE ONLY public.irc_seeds
     ADD CONSTRAINT fk_rails_23e84ce464 FOREIGN KEY (meant_for_id) REFERENCES public.principals(id);
+
+
+--
+-- Name: artifact_versions fk_rails_24489ca950; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.artifact_versions
+    ADD CONSTRAINT fk_rails_24489ca950 FOREIGN KEY (artifact_id) REFERENCES public.artifacts(id) ON DELETE CASCADE;
 
 
 --
@@ -5433,6 +5605,14 @@ ALTER TABLE ONLY public.record_versions
 
 
 --
+-- Name: artifact_versions fk_rails_5fbf62ea01; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.artifact_versions
+    ADD CONSTRAINT fk_rails_5fbf62ea01 FOREIGN KEY (made_by_id) REFERENCES public.principals(id);
+
+
+--
 -- Name: calendar_contributors fk_rails_609516a57a; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -5470,6 +5650,14 @@ ALTER TABLE ONLY public.people_notes
 
 ALTER TABLE ONLY public.person_handles
     ADD CONSTRAINT fk_rails_6bdcdcdd38 FOREIGN KEY (person_id) REFERENCES public.people(id);
+
+
+--
+-- Name: artifact_remarks fk_rails_6c4568904f; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.artifact_remarks
+    ADD CONSTRAINT fk_rails_6c4568904f FOREIGN KEY (author_id) REFERENCES public.principals(id);
 
 
 --
@@ -5609,6 +5797,14 @@ ALTER TABLE ONLY public.capabilities
 
 
 --
+-- Name: artifacts fk_rails_958af697a7; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.artifacts
+    ADD CONSTRAINT fk_rails_958af697a7 FOREIGN KEY (made_by_id) REFERENCES public.principals(id);
+
+
+--
 -- Name: metric_points fk_rails_97069ec29c; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -5622,6 +5818,14 @@ ALTER TABLE ONLY public.metric_points
 
 ALTER TABLE ONLY public.irc_lines
     ADD CONSTRAINT fk_rails_978c070ed2 FOREIGN KEY (sender_id) REFERENCES public.principals(id);
+
+
+--
+-- Name: artifact_remarks fk_rails_97c281a36a; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.artifact_remarks
+    ADD CONSTRAINT fk_rails_97c281a36a FOREIGN KEY (resolved_by_id) REFERENCES public.principals(id);
 
 
 --
@@ -5646,6 +5850,14 @@ ALTER TABLE ONLY public.daybook_entries
 
 ALTER TABLE ONLY public.ward_findings
     ADD CONSTRAINT fk_rails_9b38963c63 FOREIGN KEY (acknowledged_by_id) REFERENCES public.principals(id);
+
+
+--
+-- Name: artifact_remarks fk_rails_9ca359591e; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.artifact_remarks
+    ADD CONSTRAINT fk_rails_9ca359591e FOREIGN KEY (artifact_id) REFERENCES public.artifacts(id) ON DELETE CASCADE;
 
 
 --
@@ -5702,6 +5914,14 @@ ALTER TABLE ONLY public.intention_verdicts
 
 ALTER TABLE ONLY public.group_memberships
     ADD CONSTRAINT fk_rails_aa20139368 FOREIGN KEY (person_id) REFERENCES public.people(id);
+
+
+--
+-- Name: artifacts fk_rails_ab28b6202d; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.artifacts
+    ADD CONSTRAINT fk_rails_ab28b6202d FOREIGN KEY (retracted_by_id) REFERENCES public.principals(id);
 
 
 --
@@ -6081,6 +6301,14 @@ ALTER TABLE ONLY public.computers
 
 
 --
+-- Name: artifact_remarks fk_rails_f9035ae0b9; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.artifact_remarks
+    ADD CONSTRAINT fk_rails_f9035ae0b9 FOREIGN KEY (parent_id) REFERENCES public.artifact_remarks(id) ON DELETE CASCADE;
+
+
+--
 -- Name: ward_observations fk_rails_f90f44b0cd; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -6094,6 +6322,14 @@ ALTER TABLE ONLY public.ward_observations
 
 ALTER TABLE ONLY public.people_events
     ADD CONSTRAINT fk_rails_f9e37afc25 FOREIGN KEY (group_id) REFERENCES public.people_groups(id);
+
+
+--
+-- Name: artifacts fk_rails_fa2e846773; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.artifacts
+    ADD CONSTRAINT fk_rails_fa2e846773 FOREIGN KEY (decided_by_id) REFERENCES public.principals(id);
 
 
 --
@@ -6117,6 +6353,24 @@ ALTER TABLE ONLY public.daybook_settings
 --
 
 ALTER TABLE public.activity_spans ENABLE ROW LEVEL SECURITY;
+
+--
+-- Name: artifact_remarks; Type: ROW SECURITY; Schema: public; Owner: -
+--
+
+ALTER TABLE public.artifact_remarks ENABLE ROW LEVEL SECURITY;
+
+--
+-- Name: artifact_versions; Type: ROW SECURITY; Schema: public; Owner: -
+--
+
+ALTER TABLE public.artifact_versions ENABLE ROW LEVEL SECURITY;
+
+--
+-- Name: artifacts; Type: ROW SECURITY; Schema: public; Owner: -
+--
+
+ALTER TABLE public.artifacts ENABLE ROW LEVEL SECURITY;
 
 --
 -- Name: audio_clips; Type: ROW SECURITY; Schema: public; Owner: -
@@ -6401,6 +6655,33 @@ ALTER TABLE public.prompt_snapshots ENABLE ROW LEVEL SECURITY;
 CREATE POLICY realm_visibility ON public.activity_spans USING ((( SELECT realms.rank
    FROM public.realms
   WHERE ((realms.slug)::text = (activity_spans.realm)::text)) <= public.app_clearance_rank()));
+
+
+--
+-- Name: artifact_remarks realm_visibility; Type: POLICY; Schema: public; Owner: -
+--
+
+CREATE POLICY realm_visibility ON public.artifact_remarks USING ((( SELECT realms.rank
+   FROM public.realms
+  WHERE ((realms.slug)::text = (artifact_remarks.realm)::text)) <= public.app_clearance_rank()));
+
+
+--
+-- Name: artifact_versions realm_visibility; Type: POLICY; Schema: public; Owner: -
+--
+
+CREATE POLICY realm_visibility ON public.artifact_versions USING ((( SELECT realms.rank
+   FROM public.realms
+  WHERE ((realms.slug)::text = (artifact_versions.realm)::text)) <= public.app_clearance_rank()));
+
+
+--
+-- Name: artifacts realm_visibility; Type: POLICY; Schema: public; Owner: -
+--
+
+CREATE POLICY realm_visibility ON public.artifacts USING ((( SELECT realms.rank
+   FROM public.realms
+  WHERE ((realms.slug)::text = (artifacts.realm)::text)) <= public.app_clearance_rank()));
 
 
 --
@@ -6989,6 +7270,7 @@ ALTER TABLE public.usage_payloads ENABLE ROW LEVEL SECURITY;
 SET search_path TO "$user", public;
 
 INSERT INTO "schema_migrations" (version) VALUES
+('20261227000001'),
 ('20261226000002'),
 ('20261226000001'),
 ('20261225000005'),

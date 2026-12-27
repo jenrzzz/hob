@@ -149,7 +149,12 @@ module Sentinel
       "oidc_client_rotate" => "Sentinel::Native::OidcClientRotate",
       "oidc_groups" => "Sentinel::Native::OidcGroupsList",
       "oidc_group_create" => "Sentinel::Native::OidcGroupCreate",
-      "oidc_group_change" => "Sentinel::Native::OidcGroupChange"
+      "oidc_group_change" => "Sentinel::Native::OidcGroupChange",
+      "artifacts_publish" => "Sentinel::Native::ArtifactsPublish",
+      "artifacts_list" => "Sentinel::Native::ArtifactsList",
+      "artifacts_get" => "Sentinel::Native::ArtifactsGet",
+      "artifacts_remarks" => "Sentinel::Native::ArtifactsRemarks",
+      "artifacts_remark" => "Sentinel::Native::ArtifactsRemark"
     }.freeze
 
     # Images a handler hands back (KVM.md: a console's screen) ride under

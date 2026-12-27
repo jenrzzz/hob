@@ -13,33 +13,20 @@ module V1
   #   → 401 { error }       the signature does not verify, or no such installation
   #   → 403 { error }       it has never signed its manifest, or is quarantined
   #
-  # A ping that does not verify says nothing about the installation it names
-  # (anyone can send one), so it is logged and rate-limited by address and
-  # never touches the installation's row. The refresh itself verifies the
-  # manifest it reads, so an announcement only ever authorizes a fetch.
+  # A ping that does not verify never touches the installation it names
+  # (SignedByPlugin). The refresh itself verifies the manifest it reads, so
+  # an announcement only ever authorizes a fetch.
   class PluginAnnouncementsController < ApplicationController
-    skip_before_action :authenticate!, :gate_agents!
-    skip_around_action :with_clearance
+    include SignedByPlugin
+
     rate_limit to: 30, within: 1.minute
+    before_action :verify_plugin!
+    self.signed_context = PluginSignature::ANNOUNCE
 
     DEBOUNCE = 1.minute
 
     def create
-      namespace = request.headers["X-Hob-Installation"].to_s
-      plugin = Plugin.includes(:principal).find_by(namespace: namespace)
-      body = request.raw_post.to_s
-      key = plugin && PluginSignature.verify_announcement(request.headers["X-Hob-Signature"], keys: plugin.accepted_keys,
-                                                                                            namespace: namespace, body: body)
-      if key.nil?
-        Rails.logger.warn("plugins: an announcement for #{namespace.inspect} from #{request.remote_ip} did not verify")
-        return render json: { error: "signature does not verify" }, status: :unauthorized
-      end
-      return render json: { error: "#{namespace} is quarantined" }, status: :forbidden if plugin.quarantined?
-      unless plugin.signed?
-        return render json: { error: "#{namespace} has never signed its manifest: a person refreshes it" }, status: :forbidden
-      end
-
-      queue_refresh(plugin)
+      queue_refresh(@plugin)
       render json: { queued: true }, status: :accepted
     end
 

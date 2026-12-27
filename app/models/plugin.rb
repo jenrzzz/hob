@@ -25,7 +25,8 @@
 #              on a person's behalf, a personal installation is not offered
 #              to agents at all: only its owner reaches it.
 #   key        hob-minted, handed to the plugin as HOB_PLUGIN_KEY: it signs
-#              the plugin's manifest and its announcements (PluginSignature).
+#              the plugin's manifest, its announcements and its news for
+#              agents (PluginSignature, SurfaceMessages).
 #              Once a signed manifest has verified (signed_since), an
 #              unsigned one is refused, and the plugin may ask hob to
 #              refresh it (POST /v1/plugins/announce). One that has never
@@ -38,6 +39,8 @@ class Plugin < ApplicationRecord
   belongs_to :principal
   belongs_to :owner, class_name: "Principal", optional: true
   has_many :capabilities, dependent: :restrict_with_exception
+  # The agents a person has let it leave news for (SurfaceMessages).
+  has_many :correspondents, class_name: "SurfaceCorrespondent", dependent: :destroy
 
   attr_readonly :namespace, :plugin_type
 

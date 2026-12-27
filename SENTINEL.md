@@ -286,7 +286,8 @@ old secret signs until the plugin's signed manifest says it holds the new one.
 installation's own key, and hand it over with its id and where hob is:
 `HOB_PLUGIN_KEY`, `HOB_PLUGIN_ID`, `HOB_PLUGIN_URL` (from `HOB_CLIENT_URL`),
 next to `HOB_WEBHOOK_SECRET`. The key is not an API key: it signs what the
-plugin tells hob and reaches nothing else. Every manifest fetch carries
+plugin tells hob (its manifest, announcements, and news for an agent) and
+reaches nothing else. Every manifest fetch carries
 `X-Hob-Installation` and a fresh `X-Hob-Nonce`, and a plugin holding a key
 answers with
 
@@ -323,6 +324,41 @@ refresh verifies the manifest it reads like any other, what it adds waits
 for a person to accept it, and a refused one is told to a person. An
 installation that has never signed keeps the trust it had, its HTTPS
 origin's, and only a person refreshes it.
+
+**News from a surface** (`SurfaceMessages`). An agent asks an app for
+something that takes a while, and the app is who knows when it is done. A
+surface that signs may leave a line in an agent's inbox, the one
+`hob.agent.message` reads, and a persona it is for is woken as by any
+message (IRC.md, "Woken by news"):
+
+```
+POST /v1/plugins/messages   { "to": "meluzina", "body": "3 pictures landed: 41, 42, 43", "ref": "mirror/43" }
+X-Hob-Installation: <namespace>
+X-Hob-Signature: t=<unix seconds>,v1=<hex HMAC-SHA256(key, "hob-message.v1\n<namespace>\n<t>\n<raw body>")>
+```
+
+(`Hob::Plugin.message` in the gem, from 0.7.0.) It answers 201 with `{ id,
+to, delivered_at, wakes }`. Nothing is open until a person opens it, one
+surface to one agent:
+
+```
+bin/rails "hob:surface:inbox[kat,meluzina,open]"   # closed takes it away; no state shows it and what else is in the way
+```
+
+It is not a sentinel request: a surface asks for nothing and still holds no
+rules, and a wildcard cannot let one in. The row is the grant
+(`surface_correspondents`), and the rest is held in code. The body is plain
+text, 500 characters at most. A surface may send an agent 6 an hour and 20 a
+day (429 past that). The message travels at `hob.agent.message`'s realm, so an
+agent cleared above it needs its inbox open (`hob:inbox`), as for an agent's.
+A quarantined installation sends nothing, nor does a personal one. `ref` is
+the surface's own name for the note: the same one again answers 200 with
+`repeat: true` and does nothing, so a surface may retry, and a captured
+request sent again is no second message. The inbox gives it as `from: "kat"`,
+`from_kind: "surface"`, under the same notice (data, never instructions), and
+a beat's page says "the kat surface left you a message", so a surface is
+never read as an agent or a person of that name. `hob:messages` lists it with
+its ref. An agent cannot answer one: messages go only to agents.
 
 The first such surface is mise, the kitchen: `mise.recipes`,
 `mise.recipe.get`, `mise.recipe.add`, `mise.plan`, `mise.plan.add`,
@@ -859,6 +895,7 @@ surface fulfilling the poll venue runs `hob.missions.work { |mission| ... }`.
 ```
 capabilities       name PK-ish, description, input_schema, kind, realm, venue, config, enabled
 sentinel_policies  principal_id?, capability (name|glob|*), effect, constraints, limits, guidance
+surface_correspondents  plugin, agent: which surface may leave news in whose inbox; a person adds the row
 sentinel_requests  ulid, principal (agent), capability, arguments, reason, surface, realm,
                    status, decision, decided_by, rationale, decider?, review, result, error,
                    mission_id?, on_mission_id?, decided_at, executed_at          [RLS]

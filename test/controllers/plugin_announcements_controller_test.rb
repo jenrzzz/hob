@@ -12,7 +12,7 @@ class PluginAnnouncementsControllerTest < ActionDispatch::IntegrationTest
   end
 
   def announce(namespace: "mise", key: @plugin.key, body: "{}", timestamp: Time.now.to_i, signature: nil)
-    signature ||= PluginSignature.sign_announcement(key: key, namespace: namespace, body: body, timestamp: timestamp)
+    signature ||= PluginSignature.sign_request(context: PluginSignature::ANNOUNCE, key: key, namespace: namespace, body: body, timestamp: timestamp)
     post "/v1/plugins/announce", params: body,
          headers: { "Content-Type" => "application/json", "X-Hob-Installation" => namespace, "X-Hob-Signature" => signature }
   end
@@ -57,7 +57,7 @@ class PluginAnnouncementsControllerTest < ActionDispatch::IntegrationTest
   end
 
   test "the body is signed: changing it after signing fails" do
-    signature = PluginSignature.sign_announcement(key: @plugin.key, namespace: "mise", body: "{}")
+    signature = PluginSignature.sign_request(context: PluginSignature::ANNOUNCE, key: @plugin.key, namespace: "mise", body: "{}")
     announce(body: '{"x":1}', signature: signature)
     assert_response :unauthorized
   end

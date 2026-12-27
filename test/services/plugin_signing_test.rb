@@ -261,7 +261,12 @@ class PluginSigningTest < ActiveSupport::TestCase
     assert_nil PluginSignature.verify_manifest(header, keys: [ "key" ], namespace: "mise", nonce: "n2", body: "{}")
 
     ping = Hob::Plugin.sign_announcement(body: "{}", key: "key", installation: "mise")
-    assert_equal "key", PluginSignature.verify_announcement(ping, keys: [ "key" ], namespace: "mise", body: "{}")
-    assert_nil PluginSignature.verify_announcement(ping, keys: [ "key" ], namespace: "parboil", body: "{}")
+    assert_equal "key", PluginSignature.verify_request(ping, context: PluginSignature::ANNOUNCE, keys: [ "key" ], namespace: "mise", body: "{}")
+    assert_nil PluginSignature.verify_request(ping, context: PluginSignature::ANNOUNCE, keys: [ "key" ], namespace: "parboil", body: "{}")
+
+    news = Hob::Plugin.sign_message(body: "{}", key: "key", installation: "kat")
+    signed = { keys: [ "key" ], namespace: "kat", body: "{}" }
+    assert_equal "key", PluginSignature.verify_request(news, context: PluginSignature::MESSAGE, **signed)
+    assert_nil PluginSignature.verify_request(news, context: PluginSignature::ANNOUNCE, **signed)
   end
 end

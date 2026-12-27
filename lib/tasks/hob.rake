@@ -79,13 +79,13 @@ namespace :hob do
          "#{agent.accepts_lower_messages? ? 'accepts' : 'refuses'} messages from agents below its clearance"
   end
 
-  desc "List agent-to-agent messages (hob.agent.message), newest first, for a person to audit: bin/rails \"hob:messages[50]\""
+  desc "List messages to agents, from agents (hob.agent.message) and surfaces (hob:surface:inbox), newest first, for a person to audit: bin/rails \"hob:messages[50]\""
   task :messages, [ :limit ] => :environment do |_task, args|
     rows = AgentMessage.newest_first.limit((args[:limit].presence || 50).to_i).includes(:sender, :recipient)
     puts "no agent messages" if rows.empty?
     rows.each do |m|
-      puts "#{m.id}  #{m.created_at.utc.iso8601}  #{m.sender.name} → #{m.recipient.name}  " \
-           "#{m.read? ? "read #{m.read_at.utc.iso8601}" : 'unread'}  sentinel/#{m.sentinel_request_id}"
+      puts "#{m.id}  #{m.created_at.utc.iso8601}  #{m.from_in_words} → #{m.recipient.name}  " \
+           "#{m.read? ? "read #{m.read_at.utc.iso8601}" : 'unread'}  #{m.from_surface? ? "ref #{m.ref}" : "sentinel/#{m.sentinel_request_id}"}"
       puts "  #{m.body}"
     end
   end
@@ -586,6 +586,37 @@ namespace :hob do
 
       plugin.release!
       puts "#{plugin.namespace} released"
+    end
+
+    desc "Let a surface leave news in an agent's inbox, or stop it (SENTINEL.md, \"News from a surface\"): " \
+         "bin/rails \"hob:surface:inbox[kat,meluzina,open]\"; open|closed; no state shows it; no agent lists the surface's"
+    task :inbox, [ :surface, :agent, :state ] => :environment do |_task, args|
+      plugin = Plugin.find_by(namespace: args[:surface].to_s) || abort("no surface #{args[:surface].inspect} is registered")
+      if args[:agent].blank?
+        names = plugin.correspondents.joins(:agent).pluck("principals.name").sort
+        puts names.any? ? names.join("\n") : "#{plugin.namespace} may message nobody"
+        next
+      end
+
+      agent = Principal.agents.find_by(name: args[:agent]) || abort("no agent #{args[:agent].inspect} is registered")
+      case args[:state]
+      when "open" then plugin.correspondents.find_or_create_by!(agent: agent)
+      when "closed" then plugin.correspondents.where(agent: agent).destroy_all
+      when nil, "" then nil
+      else abort "state must be open or closed, got #{args[:state].inspect}"
+      end
+      open = plugin.correspondents.exists?(agent: agent)
+      puts "#{plugin.namespace} #{open ? 'may' : 'may not'} message #{agent.name}"
+      next unless open
+
+      tier = Capability.find_by(name: SurfaceMessages::CAPABILITY)&.realm
+      if (problem = plugin.unavailable_to(agent))
+        puts "but it cannot now: #{problem}"
+      elsif !plugin.signed?
+        puts "but it cannot until it signs its manifest"
+      elsif tier && !agent.takes_messages_from?(tier)
+        puts "but #{agent.name} is cleared above #{tier} and takes no messages from it: bin/rails \"hob:inbox[#{agent.name},open]\""
+      end
     end
 
     desc "List the registered surfaces (plugin installations): bin/rails hob:surface:list"

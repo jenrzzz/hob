@@ -457,6 +457,35 @@ class PersonaLifeWakeTest < ActiveSupport::TestCase
     assert_equal 1, @twi.wake["woken"].size, "counted toward her day"
   end
 
+  test "a surface's news wakes her as a message does, named as the surface" do
+    messaging!
+    kat = Plugin.install!(namespace: "kat", plugin_type: "kat", base_url: "https://kat.test")
+    kat.correspondents.create!(agent: @twilight)
+    tell = lambda do |ref|
+      # As the door calls it: no person, and no clearance of its own.
+      Current.principal = nil
+      ActiveRecord::Base.connection.execute("RESET app.clearance")
+      SurfaceMessages.deliver!(plugin: kat, to: "twilight", body: "3 pictures landed", ref: ref)
+    end
+    assert tell.call("mirror/3").wakes
+    assert woken?(@twi)
+    refute tell.call("mirror/3").wakes, "the same news"
+    assert tell.call("mirror/4").wakes
+    assert_equal 1, wake_jobs.size, "joined"
+
+    @fake.call_tools([ { id: "m1", name: "hob_agent_message", arguments: { action: "inbox" } } ])
+    @fake.reply("")
+    drain!
+    text = @fake.calls.first.messages.last["content"].to_s
+    assert_match(/the kat surface left you a message\. hob_agent_message with action inbox/, text)
+    refute_match(/pictures landed/, text)
+    assert_empty AgentMessage.to(@twilight).unread
+
+    @twi.update!(life: LIFE.except("wakes"))
+    refute tell.call("mirror/5").wakes
+    assert_equal 1, AgentMessage.to(@twilight).unread.count, "kept all the same"
+  end
+
   test "a message she read first is no wake, and one to an agent who cannot be woken only waits" do
     messaging!
     message!("ready")

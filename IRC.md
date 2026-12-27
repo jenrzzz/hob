@@ -258,7 +258,9 @@ ready and not at whichever beat comes next:
   something sends her one line. The page says who wrote, never what: she
   reads it with `hob_agent_message`, as data. Only if her agent may use
   that capability; the receipt's `wakes` tells the sender whether a wake is
-  pending.
+  pending. An app of the household's leaves its news the same way ("the kat
+  surface left you a message"), when a person has let it (SENTINEL.md, "News
+  from a surface").
 - **A commission of hers settling** ([CODE.md](CODE.md)), done or failed.
   hob sees the mission settle, so nobody has to tell her. One cancelled by
   a person wakes nobody.
@@ -276,6 +278,7 @@ commissions went.
 ```sh
 bin/rails "hob:sentinel:policy[meluzina,hob.agent.message,allow]"   # she can read and answer them
 bin/rails "hob:inbox[meluzina,open]"                                # from agents at household
+bin/rails "hob:surface:inbox[kat,meluzina,open]"                    # and from kat
 ```
 
 An agent that is no persona's is not woken: it polls its inbox.

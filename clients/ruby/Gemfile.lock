@@ -1,7 +1,7 @@
 PATH
   remote: .
   specs:
-    hob (0.5.0)
+    hob (0.7.0)
 
 GEM
   remote: https://rubygems.org/
@@ -24,7 +24,7 @@ DEPENDENCIES
 
 CHECKSUMS
   drb (2.2.3)
-  hob (0.5.0)
+  hob (0.7.0)
   minitest (6.0.6)
   prism (1.9.0)
   rake (13.4.2)

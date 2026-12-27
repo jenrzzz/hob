@@ -36,4 +36,36 @@ class PluginTest < Minitest::Test
     assert_match(/401/, error.message)
     assert_raises(Hob::Plugin::Error) { Hob::Plugin.announce(url: nil, key: KEY, installation: "mise") }
   end
+
+  def test_a_message_is_posted_signed_under_its_own_context
+    sent = nil
+    transport = lambda do |url, body, headers, _timeout|
+      sent = [ url, body, headers ]
+      [ "201", '{"id":"01A","to":"meluzina","wakes":true}' ]
+    end
+    receipt = tell(transport)
+    assert_equal({ "id" => "01A", "to" => "meluzina", "wakes" => true }, receipt)
+
+    url, body, headers = sent
+    assert_equal "https://hob.test/v1/plugins/messages", url
+    assert_equal({ "to" => "meluzina", "body" => "3 landed", "ref" => "mirror/3" }, JSON.parse(body))
+    t = headers["X-Hob-Signature"][/\At=(\d+)/, 1]
+    expected = OpenSSL::HMAC.hexdigest("SHA256", KEY, [ "hob-message.v1", "kat", t, body ].join("\n"))
+    assert_equal "t=#{t},v1=#{expected}", headers["X-Hob-Signature"]
+  end
+
+  def test_a_message_hob_refuses_is_told_apart_from_one_to_try_again
+    refused = assert_raises(Hob::Plugin::Error) { tell(->(*) { [ "403", '{"error":"nobody has let kat"}' ] }) }
+    refute_kind_of Hob::Plugin::Unavailable, refused
+    assert_match(/nobody has let kat/, refused.message)
+    assert_raises(Hob::Plugin::Unavailable) { tell(->(*) { [ "502", "bad gateway" ] }) }
+    # A closed port: nothing listens on the discard port here.
+    assert_raises(Hob::Plugin::Unavailable) { tell(nil, url: "http://127.0.0.1:9") }
+  end
+
+  private
+
+  def tell(transport, url: "https://hob.test/")
+    Hob::Plugin.message(to: "meluzina", body: "3 landed", ref: "mirror/3", url: url, key: KEY, installation: "kat", transport: transport)
+  end
 end

@@ -1,6 +1,6 @@
 # A beat of a persona's life soon after her agent was spoken to on hob's
-# IRC (PersonaLife::Wake, IRC.md, "Woken"). Queued by the line that named
-# her; it runs her one pending wake, waits out her gap, or drops it. It
+# IRC, sent a message, or had a commission settle (PersonaLife::Wake,
+# IRC.md, "Woken"). Queued by whatever woke her; it runs her one pending wake, waits out her gap, or drops it. It
 # never runs beside another beat of hers (PersonaLife#exclusively).
 class PersonaWakeJob < ApplicationJob
   queue_as :default

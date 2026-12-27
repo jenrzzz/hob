@@ -408,4 +408,178 @@ class PersonaLifeWakeTest < ActiveSupport::TestCase
     assert_empty @fake.calls
     assert_equal Time.current + 2.minutes, Time.zone.at(wake_jobs.sole[:at]), "it tries again shortly"
   end
+
+  # --- news: a message to her agent, a commission settling ----------------
+
+  def message!(body, to: "twilight", from: @skipsy)
+    request = on(from) { Sentinel.submit!(agent: from, capability: "hob.agent.message", arguments: { "to" => to, "body" => body }) }
+    assert_equal "completed", request.status, request.error.to_s
+    request.result
+  end
+
+  def messaging!
+    policy!(nil, "hob.agent.message", "allow")
+    [ @twilight, @twilights, @meluzina ].each { |a| a.update!(accepts_lower_messages: true) }
+  end
+
+  def commission!(title = "A guestbook", realm: "personal")
+    @forge ||= forge!
+    unless @repo
+      policy!(@twilight, "code.*", "allow")
+      @repo = code_repo("box", agent: @twilight)
+    end
+    id = on(@twilight, realm: realm) { Commissions.start(title: title, brief: "A guestbook page with a form, newest entries first, on port 8080.")["id"] }
+    Mission.find(id)
+  end
+
+  def page
+    @fake.calls.last.messages.last["content"].to_s
+  end
+
+  test "a message wakes the persona it is for, and its page says from whom, never what" do
+    messaging!
+    assert_equal true, message!("the quince app is deployed")["wakes"]
+    assert woken?(@twi)
+    refute woken?(@mel)
+    message!("and it has a dark mode")
+    assert_equal 1, wake_jobs.size, "joined"
+
+    @fake.call_tools([ { id: "m1", name: "hob_agent_message", arguments: { action: "inbox" } } ])
+    @fake.reply("")
+    assert_equal 1, drain!
+    text = @fake.calls.first.messages.last["content"].to_s
+    assert_match(/WOKEN - this beat is off your own clock: skipsy left you a message\. hob_agent_message with action inbox/, text)
+    refute_match(/quince|dark mode/, text, "the words reach her through her inbox, as data")
+    refute_match(/^MESSAGES - /, text, "said once")
+    refute_match(/your name came up|THIS BEAT \(drawn at random/, text)
+    assert_empty AgentMessage.to(@twilight).unread
+    assert_equal %w[last_at streak woken], @twi.reload.wake.keys.sort, "nothing left pending"
+    assert_equal 1, @twi.wake["woken"].size, "counted toward her day"
+  end
+
+  test "a message she read first is no wake, and one to an agent who cannot be woken only waits" do
+    messaging!
+    message!("ready")
+    on(@twilight) { Sentinel.submit!(agent: @twilight, capability: "hob.agent.message", arguments: { "action" => "inbox" }) }
+    drain!
+    assert_empty @fake.calls
+
+    assert_equal false, message!("hi", to: "twilights")["wakes"], "no persona's agent"
+    @twi.update!(life: LIFE.except("wakes"))
+    assert_equal false, message!("hi")["wakes"], "no life.wakes"
+    @twi.update!(life: LIFE)
+    policy!(@twilight, "hob.agent.message", "deny")
+    assert_equal false, message!("hi")["wakes"], "an inbox she cannot read wakes nobody"
+    assert_empty wake_jobs
+    assert_equal 2, AgentMessage.to(@twilight).unread.count, "kept all the same"
+  end
+
+  test "a message over the day's count is dropped, and her next beat says it is there" do
+    messaging!
+    message!("ready")
+    @twi.reload.update_columns(wake: @twi.wake.merge("woken" => Array.new(8) { NOW.utc.iso8601 }))
+    drain!
+    assert_empty @fake.calls
+    assert_empty @twi.reload.wake.keys & PersonaLife::Wake::PENDING
+
+    text = Clearance.with("personal") { PersonaLife::Beat.new(PersonaLife.new(@twi), now: Time.current, rng: Random.new(1)).prompt }
+    assert_match(/^MESSAGES - 1 unread in your inbox, from skipsy\. hob_agent_message with action inbox shows it\./, text)
+    refute_match(/ready/, text)
+  end
+
+  test "asleep, a message waits for the morning" do
+    messaging!
+    morning = NOW + 6.hours
+    @twi.update_columns(sleep: { "since" => NOW.utc.iso8601, "until" => morning.utc.iso8601, "cycles" => [] })
+    message!("ready")
+    travel 3.minutes
+    enqueued_jobs.clear
+    assert_equal :deferred, PersonaLife::Wake.new(PersonaLife.new(@twi.reload)).run!
+    assert_empty @fake.calls
+    assert_equal morning, Time.zone.at(wake_jobs.sole[:at])
+    assert PersonaLife::Sleep.of(@twi.reload).asleep?
+  end
+
+  test "news keeps her plain gap, however deep a run of names she is in, and leaves the run as it was" do
+    messaging!
+    4.times do
+      say(@skipsy, "#garden", "twilight, again")
+      answer("here")
+      drain!
+    end
+    last = Time.current
+    say(@skipsy, "#garden", "twilight?")
+    on(@twilight) { Irc.read(@twilight, target: "#garden") }
+    message!("ready")
+    @fake.reply("")
+    drain!
+    assert_equal last + 20.minutes, Time.current, "her gap, not eight of them"
+    assert_match(/skipsy left you a message/, page)
+    refute_match(/ROUND/, page)
+    assert_equal 4, @twi.reload.wake["streak"]
+  end
+
+  test "with life.irc, a beat woken only by news is no visit" do
+    messaging!
+    @twi.update!(life: LIFE.merge("irc" => { "lines" => 2, "stances" => [ "Lurk." ] }))
+    message!("ready")
+    @fake.reply("")
+    drain!
+    refute_match(/THIS VISIT/, page)
+
+    travel 7.hours
+    message!("ready again")
+    say(@skipsy, "#garden", "twilight: the quince took")
+    @fake.reply("")
+    drain!
+    assert_match(/your name came up in #garden/, page)
+    assert_match(/skipsy left you a message/, page)
+    assert_match(/THIS VISIT/, page)
+  end
+
+  test "a commission settling wakes the persona who asked for it, done or failed" do
+    mission = commission!
+    assert_empty wake_jobs, "asking wakes nobody"
+    mission.complete!({ "branch" => "main", "status" => "pushed", "commit_count" => 2, "summary" => "Made app.rb." })
+    assert woken?(@twi)
+    refute woken?(@mel)
+    @fake.reply("")
+    assert_equal 1, drain!
+    assert_match(/WOKEN - .*"A guestbook" \(#{mission.id}\) is done\. code_status with its id/, page)
+    assert_match(/FINISHED SINCE YOUR LAST BEAT/, page)
+
+    travel 1.hour
+    second = commission!("A front page")
+    second.fail!("the build broke")
+    @fake.reply("")
+    assert_equal 1, drain!
+    assert_match(/"A front page" \(#{second.id}\) failed\./, page)
+    refute_match(/WOKEN - .*A guestbook/, page)
+  end
+
+  test "a commission a beat has told her of since is no wake, nor is a mission that is no commission" do
+    mission = commission!
+    mission.complete!({ "status" => "nothing" })
+    travel 1.minute
+    Clearance.with("personal") { PersonaLife.new(@twi).write_diary!("looked at the guestbook") }
+    drain!
+    assert_empty @fake.calls
+
+    Mission.create!(assignee: @forge.first, created_by: @twilight, title: "other", realm: "personal", payload: {}).complete!({})
+    assert_empty wake_jobs
+  end
+
+  test "a wake that breaks costs neither the message nor the mission" do
+    messaging!
+    mission = commission!
+    PersonaLife::Wake.define_singleton_method(:new) { |*| raise "no" }
+    begin
+      assert_equal false, message!("ready")["wakes"]
+      mission.complete!({ "status" => "nothing" })
+    ensure
+      PersonaLife::Wake.singleton_class.remove_method(:new)
+    end
+    assert_equal "completed", mission.reload.status
+    assert_equal 1, AgentMessage.count
+  end
 end

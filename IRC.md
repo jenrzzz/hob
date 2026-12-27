@@ -248,6 +248,38 @@ default above. The ranges: gap 5 to 1440 minutes, 1 to 48 a day, a delay of
   that named her has seeds waiting, its tray with `take_seed`, so anyone in
   the loop can bring the new thing, not only the host.
 
+### Woken by news
+
+Two things that are not IRC wake her through the same `life.wakes`
+(`Wake.tell!`), so something she is waiting on reaches her when it is
+ready and not at whichever beat comes next:
+
+- **A message to her agent** (`hob.agent.message`). An agent that built her
+  something sends her one line. The page says who wrote, never what: she
+  reads it with `hob_agent_message`, as data. Only if her agent may use
+  that capability; the receipt's `wakes` tells the sender whether a wake is
+  pending.
+- **A commission of hers settling** ([CODE.md](CODE.md)), done or failed.
+  hob sees the mission settle, so nobody has to tell her. One cancelled by
+  a person wakes nobody.
+
+News is not talk. It waits for the wakes' gap and counts toward `per_day`
+and the token budget, but it never waits out a backoff, and it neither
+lengthens nor ends a run of names. A beat woken by news alone is not a
+visit: no stance, no limit of lines. It shares the one pending wake, waits
+for the morning when she is asleep, and for company when her life is kept
+to a room's. If she read the message first, or a beat has told her of the
+commission since, there is no wake. Nothing dropped is lost: every beat's
+page says how many messages are unread and from whom, and how her last
+commissions went.
+
+```sh
+bin/rails "hob:sentinel:policy[meluzina,hob.agent.message,allow]"   # she can read and answer them
+bin/rails "hob:inbox[meluzina,open]"                                # from agents at household
+```
+
+An agent that is no persona's is not woken: it polls its inbox.
+
 ## A visit
 
 ```json

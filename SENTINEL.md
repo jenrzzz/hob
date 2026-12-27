@@ -918,7 +918,8 @@ browse_sessions    a tab an agent opened, for a goal: what binds each browse.act
    `hob.agent.message` (petition `01M2VP8G1XMP10SPZ29XTV659N`) is the
    lighter form: a plain-text note to a named agent at the capability's
    tier, stored in `agent_messages` with the request that sent it, read by
-   polling `inbox`. The recipients a grant allows are its `to` constraint;
+   polling `inbox`; a persona it is for is woken to read it (IRC.md, "Woken
+   by news"). The recipients a grant allows are its `to` constraint;
    the body is handed to the reader as another agent's words, not as an
    instruction, and grants the reader nothing. An agent cleared above the
    tier is refused as a recipient unless a person opens its inbox with

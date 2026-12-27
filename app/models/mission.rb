@@ -91,6 +91,7 @@ class Mission < ApplicationRecord
     sentinel_request&.finish!(result)
     petition&.then { |p| Sentinel::Steward.built!(p, result) }
     report!((result.is_a?(Hash) && result["summary"].presence) || "done")
+    PersonaLife::Wake.finished(self)
   end
 
   def fail!(message)
@@ -98,6 +99,7 @@ class Mission < ApplicationRecord
     sentinel_request&.fail!("mission #{id} failed: #{message}")
     petition&.then { |p| Sentinel::Steward.build_failed!(p, message) }
     report!(error)
+    PersonaLife::Wake.finished(self)
   end
 
   def cancel!

@@ -85,18 +85,18 @@ class PersonaLife
       @wake&.key?(:pulse) || false
     end
 
-    # A visit: woken by a name, not to host.
+    # A visit: woken by a name on IRC, not to host, nor only by news
+    # (a message, a commission).
     def visit?
-      on? && @wake.present? && !hosting?
+      on? && @wake.present? && @wake[:calls].present? && !hosting?
     end
 
     # How many lines this beat may say on IRC; nil is no limit of hers.
     def lines
       return @lines if defined?(@lines)
 
-      @lines = if !on? || @wake.nil? then nil
-      elsif hosting? then HOSTING_LINES
-      else 1 + @rng.rand((@config["lines"] || DEFAULT_LINES).to_i)
+      @lines = if on? && hosting? then HOSTING_LINES
+      elsif visit? then 1 + @rng.rand((@config["lines"] || DEFAULT_LINES).to_i)
       end
     end
 

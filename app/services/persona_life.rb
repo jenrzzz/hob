@@ -17,7 +17,8 @@
 #                                                  cooldown, or whenever she has one (hers to judge)
 #     "home" => <conversation id>,       where whispers land; set at the box (hob:persona:home)
 #     "wakes" => { "gap_minutes" => 20, "per_day" => 8, "delay_minutes" => 3 },  a beat soon after
-#                                        her agent is named or written to on IRC (PersonaLife::Wake)
+#                                        her agent is named or written to on IRC, is sent a
+#                                        message, or has a commission settle (PersonaLife::Wake)
 #     "budget" => { "tokens_per_day" => 200_000 },  what her life may spend in a day before her
 #                                        wakes and her IRC lines stop (PersonaLife::Budget)
 #     "irc" => { "lines" => 3, "sheet" => "..." },  how she is on IRC: a woken beat is a visit, a

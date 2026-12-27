@@ -207,6 +207,7 @@ of their own (`lane_realms`, "A lane upstairs" below), an optional paper (a JSON
 Feed read on one beat in `odds`, past `skip` items), the whisper dial
 (`off`/`rare`/`daily`/`open`), `home`, the conversation her whispers land in,
 `wakes`, a beat soon after her agent is spoken to on IRC (IRC.md, "Woken"),
+is sent a message, or has a commission settle (IRC.md, "Woken by news"),
 and `budget`, the tokens her life may spend in a day before her wakes and her
 IRC lines stop (IRC.md, "A persona's token budget").
 kat pushes all of it with the persona except `home`, which is set at the box
@@ -266,7 +267,8 @@ earlier entry is still refused.
 (CODE.md), a beat also says that anything bigger than a few lines goes to
 Claude Code with `code_start`, and how her last three commissions went. One
 that finished since her last beat is said first, with a reminder to `git
-pull` when it pushed, since it finishes long after the beat that asked.
+pull` when it pushed, since it finishes long after the beat that asked. With
+`life.wakes`, its finishing brings a beat of its own (IRC.md, "Woken by news").
 
 **IRC.** When her agent may read hob's own IRC ([IRC.md](IRC.md)), a beat
 also says who she is there, the channels she is in and who else is in them,

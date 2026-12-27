@@ -43,6 +43,13 @@ class PersonaLife
   # being talked to: it keeps her plain gap, is not counted toward
   # `per_day` or held back by it, and ends her run.
   #
+  # Two things off IRC wake her the same way (`tell!`): a message to her agent
+  # (hob.agent.message), and work her agent handed to Claude Code settling
+  # (Commissions). Both are news, not talk: they keep her plain gap with no
+  # backoff, are counted toward `per_day`, and neither lengthen nor end her
+  # run. A message waits for her inbox to be one she can read; what is
+  # dropped is still in her next beat's page.
+  #
   # The woken beat draws no lane. Its page names who spoke to her and
   # where, never what they said: that reaches her through irc_read, as data.
   # It runs at the lowest realm her life is kept at that is no lower than
@@ -65,6 +72,9 @@ class PersonaLife
     # A pending wake this far past due lost its job; a new line queues another.
     STALE = 15.minutes
     CALLS_KEPT = 8
+    TOLD_KEPT = 8
+    # What `tell!` keeps ids of, beside the calls and the pulse.
+    PENDING = %w[due_at calls pulse messages commissions].freeze
 
     def self.problems(config)
       return [] if config.nil?
@@ -120,6 +130,37 @@ class PersonaLife
     rescue StandardError => e
       Rails.logger.error("irc wake from #{channel.name}: #{e.class}: #{e.message}")
     end
+
+    # An agent was sent `message` (hob.agent.message). -> whether it wakes
+    # a persona. Never fails the send.
+    def self.messaged(message)
+      return false if message.sender_id == message.recipient_id
+
+      told(message.recipient) { |wake| wake.reads_messages? && wake.tell!("messages", message.id) }
+    end
+
+    # A commission settled (Mission#complete!, #fail!): wakes the persona
+    # whose agent asked for it. Never fails the mission.
+    def self.finished(mission)
+      return false unless mission.payload.to_h["kind"] == Commissions::KIND
+
+      told(mission.created_by) { |wake| wake.reads_commission?(mission) && wake.tell!("commissions", mission.id) }
+    end
+
+    # Each living persona that acts as `agent` and has wakes, given to the
+    # block. -> whether any was woken.
+    def self.told(agent)
+      return false unless agent&.agent?
+
+      Persona.transaction(requires_new: true) do
+        PersonaLife.living.where("jsonb_typeof(life->'wakes') = 'object'").where("tools->>'agent' = ?", agent.name)
+                   .to_a.map { |persona| yield new(PersonaLife.new(persona)) }.any?
+      end
+    rescue StandardError => e
+      Rails.logger.error("wake of #{agent&.name}: #{e.class}: #{e.message}")
+      false
+    end
+    private_class_method :told
 
     attr_reader :life
 
@@ -248,6 +289,39 @@ class PersonaLife
       :queued
     end
 
+    # News for her, by id: `kind` is "messages" or "commissions". Queues a
+    # wake, or joins the one pending; one pending far off is a run of names
+    # backing off, or a night, and settle! holds it to the right one again.
+    # -> whether a wake is pending for it.
+    def tell!(kind, id, now: Time.current)
+      return false unless on? && @life.agent && @life.company?(now)
+
+      queue = nil
+      @persona.with_lock do
+        current = state
+        due = current["due_at"] && Time.zone.parse(current["due_at"])
+        if due.nil? || due < now - STALE || due > now + delay
+          due = now + delay
+          queue = due
+        end
+        ids = (Array(current[kind]) | [ id ]).last(TOLD_KEPT)
+        @persona.update_columns(wake: current.merge(kind => ids, "due_at" => due.utc.iso8601))
+      end
+      PersonaWakeJob.set(wait_until: queue).perform_later(@persona.id) if queue
+      true
+    end
+
+    # Whether a beat at her life's realm could read her agent's inbox.
+    def reads_messages?
+      offered?("hob_agent_message", @life.realm)
+    end
+
+    # Whether she lives somewhere that could read how `mission` went.
+    def reads_commission?(mission)
+      realm = @life.realm_for_room(mission.realm)
+      realm.present? && offered?("code_status", realm)
+    end
+
     # The pending wake, when it is due: runs it, waits out her gap, or drops
     # it. -> :woken, :deferred, :busy, or a reason it was dropped.
     def run!(now: Time.current, rng: Random.new)
@@ -260,6 +334,13 @@ class PersonaLife
     end
 
     private
+
+    # A tool her agent has in a beat at `realm`, where it acts at no more
+    # than its own clearance.
+    def offered?(tool, realm)
+      agent = @life.agent or return false
+      Mcp::Agent.capabilities(agent, [ realm, agent.max_clearance ].min_by { |r| Realm.rank_of(r) }).key?(tool)
+    end
 
     def settle!(now, rng)
       @persona.reload
@@ -278,9 +359,14 @@ class PersonaLife
       return drop!("nothing is waiting for her") if wake.nil?
 
       hosting = wake.key?(:pulse)
-      run = hosting ? 0 : Clearance.with(@life.top_realm) { streak(now) }
-      ready = [ Clearance.with(@life.top_realm) { @life.last_beat_at }&.+(!hosting && bursting?(run) ? burst_gap : gap),
-                last_woken_at&.+(hosting ? gap : gap_after(run)) ].compact.max
+      named = !hosting && wake[:calls].present?
+      told = wake[:messages].present? || wake[:commissions].present?
+      run = named ? Clearance.with(@life.top_realm) { streak(now) } : 0
+      # News keeps her plain gap, however deep in a run of names she is.
+      since_woken = named ? gap_after(run) : gap
+      since_woken = [ since_woken, gap ].min if told
+      ready = [ Clearance.with(@life.top_realm) { @life.last_beat_at }&.+(named && bursting?(run) ? burst_gap : gap),
+                last_woken_at&.+(since_woken) ].compact.max
       if ready && ready > now
         defer!(ready)
         return :deferred
@@ -288,7 +374,11 @@ class PersonaLife
       return drop!("#{per_day} wakes in a day already") if !hosting && woken_since(now).size >= per_day
       return drop!("over her token budget") if @life.budget.over?(now)
 
-      @persona.update_columns(wake: { "last_at" => now.utc.iso8601, "streak" => hosting ? 0 : run + 1,
+      streak_now = if hosting then 0
+      elsif named then run + 1
+      else state["streak"].to_i
+      end
+      @persona.update_columns(wake: { "last_at" => now.utc.iso8601, "streak" => streak_now,
                                       "woken" => (woken_since(now) + (hosting ? [] : [ now ])).map { |at| at.utc.iso8601 } })
       if hosting
         Clearance.with(@life.top_realm) do
@@ -298,17 +388,54 @@ class PersonaLife
       end
       Rails.logger.info("wake #{@persona.key}: woken at #{wake[:realm]} by " +
                         (wake[:calls].map { |call| "#{call[:nick]} in #{call[:where]}" } +
+                         Array(wake[:messages]).map { |from| "a message from #{from}" } +
+                         Array(wake[:commissions]).map { |id| "commission #{id}" } +
                          [ wake[:pulse] && "the pulse of #{wake[:pulse][:where]}" ]).compact.join(", ") +
                         (run.positive? ? ", #{run} in a row before it" : ""))
       @life.beat!(now: now, rng: rng, wake: wake.merge(streak: run))
       :woken
     end
 
-    # Who named her where, of the calls pending, that she has not read yet
-    # and her agent can reach; and the realm the beat runs at (the highest
-    # any of them asks for). Nil when none is left.
+    # What is left of what is pending: who named her where, the room she
+    # hosts, who sent her messages, which commissions settled; and the realm
+    # the beat runs at (the highest any of them asks for). Nil when none is.
     def waiting
       agent = @life.agent or return nil
+      parts = [ irc_waiting(agent), messages_waiting(agent), commissions_waiting ].compact
+      return nil if parts.empty?
+
+      realm = parts.map { |part| part[:realm] }.max_by { |r| Realm.rank_of(r) }
+      { calls: [] }.merge(*parts, { realm: realm })
+    end
+
+    # Who sent the messages pending that she has not read.
+    def messages_waiting(agent)
+      ids = Array(state["messages"])
+      return nil if ids.empty? || !reads_messages?
+
+      from = ::AgentMessage.to(agent).unread.where(id: ids).includes(:sender).order(:created_at).map { |m| m.sender.name }.uniq
+      { realm: @life.realm, messages: from } if from.any?
+    end
+
+    # The commissions pending that no beat of hers has told her of: one
+    # since they settled had them in its page (Beat#commissions_section).
+    def commissions_waiting
+      ids = Array(state["commissions"])
+      return nil if ids.empty?
+
+      last = @life.last_beat_at
+      missions = Mission.where(id: ids).order(:updated_at).select do |mission|
+        (last.nil? || mission.updated_at > last) && reads_commission?(mission)
+      end
+      return nil if missions.empty?
+
+      { realm: missions.map { |m| @life.realm_for_room(m.realm) }.max_by { |r| Realm.rank_of(r) },
+        commissions: missions.map(&:id) }
+    end
+
+    # Who named her where, of the calls pending, that she has not read yet
+    # and her agent can reach, and the room whose pulse woke her.
+    def irc_waiting(agent)
       calls = Array(state["calls"]).filter_map do |call|
         channel = IrcChannel.find_by(id: call["channel"]) or next
         realm = @life.realm_for_room(channel.realm) or next
@@ -347,7 +474,7 @@ class PersonaLife
     end
 
     def drop!(reason)
-      @persona.update_columns(wake: state.except("due_at", "calls", "pulse"))
+      @persona.update_columns(wake: state.except(*PENDING))
       Rails.logger.info("wake #{@persona.key}: skipped, #{reason}")
       reason
     end

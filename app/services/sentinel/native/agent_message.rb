@@ -5,7 +5,9 @@ module Sentinel
     # no SMS, no push, no channel; the recipient is a registered agent at
     # the capability's tier or the send is refused. What the inbox returns
     # is another agent's words, handed back as data and labelled so, never
-    # as an instruction from hob or a person. Every send is a row in
+    # as an instruction from hob or a person. A recipient a living persona
+    # acts as is woken by it (PersonaLife::Wake): a beat of hers soon after,
+    # told who wrote and not what. Every send is a row in
     # agent_messages and the sentinel request that wrote it; hob:messages
     # lists them for a person.
     #
@@ -16,7 +18,9 @@ module Sentinel
         "name" => "hob.agent.message",
         "description" => "Send a short plain-text message to another named agent on this hob instance, or read the " \
                          "messages addressed to the calling agent. Returns a delivery receipt or the list of pending " \
-                         "inbound messages.",
+                         "inbound messages. A persona who can be woken reads hers within minutes, or when she is next up " \
+                         "(the receipt's wakes says so): the way to tell her something she is waiting on is ready. " \
+                         "Any other agent reads its inbox when it next looks.",
         "kind" => "act",
         "realm" => "household",
         "input_schema" => {
@@ -54,7 +58,8 @@ module Sentinel
         recipient = recipient!(require_argument(:to))
         body = plain_body!(require_argument(:body))
         message = ::AgentMessage.create!(sender: request.principal, recipient: recipient, body: body, sentinel_request_id: request.id)
-        { "id" => message.id, "to" => recipient.name, "action" => "send", "delivered_at" => message.created_at.utc.iso8601 }
+        { "id" => message.id, "to" => recipient.name, "action" => "send", "delivered_at" => message.created_at.utc.iso8601,
+          "wakes" => PersonaLife::Wake.messaged(message) }
       end
 
       # Up to INBOX_LIMIT messages addressed to the caller, newest first:

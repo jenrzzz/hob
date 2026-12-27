@@ -19,7 +19,8 @@ an agent's own work.
   brief, commits what it left, and pushes the branch. There is no pull
   request and nobody reviews it: the repo is the agent's workshop.
 - **It is asynchronous.** `code.start` returns at once. The agent reads
-  how it went with `code.status`, or in its next beat.
+  how it went with `code.status`, or in its next beat, which a persona with
+  `life.wakes` gets soon after it settles (IRC.md, "Woken by news").
 - **The agent deploys.** Claude Code cannot reach the agent's machine. The
   agent pulls the branch there and runs what arrived, with `shell.*`.
 

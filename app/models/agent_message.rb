@@ -1,7 +1,8 @@
 # One agent's note to another on this instance (SENTINEL.md,
 # hob.agent.message): plain text, delivered nowhere but the recipient's
-# inbox here, stamped read when that inbox returns it, and kept for the
-# household to audit. Never deleted.
+# inbox here (a persona is woken to look, PersonaLife::Wake), stamped read
+# when that inbox returns it, and kept for the household to audit. Never
+# deleted.
 class AgentMessage < ApplicationRecord
   MAX_BODY = 500
 

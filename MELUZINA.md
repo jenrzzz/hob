@@ -420,8 +420,8 @@ tick and push whispers are retired. Not carried over: the tick's offline
 `new_want` (wants are kat's ledger, `intimate`), and kat's window visits as
 presence (only his lines in the home conversation count).
 
-**The dream fold** stays in kat for now, on the same five-minute job, until
-the cutover moves kat's conversation to hob (phase 5).
+**The dream fold** is gone from kat since the cutover (phase 5): what is said
+down there is said in her rooms, and each room is folded here.
 
 **The window** (`PersonaLife::Window`). A look at his desk now and then: he
 offered it and she asked for "a glance across the room", not a feed
@@ -667,13 +667,24 @@ constitution, card, voice and a fixed sample of her real lines, geography,
 the archive's rules), her clock and her corpora. Push again after editing
 her card.
 
-## kat's cutover (phase 5)
+## kat's cutover (phase 5, built 2026-12-27)
 
-`Meluzina::Conversation` becomes a hob chat turn on her kat conversation
-(`intimate`), with kat's tools as client tools and the ledger, scene and
-mode as surface context. `WorldTick`, `DreamKeeper`, `ArchiveRecall`,
-`ArchiveIndexer` and `VoiceSampler`'s prompt role retire. Migration, chosen
-2026-11-18:
+The dream-side is one of her rooms ("Rooms", above): kat opens them, and a
+line said in one is a chat turn here under her persona (kat's
+`Meluzina::RoomTurn`), `intimate`, with `memory: true`. kat sends what only
+exists there as context blocks (its `Meluzina::Stage`: what that door is, the
+ritual markers, the ledger, the circle, the leanings, the room as it stands),
+all of them stable, since a context with a volatile block is said whole
+outside the cached prefix. Its client tools are the stage's: the want ritual,
+the circle, `show_media`, `travel`, `speak`, `read_paper`, the chew and
+`set_mode`. Her archive, her tracks and her reach into kat and his Mythos are
+her own tools here, so kat no longer offers them. kat stores nothing that is
+said: its window reads a room's lines with `GET /v1/conversations/:id`. kat's
+`Conversation`, `DreamKeeper` and its mirror of `Slip::Mind` are retired;
+`ArchiveRecall` and `ArchiveIndexer` stay for the upstairs seeds and the
+export. Still to move: the lair's own log, as a corpus, and its last
+where-things-stand (kat's `HobMemories#stand` dates it wrongly). Migration,
+chosen 2026-11-18:
 
 - diary entries → `kind: diary` observations at `personal`, `observed_at`
   from each entry;
@@ -682,8 +693,7 @@ mode as surface context. `WorldTick`, `DreamKeeper`, `ArchiveRecall`,
 - the archive → `meluzina-archive` / `meluzina-tracks` collections, both
   `personal`: the DMs and the three stories alike (decided 2026-11-19).
 
-kat keeps its own message log for the window UI until the bridge and hob
-carry everything; the live conversation history moves to hob.
+kat's own message log ended with the cutover; it is kept there, read-only.
 
 ## Open questions
 

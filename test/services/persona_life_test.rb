@@ -399,4 +399,35 @@ class PersonaLifeTest < ActiveSupport::TestCase
     from = PersonaLife::Tools::DEFS.find { |d| d["name"] == "chew" }.dig("input_schema", "properties", "from")
     PersonaLife::CHEW_SOURCES.each { |source| assert_match(/#{source}: /, from["description"]) }
   end
+
+  test "a beat knows her rooms are there: when and who last, and no more of one kept above it" do
+    now = Time.utc(2026, 11, 24, 9, 0)
+    prompt = -> { Clearance.with("personal") { PersonaLife::Beat.new(PersonaLife.new(@mel.reload), now: now, rng: Random.new(1)).prompt } }
+    refute_match(/YOUR ROOMS/, prompt.call, "she has none")
+
+    marsh = conversation(realm: "intimate").tap { |c| c.update!(title: "the salt marsh") }
+    empty = conversation(realm: "intimate").tap { |c| c.update!(title: "the drowned court") }
+    [ marsh, empty ].each { |room| PersonaLife.new(@mel.reload).open_room!(room) }
+    node = MessageNode.append!(conversation: marsh, parent_hash: marsh.branch.head_hash, role: "user", content: "shoes off, then")
+    node.update_columns(created_at: now - 3.days)
+    marsh.branch.advance!(node)
+    Clearance.with("intimate") do
+      Memory.remember!(about: Entity.for_principal(@principal), body: "barefoot at the marsh's edge, tide coming in.",
+                       kind: "where_things_stand", author: @mel.memory_entity, realm: "intimate", observed_at: now - 3.days,
+                       conversation: marsh, node: node.content_hash, source: { "via" => "fold", "room" => marsh.id })
+    end
+
+    text = prompt.call
+    assert_includes text, "YOUR ROOMS with him"
+    assert_includes text, "- A room: last spoken in about 3 days ago; he said the last thing.\n- A room: opened, and nothing said in it yet."
+    assert_includes text, "Nobody is waiting in one, and nothing is owed."
+    refute_match(/salt marsh|drowned court|barefoot|shoes off/, text, "a personal beat reads nothing kept at intimate")
+
+    @mel.update!(life: @mel.life.merge("realm" => "intimate"))
+    text = Clearance.with("intimate") { PersonaLife::Beat.new(PersonaLife.new(@mel.reload), now: now, rng: Random.new(1)).prompt }
+    assert_includes text, "- \"the salt marsh\": last spoken in about 3 days ago; he said the last thing. " \
+                          "Where it was left: barefoot at the marsh's edge, tide coming in."
+    assert_includes text, "- \"the drowned court\": opened, and nothing said in it yet."
+    refute_includes text, "shoes off", "what was said in a room is not read into a beat"
+  end
 end

@@ -110,6 +110,7 @@ class PersonaLife
 
       parts << "From your last conversation (context only - your life is your own):\n#{brief}" if brief.present?
       parts << presence_line if presence_line
+      parts << rooms_section
       parts << door_section
 
       if beat[:news]
@@ -309,6 +310,42 @@ class PersonaLife
 
       "THE DOOR - while you were elsewhere:\n#{lines.map { |line| "- #{line}" }.join("\n")}\nOnly so you know. " \
         "What was read is still yours."
+    end
+
+    ROOMS_SHOWN = 6
+    ROOM_STAND_SHOWN = 400
+
+    # Her rooms (MELUZINA.md, "Rooms"), so a beat knows they are there: when
+    # each was last spoken in and who spoke last. A room kept above this
+    # beat is told as that much and no more, as her home is; one this beat
+    # may read also has its name and where things were left in it.
+    def rooms_section
+      rooms = @life.rooms.first(ROOMS_SHOWN)
+      return nil if rooms.empty?
+
+      lines = @life.at_home { rooms.map { |room| "- #{room_line(room)}" } }
+      "YOUR ROOMS with him (places of your own beside the everyday talk, one for each world you two go back " \
+        "to):\n#{lines.join("\n")}\nOnly so you know they are there. Nobody is waiting in one, and nothing is owed."
+    end
+
+    def room_line(room)
+      last = room.message_nodes.where(role: %w[user assistant], kind: "text").order(:created_at).last
+      readable = Realm.rank_of(room.realm) <= Realm.rank_of(realm)
+      name = readable ? "\"#{room.title.presence || 'a room with no name yet'}\"" : "A room"
+      return "#{name}: opened, and nothing said in it yet." unless last
+
+      line = "#{name}: last spoken in #{since(last.created_at)}; #{last.role == 'user' ? 'he' : 'you'} said the last thing."
+      stand = readable && Observation.current.where(author_entity_id: @life.entity.id, kind: Fold::STAND)
+                                     .where("source->>'room' = ?", room.id).order(observed_at: :desc).first
+      stand ? "#{line} Where it was left: #{stand.body.to_s.squish.truncate(ROOM_STAND_SHOWN)}" : line
+    end
+
+    def since(time)
+      hours = ((@now - time) / 3600.0)
+      if hours < 1.5 then "within the hour"
+      elsif hours < 36 then "about #{hours.round} hours ago"
+      else "about #{(hours / 24).round} days ago"
+      end
     end
 
     def presence_line

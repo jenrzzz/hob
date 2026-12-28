@@ -346,7 +346,14 @@ is missing, or kept below the room, is said in hob's log and the fold stands.
 Her home is not logged. Lines folded before `log` was set are not written
 back.
 
-Not built: a whisper into a room, and her beats seeing her rooms.
+**A beat knows they are there.** Every beat lists her rooms (`Beat#rooms_section`,
+six at most): when each was last spoken in and who said the last thing, and
+that nobody is waiting in one. A room kept above the beat's realm is told as
+that much and no more, without its name, as her home is; a beat at or above
+the room's realm also reads its title and its where-things-stand. What was
+said in a room is never read into a beat.
+
+Not built: a whisper into a room.
 
 **The whisper gate.** The dial is `off`, `rare`, `daily` or `open`. On
 `open` (kat's default since 2026-11-23) there is no meter: a whisper may go

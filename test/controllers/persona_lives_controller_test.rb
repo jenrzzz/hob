@@ -156,5 +156,4 @@ class PersonaLivesControllerTest < ActionDispatch::IntegrationTest
     assert_response :unprocessable_entity
     assert_equal "mel-rooms", @mel.reload.life.dig("fold", "log")
   end
-
 end

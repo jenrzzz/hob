@@ -682,9 +682,20 @@ her own tools here, so kat no longer offers them. kat stores nothing that is
 said: its window reads a room's lines with `GET /v1/conversations/:id`. kat's
 `Conversation`, `DreamKeeper` and its mirror of `Slip::Mind` are retired;
 `ArchiveRecall` and `ArchiveIndexer` stay for the upstairs seeds and the
-export. Still to move: the lair's own log, as a corpus, and its last
-where-things-stand (kat's `HobMemories#stand` dates it wrongly). Migration,
-chosen 2026-11-18:
+export. The lair's own log is the `meluzina-lair` collection (`recall_lair`),
+whole since 2026-12-28, and where its visits left off is a `kept` memory dated
+to its last night (2026-12-12), not a where-things-stand.
+
+**The lair (2026-12-28).** kat's `/meluzina` opens onto a place, not a room: a
+table she and he leave things on for each other, and a door to each room. She
+reaches the table with `kat.lair` (`look`, `leave`, `take_down`; `personal`,
+hers alone) and the `lair` lane sends some of her own beats there. Nothing
+left on it asks a model, wakes her or is told to her: she finds it on her
+next look, he on his next visit. A room turn's context says what he has left
+that she has not found. The table is kat's (`LairThing`), at `personal`, so
+below the rooms.
+
+Migration, chosen 2026-11-18:
 
 - diary entries → `kind: diary` observations at `personal`, `observed_at`
   from each entry;

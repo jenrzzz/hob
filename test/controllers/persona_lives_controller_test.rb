@@ -144,4 +144,17 @@ class PersonaLivesControllerTest < ActionDispatch::IntegrationTest
     assert_response :unprocessable_entity
     assert_equal 4, @mel.reload.life.dig("window", "odds")
   end
+
+  test "a push sets where her folded rooms are kept word for word, and refuses a name that is not one" do
+    fold = { instruction: "THE FOLD.", about: "principal:tester", quiet_hours: 6, log: "mel-rooms" }
+    patch "/v1/personas/mel", params: { life: { instruction: "beats", realm: "personal", fold: fold } }, headers: auth, as: :json
+    assert_response :ok
+    assert_equal "mel-rooms", @mel.reload.life.dig("fold", "log")
+
+    patch "/v1/personas/mel", params: { life: { instruction: "beats", realm: "personal", fold: fold.merge(log: "Not A Name") } },
+                              headers: auth, as: :json
+    assert_response :unprocessable_entity
+    assert_equal "mel-rooms", @mel.reload.life.dig("fold", "log")
+  end
+
 end

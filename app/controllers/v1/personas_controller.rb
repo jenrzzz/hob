@@ -53,7 +53,7 @@ module V1
         if params[:life].respond_to?(:permit)
           h[:life] = params[:life].permit(:instruction, :realm, :zone, :min_gap_minutes, :role, :max_iterations, :dial, :note,
                                           odds: {}, paper: %i[url odds skip], beats: {}, unworn: [],
-                                          fold: %i[instruction about quiet_hours],
+                                          fold: %i[instruction about quiet_hours log],
                                           wakes: %i[gap_minutes per_day delay_minutes jitter_minutes backoff burst burst_minutes],
                                           budget: %i[tokens_per_day], irc: [ :lines, :sheet, { stances: [] } ],
                                           company: %i[room minutes], sleep: %i[bedtime pass_out_after]).to_h

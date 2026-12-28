@@ -35,6 +35,27 @@ class ChatsControllerTest < ActionDispatch::IntegrationTest
     assert_equal %w[user assistant assistant], body["messages"].map { |m| m["role"] }
   end
 
+  test "a turn says which context blocks did not fit, so a surface can tell it was cut" do
+    persona("saffron")
+    Preset.create!(key: "tight", name: "Tight", stages: [
+      { "name" => "persona", "enabled" => true }, { "name" => "scenario", "enabled" => true, "budget" => 30 },
+      { "name" => "history", "enabled" => true }
+    ])
+    @fake.reply("Soup.")
+    post "/v1/conversations/#{@convo.id}/chat", params: {
+      content: "dinner?", persona: "saffron", preset: "tight",
+      context: [ { name: "door", body: "d" * 80 }, { name: "now", body: "n" * 80 } ]
+    }, headers: auth, as: :json
+
+    assert_response :ok
+    assert_equal %w[now], body["context_left_out"]
+
+    @fake.reply("Bread.")
+    post "/v1/conversations/#{@convo.id}/chat", params: { content: "and?", persona: "saffron", context: [ { name: "door", body: "d" } ] },
+         headers: auth, as: :json
+    assert_equal [], body["context_left_out"]
+  end
+
   test "a refused chat turn is 200 with status refused" do
     @fake.refuse
     post "/v1/conversations/#{@convo.id}/chat", params: { content: "hmm" }, headers: auth, as: :json

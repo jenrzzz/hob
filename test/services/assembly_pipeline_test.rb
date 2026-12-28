@@ -86,6 +86,28 @@ class AssemblyPipelineTest < ActiveSupport::TestCase
     refute_includes result.system, "### hot"
   end
 
+  test "a block left out for the budget is named in the snapshot and the log, never dropped quietly" do
+    preset = Preset.create!(key: "tight", name: "Tight", stages: [ { "name" => "scenario", "enabled" => true, "budget" => 30 } ])
+    logged = StringIO.new
+    was, Rails.logger = Rails.logger, ActiveSupport::Logger.new(logged)
+    result = begin
+      assemble(preset: preset, context: [
+        { "name" => "door", "body" => "d" * 80 }, { "name" => "circle", "body" => "c" * 80 }, { "name" => "now", "body" => "n" * 40 }
+      ])
+    ensure
+      Rails.logger = was
+    end
+
+    stage = result.snapshot.assembled["stages"].find { |s| s["name"] == "scenario" }
+    assert_equal %w[door], stage["blocks"].map { |b| b["name"] }
+    assert_equal %w[circle now], stage["left_out"].map { |b| b["name"] }
+    assert stage["left_out"].all? { |b| b["tokens"].positive? }
+    assert_match(/left out circle \(\d+\), now \(\d+\)/, logged.string)
+
+    fits = assemble(context: [ { "name" => "door", "body" => "d" * 80 } ]).snapshot.assembled["stages"].find { |s| s["name"] == "scenario" }
+    assert_not fits.key?("left_out")
+  end
+
   test "the instruction stage is a trailing user message, from the request or the persona" do
     interviewer = persona("interviewer", instruction: "Ask the next question.")
     convo = conversation

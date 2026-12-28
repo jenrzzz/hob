@@ -72,6 +72,7 @@ turn = hob.chat(conversation: convo, content: "what's for dinner?",
 
 turn.assistants        # one node per speaker in an ensemble reply
 turn.tool_calls?       # the model stopped to ask for a tool
+turn.context_left_out  # names of context blocks that did not fit hob's budget for them, so the model never read them
 hob.chat(conversation: convo, tools: COMPANION_TOOLS, tool_results: [call.result("added")])
 hob.chat(conversation: convo, persona: "interviewer")   # no content: the assistant speaks at the head
 hob.conversations.event(convo.id, content: "Added soup to the plan")  # a side effect, in the timeline

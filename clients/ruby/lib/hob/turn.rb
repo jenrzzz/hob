@@ -25,5 +25,11 @@ module Hob
     def usage
       @usage ||= Usage.new(@data["usage"])
     end
+
+    # The names of the context blocks sent with the turn that did not fit
+    # hob's budget for them, so the model never read them. [] when all did.
+    def context_left_out
+      Array(@data["context_left_out"])
+    end
   end
 end

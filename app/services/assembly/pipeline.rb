@@ -238,6 +238,11 @@ module Assembly
     # section under one heading, so a context with a volatile block in it is
     # said whole among what changes; one without is part of the stable
     # prefix.
+    #
+    # Blocks past the stage's budget are left out, the later ones first. That
+    # is never done quietly: the stage says which ("left_out", in the snapshot
+    # and on the turn's result) and the log does, since a surface cannot see
+    # its own prompt and the block that goes is the one it said last.
     def scenario_stage(budget)
       blocks = context_blocks
       return nil if blocks.empty?
@@ -256,10 +261,20 @@ module Assembly
         kept << { "name" => block["name"], "tokens" => cost, "volatile" => !!block["volatile"], "truncated" => truncated }
       end
 
+      left_out = ordered.drop(kept.size).map do |block|
+        { "name" => block["name"], "tokens" => Assembly.estimate_tokens(render_block(block).first) }
+      end
+      if left_out.any?
+        Rails.logger.warn "[Assembly] conversation #{@conversation&.id}: context over its budget of #{budget} tokens, " \
+                          "left out #{left_out.map { |b| "#{b['name']} (#{b['tokens']})" }.join(', ')}"
+      end
+
       body = blocks.one? && blocks.first["name"] == "context" ? rendered.first : rendered.join("\n\n")
       text = "## Context\n\n#{body}"
       place = kept.any? { |b| b["volatile"] } ? :volatile : :system
-      { "name" => "scenario", "blocks" => kept, tokens: Assembly.estimate_tokens(text), place => text }
+      stage = { "name" => "scenario", "blocks" => kept, tokens: Assembly.estimate_tokens(text), place => text }
+      stage["left_out"] = left_out if left_out.any?
+      stage
     end
 
     def context_blocks

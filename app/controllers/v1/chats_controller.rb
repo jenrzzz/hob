@@ -79,8 +79,16 @@ module V1
         tool_calls: result.tool_call_nodes.map { |n| tool_call_json(n) },
         native: result.native,
         usage: result.units.merge("cost" => result.cost&.to_f, "rounds" => result.rounds),
-        snapshot: result.snapshot.digest
+        snapshot: result.snapshot.digest,
+        context_left_out: context_left_out(result.snapshot)
       }
+    end
+
+    # The names of the context blocks the request sent that did not fit the
+    # scenario stage's budget, so never reached the model. [] when all did.
+    def context_left_out(snapshot)
+      stage = Array(snapshot.assembled["stages"]).find { |s| s["name"] == "scenario" }
+      Array(stage && stage["left_out"]).map { |block| block["name"] }
     end
   end
 end

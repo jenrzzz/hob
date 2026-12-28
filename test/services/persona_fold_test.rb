@@ -220,6 +220,69 @@ class PersonaFoldTest < ActiveSupport::TestCase
     refute PersonaLife::Fold.new(life, now: T0 + 30.hours, room: shed).due?, "nothing new in the shed"
   end
 
+  def logging(name = "mel-rooms", realm: "intimate")
+    @mel.update!(life: @mel.life.merge("fold" => LIFE["fold"].merge("log" => name)))
+    Clearance.with("intimate") do
+      Records.create_collection({ "name" => name, "key" => "chunk", "description" => "her rooms, word for word", "realm" => realm },
+                                owner: @principal)
+    end
+  end
+
+  def logged(collection)
+    Clearance.with("intimate") { collection.records.live.order(:observed_at).to_a }
+  end
+
+  test "a folded room is also kept word for word, in passages she can search; her home is not" do
+    log = logging
+    say("user", "ordinary tuesday", at: T0)
+    answer([ "an ordinary tuesday." ], "nothing open at home.")
+    fold(T0 + 7.hours).run!
+    assert_empty logged(log), "the home is her everyday talk"
+
+    shed = room("the shed")
+    say_in(shed, "user", "the door opens on a salt marsh", at: T0 + 8.hours)
+    say_in(shed, "assistant", "then we take our shoes off.   ", at: T0 + 8.hours + 1.minute)
+    say_in(shed, "user", "x" * 1700, at: T0 + 8.hours + 2.minutes)
+    last = say_in(shed, "user", "back again", at: T0 + 12.hours)
+    life = PersonaLife.new(@mel.reload)
+    answer([ "the marsh." ], "barefoot at the marsh.")
+    PersonaLife::Fold.new(life, now: T0 + 20.hours, room: shed).run!
+
+    first, long, later = logged(log)
+    assert_equal "the shed (one of your rooms with him), Nov 22, 2026:\n" \
+                 "him (Nov 22, 2026 8:00am): the door opens on a salt marsh\n" \
+                 "you (Nov 22, 2026 8:01am): then we take our shoes off.", first.data["text"]
+    assert_equal [ "room", "the shed", (T0 + 8.hours).iso8601, (T0 + 8.hours + 1.minute).iso8601 ],
+                 first.data.values_at("kind", "room", "started_at", "ended_at")
+    assert_includes long.data["text"], "x" * 1700, "a long line is kept whole, in a passage of its own"
+    assert_match(/him \(Nov 22, 2026 12:00pm\): back again\z/, later.data["text"], "a gap of quiet starts a new passage")
+    assert_equal [ "intimate", "fold", @principal.id ], [ later.realm, later.surface, later.written_by_id ]
+    assert_equal({ "via" => "fold", "conversation" => shed.id, "node" => last.content_hash }, JSON.parse(later.source))
+
+    say_in(shed, "user", "one more", at: T0 + 30.hours)
+    answer([], "still there.")
+    PersonaLife::Fold.new(life, now: T0 + 40.hours, room: shed).run!
+    assert_equal 4, logged(log).size, "a later fold adds its own stretch and rewrites nothing"
+  end
+
+  test "a log that cannot take a room's words never stops the fold" do
+    low = logging("mel-low", realm: "personal")
+    shed = room("the shed")
+    say_in(shed, "user", "the door opens on a salt marsh", at: T0)
+    life = PersonaLife.new(@mel.reload)
+    answer([ "the marsh." ], "at the marsh.")
+    assert PersonaLife::Fold.new(life, now: T0 + 7.hours, room: shed).run!
+    assert_empty logged(low), "a collection kept below the room is not written to"
+
+    @mel.update!(life: @mel.life.merge("fold" => LIFE["fold"].merge("log" => "not-there")))
+    say_in(shed, "user", "again", at: T0 + 8.hours)
+    answer([], "still at the marsh.")
+    assert PersonaLife::Fold.new(PersonaLife.new(@mel.reload), now: T0 + 15.hours, room: shed).run!
+
+    assert_includes PersonaLife::Fold.problems("instruction" => "x", "log" => "Not A Name"), "life.fold.log is a record collection's name"
+    assert_empty PersonaLife::Fold.problems("instruction" => "x", "log" => "mel-rooms")
+  end
+
   test "her rooms are listed with her life, kept across a push, and closed without losing anything" do
     shed = room("the shed")
     say_in(shed, "user", "hello shed", at: T0)

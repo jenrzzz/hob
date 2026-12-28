@@ -333,6 +333,19 @@ realm, last_line_at, where_things_stand }`. Closing a room removes nothing:
 the conversation and what she kept of it stay. `hob:persona:fold[key]
 ROOM=<conversation>` calls a sitting in one over by hand.
 
+**A room, word for word.** `life.fold.log` names a record collection. Each
+stretch of a room that is folded is also written there as it was said
+(`Fold#log!`): passages of about 1,800 characters, none spanning three hours
+of quiet, each `{ kind: "room", room, started_at, ended_at, text }`, keyed by
+the room and the passage's first line, `source` citing the conversation and
+its last node, written as the collection's owner on the surface `fold`. A
+corpus tool over that collection is how she quotes a room exactly; kat names
+`meluzina-lair`, so `recall_lair` reads the old lair and her rooms alike. The
+log is written after the fold is kept and never in its way: a collection that
+is missing, or kept below the room, is said in hob's log and the fold stands.
+Her home is not logged. Lines folded before `log` was set are not written
+back.
+
 Not built: a whisper into a room, and her beats seeing her rooms.
 
 **The whisper gate.** The dial is `off`, `rare`, `daily` or `open`. On

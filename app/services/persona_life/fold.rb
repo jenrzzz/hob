@@ -22,7 +22,8 @@ class PersonaLife
   # recently it was said, and a note of theirs on how the stretch is to be
   # kept (`guidance`) is read with it, for that one fold.
   #
-  #   life.fold: { "instruction" => "...", "about" => "principal:jenner", "quiet_hours" => 6 }
+  #   life.fold: { "instruction" => "...", "about" => "principal:jenner", "quiet_hours" => 6,
+  #                "log" => "a-collection" }   # a room's words, verbatim, beside what she kept (LOG_PASSAGE)
   #
   # Her rooms (`life.rooms`, MELUZINA.md, "Rooms") are folded the same way,
   # each by itself: a room has its own bookmark and its own where-things-stand
@@ -30,7 +31,15 @@ class PersonaLife
   # her everyday talk was left, and the page says which room the stretch is
   # from, since a memory comes back with no room on it.
   class Fold
-    OPTIONS = %w[instruction about quiet_hours].freeze
+    OPTIONS = %w[instruction about quiet_hours log].freeze
+    # A room's words as they were said, kept beside what she made of them:
+    # `log` names a record collection, and each stretch of a room that is
+    # folded is also written there in passages of about LOG_PASSAGE
+    # characters, none spanning a LOG_GAP of quiet. A corpus tool over that
+    # collection (CorpusTools) is how she quotes a room exactly. Her home is
+    # not logged: it is her everyday talk, and what she keeps of it is hers.
+    LOG_PASSAGE = 1800
+    LOG_GAP = 3.hours
     DEFAULT_QUIET_HOURS = 6
     # Mid-visit, only what has left her history window is folded: the
     # window is about 8,000 tokens (Assembly::Pipeline's history stage), near
@@ -91,7 +100,8 @@ class PersonaLife
         ("life.fold has unknown keys: #{unknown.join(', ')}" if unknown.any?),
         ("life.fold.instruction is required" if config["instruction"].blank?),
         ("life.fold.about is principal:<name> or persona:<key>" unless config["about"].nil? || config["about"].to_s.match?(Assembly::Counterpart::REF)),
-        ("life.fold.quiet_hours is a whole number from 1 to 168" unless hours.nil? || (hours.is_a?(Integer) && hours.between?(1, 168)))
+        ("life.fold.quiet_hours is a whole number from 1 to 168" unless hours.nil? || (hours.is_a?(Integer) && hours.between?(1, 168))),
+        ("life.fold.log is a record collection's name" unless config["log"].nil? || config["log"].to_s.match?(RecordCollection::NAME_FORMAT))
       ].compact
     end
 
@@ -142,8 +152,21 @@ class PersonaLife
             next nil
           end
 
-          keep!(nodes, answer)
+          keep!(nodes, answer).tap { log!(nodes) }
         end
+      end
+    end
+
+    # The stretch as passages for the log: [{ data, observed_at, source }].
+    def passages(nodes)
+      nodes.slice_when { |a, b| b.created_at - a.created_at > LOG_GAP }.flat_map do |sitting|
+        packed = sitting.each_with_object([]) do |node, out|
+          said = said(node)
+          out << { nodes: [], size: 0 } if out.empty? || (out.last[:size].positive? && out.last[:size] + said.length > LOG_PASSAGE)
+          out.last[:nodes] << node
+          out.last[:size] += said.length
+        end
+        packed.map { |passage| passage(passage[:nodes]) }
       end
     end
 
@@ -325,6 +348,47 @@ class PersonaLife
         Rails.logger.info("fold #{@persona.key}: #{nodes.size} lines through #{through.content_hash[0, 8]}, kept #{kept.size}")
         Result.new(kept: kept, stand: stand, through: through, nodes: nodes.size)
       end
+    end
+
+    # Writes a folded stretch of a room to the log, word for word. After the
+    # fold is kept and never in its way: a log that cannot be written (no
+    # such collection, one kept below the room) is said in the log and the
+    # fold stands.
+    def log!(nodes)
+      name = @config["log"].presence
+      return 0 unless name && room?
+
+      collection = Records.collection!(name)
+      if Realm.rank_of(collection.realm) < Realm.rank_of(realm)
+        Rails.logger.warn("fold #{@persona.key}: #{name} is kept below #{room_name}; its words were not logged")
+        return 0
+      end
+
+      writer = Records::Writer.new(principal: collection.principal, surface: VIA)
+      records = passages(nodes).each { |record| record["data"][collection.key_path] = record.delete("key") }
+      records.each_slice(Records::BATCH_LIMIT).sum do |slice|
+        Records.put_many({ "collection" => collection.name, "records" => slice }, by: writer)["changed"]
+      end
+    rescue Records::Error => e
+      Rails.logger.warn("fold #{@persona.key}: #{room_name} was not logged: #{e.message}")
+      0
+    end
+
+    def passage(nodes)
+      first, last = nodes.first, nodes.last
+      day = first.created_at.in_time_zone(@life.zone).strftime("%b %-d, %Y")
+      { "key" => Digest::SHA256.hexdigest("#{@room.id}\n#{first.content_hash}"),
+        "data" => { "kind" => "room", "room" => room_name, "started_at" => first.created_at.utc.iso8601,
+                    "ended_at" => last.created_at.utc.iso8601,
+                    "text" => "#{room_name} (one of your rooms with him), #{day}:\n#{nodes.map { |node| said(node) }.join("\n")}" },
+        "observed_at" => first.created_at.utc.iso8601,
+        "source" => { "via" => VIA, "conversation" => @room.id, "node" => last.content_hash }.to_json }
+    end
+
+    # A line as it was said, whole: the log is for quoting.
+    def said(node)
+      at = node.created_at.in_time_zone(@life.zone).strftime("%b %-d, %Y %-l:%M%P")
+      "#{node.role == 'user' ? 'him' : 'you'} (#{at}): #{node.content.strip}"
     end
 
     def write(body, kind:, through:)

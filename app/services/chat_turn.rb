@@ -79,8 +79,10 @@ class ChatTurn
     scope = Memory::Scope.build(personas: @personas, conversation: @conversation, request: @memory_request)
     # What she says she'll go and do is kept from a conversation (PersonaLife::Errands).
     errands = PersonaLife::Errands::Tools.build(personas: @personas)
+    # A stretch of her home may be given a room of its own (PersonaLife::RoomFromHome).
+    room = PersonaLife::RoomFromHome::Tools.build(personas: @personas, conversation: @conversation, branch: @branch)
     native = NativeTools.build(personas: @personas, conversation: @conversation, scope: scope, counterpart: @counterpart,
-                               extra: [ errands ].compact)
+                               extra: [ errands, room ].compact)
     tools = native ? native.declare(@tools).presence : @tools
 
     user_node, anchor = resolve_anchor

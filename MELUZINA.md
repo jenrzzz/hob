@@ -346,6 +346,18 @@ is missing, or kept below the room, is said in hob's log and the fold stands.
 Her home is not logged. Lines folded before `log` was set are not written
 back.
 
+**A room from the home.** In a turn in her home she has `keep_as_room`
+(`PersonaLife::RoomFromHome`): something the two of them played out in the
+everyday talk is given a room of its own. She names the stretch by its
+words, `from` the opening words of its first line and `to` those of its
+last (left out, it runs up to now; the line he has just said and her reply
+are never part of it), and a `title`. The spoken lines are copied into a
+new conversation at the home's realm and on its surface, as they were said
+and dated when they were, each with `meta.from` naming the home's node;
+tool traffic is left behind and nothing is taken from the home. The room is
+opened on her life, so it is folded and logged like any other and its door
+shows in kat's lair. At most 400 lines, starting within her home's last 800.
+
 **A beat knows they are there.** Every beat lists her rooms (`Beat#rooms_section`,
 six at most): when each was last spoken in and who said the last thing, and
 that nobody is waiting in one. A room kept above the beat's realm is told as

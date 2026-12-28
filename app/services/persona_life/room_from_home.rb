@@ -68,11 +68,25 @@ class PersonaLife
       lines = spoken
       raise Invalid, "nothing has been said here to make a room of" if lines.empty?
 
-      first = find(lines, from, "from") { |quote| lines.rindex { |node| said?(node, quote) } }
-      last = to.to_s.strip.present? ? find(lines, to, "to") { |quote| lines.rindex { |node| said?(node, quote) } } : lines.size - 1
-      raise Invalid, "the line `to` names comes before the one `from` names" if last < first
+      # A line that opens with the words is the one meant; one that only has
+      # them somewhere in it may be either of them quoting it afterwards.
+      first = find(lines, from, "from") do |quote|
+        lines.rindex { |node| opens?(node, quote) } || lines.rindex { |node| said?(node, quote) }
+      end
+      return lines[first..] if to.to_s.strip.blank?
 
-      lines[first..last]
+      # The stretch ends at the first line after its start with those words:
+      # talk about the story, later on, repeats them.
+      rest = lines[first..]
+      ends = find(lines, to, "to") do |quote|
+        rest.index { |node| opens?(node, quote) } || rest.index { |node| said?(node, quote) } ||
+          (raise Invalid, "the line `to` names comes before the one `from` names" if lines.any? { |node| said?(node, quote) })
+      end
+      rest[0..ends]
+    end
+
+    def opens?(node, quote)
+      normal(node.content).start_with?(quote)
     end
 
     def find(_lines, quote, name)

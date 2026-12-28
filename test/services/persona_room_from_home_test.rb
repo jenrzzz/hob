@@ -40,6 +40,8 @@ class PersonaRoomFromHomeTest < ActiveSupport::TestCase
 
   def rooms = PersonaLife.new(@mel.reload).rooms
 
+  def sys(call) = Array(call.system).map { |block| block.is_a?(Hash) ? block["text"] : block }.join
+
   def lines(room) = Clearance.with("intimate") { room.branch.timeline }
 
   test "she lifts a stretch of her home into a room: the lines as they were said, and none taken away" do
@@ -82,12 +84,38 @@ class PersonaRoomFromHomeTest < ActiveSupport::TestCase
     end
   end
 
-  test "it is offered in her home only" do
+  test "a line quoted afterwards is not taken for the line itself" do
+    played!
+    say("assistant", "ok so it ends on \"old light\", and it starts where you said the tide is out. want it kept?", at: T0 + 2.hours)
+    say("user", "yes. and did you ever eat", at: T0 + 2.hours + 1.minute)
+    turn("room it", title: "the marsh", from: "The tide is out", to: "old light")
+    assert_equal [ "The tide is out. You find a door in the marsh.", "i take my shoes off first. obviously", "It opens on salt and “old light”." ],
+                 lines(rooms.sole).map(&:content), "the first line after the start that has the words, and the line that opens with them"
+  end
+
+  test "it is offered in her home only, and each place says which it is" do
     played!
     turn("room it", title: "the marsh", from: "The tide is out")
+    home = sys(@fake.calls.first)
+    assert_includes home, "## Where you are"
+    assert_includes home, "This is your home"
+    refute_includes home, "the marsh", "no room had been made when that turn was assembled"
+
     room = rooms.sole
     @fake.reply("mm")
     ChatTurn.new(conversation: room, branch: room.branch, persona: @mel, content: "and then?").call
-    refute_includes Array(@fake.calls.last.tools).map { |t| t["name"] }, "keep_as_room"
+    call = @fake.calls.last
+    refute_includes Array(call.tools).map { |t| t["name"] }, "keep_as_room"
+    assert_includes sys(call), "This is \"the marsh\", one of your rooms"
+    assert_includes sys(call), "its first 3 lines were said there"
+    assert_includes sys(call), "keep_as_room is your home's"
+    said = call.messages.select { |m| m["role"] == "user" }.map { |m| m["content"] }
+    assert_equal "#{Assembly::Place::SEAM}\n\nand then?", said.find { |text| text.include?("and then?") }, "the copy's end is marked on his first line in the room"
+    assert_equal 1, call.messages.count { |m| m["content"].to_s.include?(Assembly::Place::SEAM) }
+
+    @fake.reply("still here")
+    ChatTurn.new(conversation: @home, branch: @home.branch, persona: @mel, content: "back up here").call
+    assert_includes sys(@fake.calls.last), "Beside it you have a room, each a conversation of its own, kept for one world or one story: \"the marsh\"."
+    refute @fake.calls.last.messages.any? { |m| m["content"].to_s.include?(Assembly::Place::SEAM) }
   end
 end

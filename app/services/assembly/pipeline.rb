@@ -18,6 +18,7 @@ module Assembly
     STAGE_DEFAULTS = [
       { "name" => "persona", "enabled" => true, "budget" => 2_000 },
       { "name" => "counterpart", "enabled" => true, "budget" => 1_500 },
+      { "name" => "place", "enabled" => true, "budget" => 500 },
       { "name" => "scenario", "enabled" => true, "budget" => 2_000 },
       { "name" => "history", "enabled" => true, "budget" => 8_000 },
       { "name" => "memory", "enabled" => true, "budget" => 600 },
@@ -68,6 +69,13 @@ module Assembly
       if @counterpart && @stage_config.none? { |c| c["name"] == "counterpart" }
         at = (@stage_config.index { |c| c["name"] == "persona" } || -1) + 1
         @stage_config = @stage_config.dup.insert(at, { "name" => "counterpart", "enabled" => true, "budget" => 1_500 })
+      end
+      # Likewise where she is (Place), for a turn in her home or a room of
+      # hers: before the surface's context, which says what that door is.
+      if place && @stage_config.none? { |c| c["name"] == "place" }
+        at = @stage_config.index { |c| c["name"] == "scenario" } ||
+             (@stage_config.index { |c| %w[counterpart persona].include?(c["name"]) } || -1) + 1
+        @stage_config = @stage_config.dup.insert(at, { "name" => "place", "enabled" => true, "budget" => 500 })
       end
       # A preset written before the memory stage existed still recalls when
       # a turn asks for it: after history, where the defaults have it.
@@ -126,6 +134,7 @@ module Assembly
       case config["name"]
       when "persona" then persona_stage
       when "counterpart" then counterpart_stage
+      when "place" then place_stage
       when "memory" then memory_stage(config["budget"])
       when "scenario" then scenario_stage(config["budget"])
       when "history" then history_stage(config["budget"] || 8_000)
@@ -185,6 +194,22 @@ module Assembly
 
       { "name" => "counterpart", "with" => @counterpart.ref, "persona" => @personas.first.key,
         tokens: Assembly.estimate_tokens(text), system: text }
+    end
+
+    # Which of her conversations this is: her home, or which room (Place).
+    # It changes only when a room is opened or closed, so it is stable.
+    def place_stage
+      return nil unless place
+
+      text = place.render
+      { "name" => "place", "at" => place.home? ? "home" : "room", tokens: Assembly.estimate_tokens(text), system: text }
+    end
+
+    # Where the one persona of this turn is, when it is her home or a room.
+    def place
+      return @place if defined?(@place)
+
+      @place = @personas.one? ? Place.for(@personas.first, @conversation) : nil
     end
 
     # Memory recall (MEMORY.md, "The recall stage"): the scope's persona
@@ -335,6 +360,11 @@ module Assembly
       elide = earlier.filter_map { |node| (text = elided(node)) && [ node.content_hash, text ] }.to_h
       messages = Transcript.render(chronological, tag_speakers: tag_speakers, elide: elide, label_images: agent_persona?)
       drifts = clock ? mark_drift(messages, clock.drift_markers(chronological)) : 0
+      # A room made out of her home: where the lines brought from there end
+      # (Place#seam). Read off the whole thread, so the marker is on the
+      # same line on every turn, and gone once that line is out of view.
+      seam = place&.seam(nodes.reverse)
+      mark_drift(messages, { seam => Place::SEAM }) if seam
       mark_cacheable(messages, kept)
       { "name" => "history", "count" => messages.size, "drifts" => drifts.nonzero?, tokens: spent,
         messages: messages }.compact

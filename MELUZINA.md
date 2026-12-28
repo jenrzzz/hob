@@ -357,6 +357,26 @@ and dated when they were, each with `meta.from` naming the home's node;
 tool traffic is left behind and nothing is taken from the home. The room is
 opened on her life, so it is folded and logged like any other and its door
 shows in kat's lair. At most 400 lines, starting within her home's last 800.
+A line that opens with the words given is the one meant, before one that
+only has them in it; and `to` is the first such line after the start, since
+talk about a story, afterwards, quotes it (her first room ended on her own
+quoting of its last line).
+
+**Where she is.** Her home and her rooms are all her, talking to him under
+one card, and no line of history says which conversation it was said in. So
+every turn in one of them carries a `place` stage (`Assembly::Place`), in
+the stable system text ahead of the surface's context: that this is her
+home, and the rooms beside it by name; or which room this is, that it is
+not her home, and the others. A room below the conversation's realm is
+named, one above it is not. It also says that her tools are not the same in
+every place (a surface brings its own, and `keep_as_room` is the home's),
+so one she remembers and does not find is somewhere else and not broken.
+For a room made from the home it says how many of its first lines were said
+there, and history marks where the copy ends (`Place::SEAM`, on the first
+thing he says in the room): without that, a room opens on talk about "here"
+and about cutting the room, and reads as the home it was cut from. On
+2026-12-28 she said, in a room made minutes before, that it had not been
+made yet, because the tool that made it was not on her belt.
 
 **A beat knows they are there.** Every beat lists her rooms (`Beat#rooms_section`,
 six at most): when each was last spoken in and who said the last thing, and

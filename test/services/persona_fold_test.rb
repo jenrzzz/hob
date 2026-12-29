@@ -177,9 +177,9 @@ class PersonaFoldTest < ActiveSupport::TestCase
     end
   end
 
-  def say_in(room, role, text, at:)
+  def say_in(room, role, text, at:, speaker: nil)
     branch = room.branch
-    node = MessageNode.append!(conversation: room, parent_hash: branch.head_hash, role: role, content: text)
+    node = MessageNode.append!(conversation: room, parent_hash: branch.head_hash, role: role, content: text, speaker: speaker)
     node.update_columns(created_at: at)
     branch.advance!(node)
     node
@@ -230,6 +230,22 @@ class PersonaFoldTest < ActiveSupport::TestCase
 
   def logged(collection)
     Clearance.with("intimate") { collection.records.live.order(:observed_at).to_a }
+  end
+
+  test "a guest's line in her room is folded and logged under the guest's name, never as hers" do
+    log = logging
+    persona("vex").update!(name: "Vex")
+    shed = room("the shed")
+    say_in(shed, "user", "everyone, the marsh", at: T0 + 8.hours)
+    say_in(shed, "assistant", "shoes off.", at: T0 + 8.hours + 1.minute, speaker: "mel")
+    say_in(shed, "assistant", "I keep mine on.", at: T0 + 8.hours + 2.minutes, speaker: "vex")
+    answer([ "Vex kept her shoes on at the marsh." ], "at the marsh, with Vex.")
+    PersonaLife::Fold.new(PersonaLife.new(@mel.reload), now: T0 + 20.hours, room: shed).run!
+
+    page = @fake.calls.last.messages.last["content"]
+    assert_match(/\] you: shoes off\./, page)
+    assert_match(/\] Vex: I keep mine on\./, page)
+    assert_match(/you \(Nov 22, 2026 8:01am\): shoes off\.\nVex \(Nov 22, 2026 8:02am\): I keep mine on\.\z/, logged(log).sole.data["text"])
   end
 
   test "a folded room is also kept word for word, in passages she can search; her home is not" do

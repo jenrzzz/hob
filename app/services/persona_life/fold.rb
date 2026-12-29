@@ -309,6 +309,7 @@ class PersonaLife
     def line(node)
       at = node.created_at.in_time_zone(@life.zone).strftime("%b %-d, %l:%M%P").squish.downcase
       who = if node.role == "user" then "him"
+      elsif (guest = guest_name(node)) then guest
       elsif node.meta["whisper"] then "you (a whisper, unprompted)"
       else "you"
       end
@@ -388,7 +389,19 @@ class PersonaLife
     # A line as it was said, whole: the log is for quoting.
     def said(node)
       at = node.created_at.in_time_zone(@life.zone).strftime("%b %-d, %Y %-l:%M%P")
-      "#{node.role == 'user' ? 'him' : 'you'} (#{at}): #{node.content.strip}"
+      "#{node.role == 'user' ? 'him' : guest_name(node) || 'you'} (#{at}): #{node.content.strip}"
+    end
+
+    # A line in her room that another persona said (a surface may give a
+    # guest a turn there under its own persona; the node keeps it as its
+    # speaker): the guest's name, so that their words are never folded into
+    # her memory as hers. nil for her own lines.
+    def guest_name(node)
+      key = node.speaker.presence
+      return nil if key.nil? || key == @persona.key
+
+      @guest_names ||= {}
+      @guest_names[key] ||= Persona.find_by(key: key)&.name.presence || key
     end
 
     def write(body, kind:, through:)

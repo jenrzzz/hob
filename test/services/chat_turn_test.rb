@@ -19,6 +19,28 @@ class ChatTurnTest < ActiveSupport::TestCase
     assert_equal [ user_message("hi").merge("cache" => true) ], @fake.calls.last.messages
   end
 
+  # kat's rooms with company: her turn, then a guest's under its own persona.
+  test "a second persona takes a turn in the same conversation: its line is its own, and each reads the other's under a tag" do
+    mel, vex = persona("mel"), persona("vex")
+    convo = conversation
+    @fake.reply("shoes off.")
+    hers = ChatTurn.new(conversation: convo, branch: convo.branch, personas: [ mel ], content: "the marsh").call
+    @fake.reply("[vex]\nI keep mine on.")
+    theirs = ChatTurn.new(conversation: convo, branch: convo.branch, personas: [ vex ], instruction: "Your turn, Vex.").call
+
+    assert_nil theirs.user_node
+    assert_equal [ "vex", "I keep mine on.", hers.assistant_node.content_hash ],
+                 theirs.assistant_node.values_at(:speaker, :content, :parent_hash)
+    assert_equal [ "the marsh", "shoes off.", "Your turn, Vex." ], @fake.calls.last.messages.map { |m| m["content"] },
+                 "one speaker so far: no tags"
+
+    @fake.reply("suit yourself.")
+    ChatTurn.new(conversation: convo, branch: convo.branch, personas: [ mel ], content: "and you?").call
+    assert_equal [ "the marsh", "[mel]\nshoes off.", "[vex]\nI keep mine on.", "and you?" ],
+                 @fake.calls.last.messages.map { |m| m["content"] }
+    assert_equal "mel", convo.branch.reload.head.speaker
+  end
+
   test "the assistant speaks at the head with no content, chaining under its own node" do
     interviewer = persona("interviewer", instruction: "Ask the single most useful next question.")
     convo = conversation

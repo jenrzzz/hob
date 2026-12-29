@@ -242,7 +242,9 @@ POST /render
   optional stylesheet injected and a selector to wait for.
 - **Grafana:** `{ grafana: { dashboard, panel, vars, from } }` becomes a
   `d-solo` URL with the light theme, using a Grafana service-account token
-  that lives in limner's environment, not hob's. No
+  that lives in limner's environment, not hob's. hob adds `timezone`,
+  the household's zone (`HOB_TIME_ZONE`), so the panel's time axis is
+  local rather than UTC, whatever the dashboard says. No
   `grafana-image-renderer` is needed. A Grafana board waits 5 seconds for its panel
   to draw (Grafana paints a spinner first) unless its config sets `wait`.
 - **The kit:** limner serves `/kit/eink.css` (Atkinson Hyperlegible,

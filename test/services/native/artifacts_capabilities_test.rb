@@ -4,7 +4,7 @@ require "test_helper"
 # what was said back, and the two things only a person's own tools do.
 class ArtifactsCapabilitiesTest < ActiveSupport::TestCase
   READS = %w[artifacts.list artifacts.get artifacts.remarks].freeze
-  ACTS = %w[artifacts.publish artifacts.remark].freeze
+  ACTS = %w[artifacts.publish artifacts.upload artifacts.remark].freeze
 
   setup do
     native_capabilities!
@@ -26,7 +26,7 @@ class ArtifactsCapabilitiesTest < ActiveSupport::TestCase
     request.result
   end
 
-  test "sync! registers five capabilities at household, closed, with schemas that name what Artifacts takes" do
+  test "sync! registers six capabilities at household, closed, with schemas that name what Artifacts takes" do
     caps = Capability.where("name LIKE 'artifacts.%'").index_by(&:name)
     assert_equal (READS + ACTS).sort, caps.keys.sort
     assert_equal READS.sort, caps.values.select { |c| c.kind == "read" }.map(&:name).sort
@@ -37,6 +37,7 @@ class ArtifactsCapabilitiesTest < ActiveSupport::TestCase
       assert cap.description.length > 80, "#{cap.name}: agents read these"
     end
     assert_equal Artifacts::PUBLISH_ATTRIBUTES.sort, caps["artifacts.publish"].input_schema["properties"].keys.sort
+    assert_equal Artifacts::UPLOAD_ATTRIBUTES.sort, caps["artifacts.upload"].input_schema["properties"].keys.sort
     assert_equal Artifacts::LIST_FILTERS.sort, caps["artifacts.list"].input_schema["properties"].keys.sort
     assert_equal Artifacts::GET_ATTRIBUTES.sort, caps["artifacts.get"].input_schema["properties"].keys.sort
     assert_equal Artifacts::REMARKS_ATTRIBUTES.sort, caps["artifacts.remarks"].input_schema["properties"].keys.sort
@@ -67,6 +68,26 @@ class ArtifactsCapabilitiesTest < ActiveSupport::TestCase
     assert_equal SentinelRequest.last.id, ArtifactRemark.find(reply["id"]).sentinel_request_id
   end
 
+  test "an agent asks for an address, and what is checked without the bytes is checked then" do
+    asked = completed("artifacts.upload", "title" => "Chart", "filename" => "chart.png", "note" => "first")
+    assert_equal [ "image/png", "POST", Artifacts::MAX_BYTES ], [ asked["media_type"], asked["upload"]["method"], asked["upload"]["max_bytes"] ]
+    assert_match(%r{\A/v1/artifact_uploads/up_[\w-]{40,}\z}, asked["upload"]["path"])
+    upload = ArtifactUpload.sole
+    assert_equal [ @muse, "muse", SentinelRequest.last.id, "household" ], [ upload.principal, upload.surface, upload.sentinel_request_id, upload.realm ]
+    assert_equal({ "title" => "Chart", "filename" => "chart.png", "note" => "first", "media_type" => "image/png", "realm" => "household" }, upload.attrs)
+    assert_not_includes upload.attributes.values.compact.map(&:to_s).join(" "), asked["upload"]["path"].split("/").last
+    assert_in_delta ArtifactUpload::TTL.from_now, Time.iso8601(asked["upload"]["expires_at"]), 5
+    assert_empty Artifact.all
+
+    assert_match(/media_type is required/, submit("artifacts.upload", "title" => "Chart").error)
+    assert_match(/needs a title/, submit("artifacts.upload", "filename" => "chart.png").error)
+    assert_match(/above this request's clearance/, submit("artifacts.upload", "title" => "x", "filename" => "a.png", "realm" => "personal").error)
+    assert_match(/unknown attribute: content/, submit("artifacts.upload", "title" => "x", "filename" => "a.md", "content" => "y").error)
+    plan = completed("artifacts.publish", "title" => "Plan", "content" => "Ship.")["artifact"]["id"]
+    assert_match(/a different kind of thing/, submit("artifacts.upload", "artifact" => plan, "filename" => "a.png").error)
+    assert_equal [ plan, 1 ], completed("artifacts.upload", "artifact" => plan, "filename" => "plan.md")["artifact"].values_at("id", "version")
+  end
+
   test "a mistake is an answer, and an artifact above the agent's clearance is not there" do
     failed = submit("artifacts.publish", "content" => "no title")
     assert_equal "failed", failed.status
@@ -80,7 +101,7 @@ class ArtifactsCapabilitiesTest < ActiveSupport::TestCase
 
   test "a person's assistant has the same tools, and the two only a person has" do
     tools = Mcp.tools("household")
-    assert_equal %w[artifacts_decide artifacts_get artifacts_list artifacts_publish artifacts_remark artifacts_remarks artifacts_resolve],
+    assert_equal %w[artifacts_decide artifacts_get artifacts_list artifacts_publish artifacts_remark artifacts_remarks artifacts_resolve artifacts_upload],
                  tools.keys.grep(/\Aartifacts_/).sort
     assert tools["artifacts_list"].as_json.dig("annotations", "readOnlyHint")
 

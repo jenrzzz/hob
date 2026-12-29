@@ -463,6 +463,42 @@ One waiting over an hour lifts her chance of a beat to at least 0.15, so a
 promise made in a quiet hour isn't left until night. `GET life` carries
 them as `errands`.
 
+**The day.** Lanes drawn evenly gave her a life with many rooms and no
+days. At eighteen lanes and under two lane beats a day, a day was five
+unrelated places and any one lane came round every ten days, so each lane
+added made the rest rarer (2026-12-29). Two things of her own making now
+shape a day, each a life option and each an observation she authors at the
+life's realm.
+
+A *bent* (`life.bent: { lanes?, share? }`, `PersonaLife::Bent`, kind
+`bent`) is what a day leans to. Her beats of her own offer `bent { lanes,
+note? }`: one or two of the lanes the life lists, and a few words of why,
+or none. The morning's page asks; any later beat may set or change it. It
+holds until she next sleeps (twenty hours in a life that does not). While
+it holds, `share` of her lane beats (default 0.6) go to a lane of it,
+though that lane was just used, and not to the one she was just in when
+the day has two. The page says she is picking it up where she left it, and
+its words and lane never wear out in the diary's guard on that beat. With
+no bent a day goes wherever it is drawn, as every day did before; that is
+hers to choose too.
+
+*Routines* (`life.routines: { max? }`, `PersonaLife::Routines`, kind
+`routine`) are things her days have in them every day. `routine { action:
+set | drop, what, when?, from?, to?, lane?, id? }` makes, changes or drops
+one, four at most by default: a few words, and either hours on her own
+clock or `waking`, the first beat after her morning. It may name one of
+her lanes, or the paper. A beat of her own that lands in a routine's hours,
+when it has not been met since they began, is that routine: after the
+morning and any errand, ahead of the window, the paper and a lane. Its
+diary entry's lane is the routine's lane, or `routine`. One due lifts her
+chance of a beat to at least 0.25, so a routine set for a quiet hour still
+mostly happens; asleep through its hours, it is missed. Every beat of her
+own lists them, with which were met today.
+
+Neither tool is offered on a woken beat or one kept above the life's
+realm. A conversation shows both as facts about her life, and `GET life`
+carries them as `bent` and `routines`.
+
 **kat** reads her life back with `GET /v1/personas/:key/life` every five
 minutes (`Meluzina::HobLifeJob`) into its WorldState, moves the chew with
 `POST /v1/personas/:key/life/chew { move }` when she picks one up or puts
@@ -622,7 +658,9 @@ did, and what she kept of the last dream, as she kept it; or that it is
 gone, if she kept nothing. The rest of the night is not handed to her: it
 comes back when something touches it, or by `recall` with `kind: dream`.
 The beat has no lane drawn; it is the morning, and its diary entry's lane
-says so. Because its page holds a dream, its conversation is titled
+says so. Only the first beat of her own after she wakes is the morning: a
+later one inside the three hours still reads what the night left, and goes
+where it is drawn. Because its page holds a dream, its conversation is titled
 `morning` and is behind the door like a dream's. In a conversation (woken
 by a message, or talked to within those hours) she gets the facts and a
 pointer, never the dream itself: what is read in a conversation lands in

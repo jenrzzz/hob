@@ -4,6 +4,8 @@
 # replies, and the verdict that ends a review. This module is the only door.
 #
 #   Artifacts.publish({ "title" => "Q1 plan", "content" => "# Plan\n...", "media_type" => "text/markdown" }, by: writer)
+#   Artifacts.upload({ "title" => "Chart", "filename" => "chart.png" }, by: writer)   # an address for the file
+#   Artifacts.receive(token) { the file's bytes }                                    # the publish it allowed
 #   Artifacts.remark({ "artifact" => id, "body" => "Too long", "anchor" => { "type" => "quote", "exact" => "..." } }, by: writer)
 #   Artifacts.decide({ "artifact" => id, "verdict" => "changes" }, by: writer)
 #   Artifacts.remarks("artifact" => id, "since" => cursor)
@@ -52,6 +54,8 @@ module Artifacts
   LINKS_LIMIT = Records::LINKS_LIMIT
 
   PUBLISH_ATTRIBUTES = %w[artifact title content content_base64 media_type filename note description for links realm].freeze
+  # An upload is a publish whose content comes later, by another road.
+  UPLOAD_ATTRIBUTES = (PUBLISH_ATTRIBUTES - %w[content content_base64]).freeze
   LIST_FILTERS = %w[status made_by for q limit].freeze
   GET_ATTRIBUTES = %w[artifact version content].freeze
   REMARKS_ATTRIBUTES = %w[artifact since open limit].freeze
@@ -142,10 +146,7 @@ module Artifacts
 
     artifact, version, changed = Artifact.transaction do
       artifact = attrs["artifact"].present? ? find!(attrs["artifact"]).lock! : begin_artifact!(attrs, media_type, reviewer, by)
-      kind = MEDIA.fetch(media_type)
-      unless artifact.kind == kind
-        raise Invalid, "#{artifact.id} is #{artifact.kind}, and #{media_type} is #{kind}: a different kind of thing is a new artifact"
-      end
+      same_kind!(artifact, media_type)
 
       digest = Blob.digest_of(bytes)
       current = artifact.versions.light.find_by(version: artifact.version)
@@ -167,6 +168,55 @@ module Artifacts
     { "artifact" => artifact.as_json, "version" => version.as_json, "changed" => changed }
   rescue ActiveRecord::RecordNotUnique
     raise Invalid, "another version landed first; read the artifact and publish again"
+  end
+
+  # Leave to publish a file whose bytes will not come as an argument: every
+  # check a publish makes without the bytes is made now, and what is handed
+  # back is an address that takes them once (ArtifactUpload). The publish
+  # happens there, as `by`, at the clearance this was asked at.
+  # -> { upload: { url, path, method, content_type, max_bytes, expires_at }, media_type, artifact }
+  def upload(attrs, by:)
+    attrs = known!(attrs, UPLOAD_ATTRIBUTES, "attribute").compact_blank
+    realm = Clearance.current or raise Invalid, "realm is required"
+    media_type = media_type!(attrs["media_type"], filename!(attrs["filename"]), text: false)
+    links!(attrs["links"])
+    person!(attrs["for"]) if attrs["for"]
+    if attrs["artifact"]
+      artifact = find!(attrs["artifact"])
+      same_kind!(artifact, media_type)
+    else
+      raise Invalid, "a new artifact needs a title" if attrs["title"].blank?
+
+      realm!(attrs["realm"] ||= realm)
+    end
+
+    upload, token = ArtifactUpload.issue!(attrs: attrs.merge("media_type" => media_type), by: by, realm: realm)
+    path = ArtifactUpload.path(token)
+    base = ENV["HOB_CLIENT_URL"].presence&.chomp("/")
+    { "upload" => { "url" => (base && "#{base}#{path}"), "path" => path, "method" => "POST",
+                    "content_type" => "application/octet-stream", "max_bytes" => MAX_BYTES,
+                    "expires_at" => upload.expires_at.utc.iso8601 }.compact,
+      "media_type" => media_type, "artifact" => artifact&.as_json&.slice("id", "title", "kind", "version") }.compact
+  end
+
+  # The file arrives at its address: the publish artifacts.upload allowed,
+  # by whoever asked for it, at the clearance they asked at. The block
+  # gives the bytes, and is not asked for them unless the token is good.
+  # A publish that is turned down leaves the address good for another try.
+  # -> what publish gives
+  def receive(token)
+    top = Realm.order(rank: :desc).pick(:slug)
+    upload = Clearance.with(top) { ArtifactUpload.claim(token) }
+    raise NotFound, "this upload address is not known, was used, or has run out: ask artifacts.upload for another" if upload.nil?
+
+    Clearance.with(upload.realm) do
+      result = publish(upload.attrs, by: upload.writer, bytes: yield.to_s)
+      upload.update_columns(artifact_id: result.dig("artifact", "id"))
+      result
+    rescue Invalid, NotFound
+      upload.release!
+      raise
+    end
   end
 
   # Say something about an artifact: a comment (pinned to an `anchor` or
@@ -282,6 +332,13 @@ module Artifacts
                             realm: realm, made_by: by.principal, surface: by.surface, reviewer: reviewer)
     invalid!(artifact) unless artifact.save
     artifact
+  end
+
+  def same_kind!(artifact, media_type)
+    kind = MEDIA.fetch(media_type)
+    return if artifact.kind == kind
+
+    raise Invalid, "#{artifact.id} is #{artifact.kind}, and #{media_type} is #{kind}: a different kind of thing is a new artifact"
   end
 
   def bytes!(attrs)

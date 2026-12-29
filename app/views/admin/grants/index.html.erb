@@ -2,7 +2,7 @@
 <p class="muted">
   What each agent holds (a <code>sentinel_policies</code> row) and the guidance that scopes it.
   Effects are decided from the <%= link_to "sentinel page", admin_sentinel_path %>, by a petition or a person;
-  here you edit a held capability's effect, constraints and guidance directly, on the record.
+  here you edit a held capability's effect, constraints, guidance and release directly, on the record.
 </p>
 
 <p>
@@ -21,7 +21,7 @@
           <tr>
             <td><%= g.principal.name %></td>
             <td><code><%= g.capability %></code></td>
-            <td><%= g.effect %></td>
+            <td><%= g.effect %><% if g.release? %> <span class="tag" title="releases down to <%= g.release["down_to"] %>, <%= g.release["effect"] %>">↓ <%= g.release["down_to"] %></span><% end %></td>
             <td class="muted"><%= truncate(g.guidance, length: 80) if g.guidance.present? %></td>
             <td class="actions"><%= link_to "Edit", admin_grant_path(g) %></td>
           </tr>

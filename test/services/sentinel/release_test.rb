@@ -133,6 +133,36 @@ class SentinelReleaseTest < ActiveSupport::TestCase
     assert_equal "intimate", plain.result.dig("board", "realm"), "with no default, a board stays where she is"
   end
 
+  test "a board she made too high is made again below by putting it again, and until then the refusal says so" do
+    @fake.reply('{"verdict": "approve", "rationale": "fine"}')
+    made = ask("display.board.put", { "name" => "mel-rocks", "widgets" => [ { "type" => "text", "markdown" => "old" } ] }, realm: "intimate")
+    assert_equal "completed", made.status
+    Clearance.with("intimate") { DisplayBoard.find_by!(name: "mel-rocks").update!(realm: "intimate") }
+
+    @fake.reply('{"verdict": "approve", "rationale": "names a board"}')
+    add = ask("display.rotation.add", { "display" => "desk-trmnl", "board" => "mel-rocks" })
+    assert_equal "failed", add.status
+    assert_match(/mel-rocks is kept at intimate, above personal.*Put it again \(display\.board\.put\)/, add.error)
+    assert_match(/No board mel-rocks is kept at or below personal/, @fake.calls.last.messages.last["content"])
+
+    @fake.reply('{"verdict": "approve", "rationale": "rock"}')
+    put = ask("display.board.put", { "name" => "mel-rocks", "widgets" => [ { "type" => "text", "markdown" => "Gneiss is banded." } ] })
+    assert_equal "completed", put.status, put.error.to_s
+    board = Clearance.with("intimate") { DisplayBoard.find_by!(name: "mel-rocks") }
+    assert_equal [ "personal", "Gneiss is banded." ], [ board.realm, board.config.dig("widgets", 0, "markdown") ]
+
+    @fake.reply('{"verdict": "approve", "rationale": "names a board"}')
+    add = ask("display.rotation.add", { "display" => "desk-trmnl", "board" => "mel-rocks" })
+    assert_equal "completed", add.status, add.error.to_s
+    assert_match(/The board mel-rocks is already kept at personal, at or below the destination/, @fake.calls.last.messages.last["content"])
+
+    other, = agent("skipsy", clearance: "personal")
+    policy!(other, "display.board.put", "allow")
+    Clearance.with("intimate") { board.update!(realm: "intimate") }
+    theirs = ask("display.board.put", { "name" => "mel-rocks", "widgets" => [ { "type" => "text", "markdown" => "x" } ] }, agent: other, realm: "personal")
+    assert_match(/belongs to meluzina/, theirs.error)
+  end
+
   test "a request that a person must confirm anyway carries the release for them to read" do
     @grant.update!(effect: "confirm")
     request = ask("display.show", rocks)

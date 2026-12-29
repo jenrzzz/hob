@@ -169,6 +169,9 @@ struct SentinelRequest: Codable, Identifiable, Hashable {
     var claim: AuthorizationClaim?
     var usage: DecidingCost?
     var related: [RelatedRequest]?
+    /// It went down a realm, or asks to (SENTINEL.md, "Releases").
+    var release: RequestRelease?
+    var canRecall: Bool?
 
     var needsPerson: Bool { status == "pending" }
 }
@@ -271,6 +274,7 @@ enum Route: Hashable {
     case wardThreat(String)
     case grants
     case grant(Int)
+    case displays
     case history
     case people
     case contacts
@@ -297,7 +301,7 @@ enum Route: Hashable {
         switch self {
         case .petition, .request: return .inbox
         case .ward, .wardRun, .wardFinding, .wardThreat: return .ward
-        case .grants, .grant, .history, .people, .contacts, .loop, .person, .records, .health, .location, .daybook, .collection,
+        case .grants, .grant, .displays, .history, .people, .contacts, .loop, .person, .records, .health, .location, .daybook, .collection,
              .principals, .principal, .goferKeys, .heraldKeys, .usage, .usageCall, .forge, .forgeMission, .forgeSession, .settings: return .more
         }
     }

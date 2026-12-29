@@ -125,6 +125,33 @@ Clearance.with("intimate") do
   request.call("muse", 4.days, unlock, { "minutes" => 5 }, reason: "The dog walker is outside", status: "failed",
                decision: "allow", decided_at: 4.days.ago, executed_at: 4.days.ago, error: "The lock did not answer within 30 seconds.", **by_person)
 
+  # Releases (SENTINEL.md): a grant that lets words down a realm, a display
+  # to send them to, one held for a person, one read and let through, one refused.
+  Sentinel::Native.sync!
+  show = Capability.find_by!(name: "display.show")
+  Display.find_or_create_by!(name: "desk-screen") do |d|
+    d.model = "trmnl_og"; d.realm = "personal"; d.status = "active"; d.owner = jenner; d.mac = "AA:BB:CC:00:00:01"
+    d.config = { "audience" => "On the desk, in view on video calls." }
+  end
+  board = SentinelPolicy.create!(principal: agents.fetch("muse"), capability: "display.show", effect: "allow")
+  board.set_release!({ "down_to" => "personal", "default" => "personal", "effect" => "review",
+                       "guidance" => "Geology, weather and music. Nothing about anyone in the house." }, decider: jenner, rationale: "A board for the desk")
+  crossing = { "from" => "intimate", "to" => "personal", "sink" => "desk-screen, a personal screen", "effect" => "review" }
+  down = lambda do |ago, title, markdown, **attrs|
+    SentinelRequest.create!(principal: agents.fetch("muse"), surface: "sample", realm: "intimate", capability: show, created_at: ago.ago,
+                            arguments: { "displays" => %w[desk-screen], "title" => title, "markdown" => markdown }, reason: "Something for the desk", **attrs)
+  end
+  down.call(7.minutes, "A note", "Thinking about what you said this morning.", decision: "escalate", decided_by: "release", decided_at: 7.minutes.ago,
+            rationale: "a person must read it before it goes from intimate to personal (desk-screen, a personal screen): it may allude to a private conversation",
+            release: crossing.merge("verdict" => "escalate", "rationale" => "It may allude to a private conversation.", "model" => "sample-large"))
+  down.call(3.hours, "Basalt", "Basalt cools fast, so its crystals stay small.", status: "completed", decision: "allow", decided_by: "release",
+            decided_at: 3.hours.ago, executed_at: 3.hours.ago, result: { "posts" => [ { "title" => "Basalt" } ] },
+            rationale: "released from intimate to personal (desk-screen, a personal screen): a fact about rock",
+            release: crossing.merge("verdict" => "approve", "rationale" => "A fact about rock.", "model" => "sample-large"))
+  down.call(5.hours, "Tonight", "Something only the two of us would understand.", status: "denied", decision: "deny", decided_by: "release",
+            decided_at: 5.hours.ago, rationale: "not released from intimate to personal (desk-screen, a personal screen): addressed to one person, about a private matter",
+            release: crossing.merge("verdict" => "deny", "rationale" => "Addressed to one person, about a private matter.", "model" => "sample-large"))
+
   # The ward: a triaged run, findings in every state, a threat with a proposal
   WardThreatEvent.delete_all
   [ WardThreat, WardFinding, WardRun, WardNote, WardCheck ].each(&:delete_all)

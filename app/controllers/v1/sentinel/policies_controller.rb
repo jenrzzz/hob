@@ -5,7 +5,10 @@ module V1
     # GET    /v1/sentinel/policies/:id        with history, every change to its scope or effect
     # POST   /v1/sentinel/policies { agent?, capability, effect, constraints?, limits?, guidance? }
     # PATCH  /v1/sentinel/policies/:id
-    # POST   /v1/sentinel/policies/:id/revise { effect?, guidance?, constraints?, rationale? }  one audited change
+    # POST   /v1/sentinel/policies/:id/revise { effect?, guidance?, constraints?, release?, rationale? }  one audited change
+    #   release (SENTINEL.md, "Releases"): { down_to, default?, effect: review | confirm, guidance? }, or {} for none.
+    #   Only revise takes it. A rule read on its own says which realms there are
+    #   and which of its capabilities land somewhere (`lands`): none, and a release does nothing.
     # DELETE /v1/sentinel/policies/:id
     class PoliciesController < ApplicationController
       before_action :require_trusted!
@@ -50,7 +53,12 @@ module V1
       def revise
         rule = SentinelPolicy.find(params[:id])
         scope = policy_params.slice(:guidance, :constraints, :effect).symbolize_keys
-        rule.update_scope!(**scope, source: "admin", decided_by: "human", decider: Current.principal, rationale: params[:rationale].presence)
+        SentinelPolicy.transaction do
+          rule.update_scope!(**scope, source: "admin", decided_by: "human", decider: Current.principal, rationale: params[:rationale].presence)
+          if params.key?(:release)
+            rule.set_release!(::Sentinel::Release.given(hash_param(:release)), decider: Current.principal, rationale: params[:rationale].presence)
+          end
+        end
         render json: detail(rule)
       end
 
@@ -79,7 +87,7 @@ module V1
           entry[:release] = { old: change.old_release, new: change.new_release } if change.release_changed?
           entry
         end
-        serialize(rule).merge(history: history)
+        serialize(rule).merge(history: history, realms: Realm.order(:rank).pluck(:slug), lands: ::Sentinel::Release.lands(rule))
       end
 
       def serialize(rule)

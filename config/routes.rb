@@ -22,6 +22,9 @@ Rails.application.routes.draw do
     get "sentinel/petitions/:id", to: "sentinel#show_petition", as: :sentinel_petition
     post "sentinel/requests/:id/decide", to: "sentinel#decide_request", as: :decide_sentinel_request
     post "sentinel/petitions/:id/decide", to: "sentinel#decide_petition", as: :decide_sentinel_petition
+    post "sentinel/requests/:id/recall", to: "sentinel#recall_request", as: :recall_sentinel_request
+    get "displays", to: "displays#index"
+    post "displays/:id", to: "displays#update", as: :update_display
     get "grants", to: "grants#index"
     get "grants/:id", to: "grants#show", as: :grant
     post "grants/:id", to: "grants#update", as: :update_grant
@@ -263,11 +266,14 @@ Rails.application.routes.draw do
     end
     resources :console_sessions, only: %i[index show destroy]
 
+    # The household's displays, for a person (DISPLAY.md): who can see each.
+    resources :displays, only: %i[index update]
     # The sentinel (SENTINEL.md): where external agents ask.
     namespace :sentinel do
       get "history", to: "history#index"
       resources :requests, only: %i[index show create] do
         post :decide, on: :member
+        post :recall, on: :member
         get "media/:index", on: :member, action: :media, constraints: { index: /\d+/ }
       end
       resources :petitions, only: %i[index show create] do

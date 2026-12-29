@@ -111,6 +111,7 @@ module Sentinel
         lines << "Destination: #{@plan.sink.label}, at #{@plan.to}.#{" #{@plan.sink.audience}" if @plan.sink.audience.present?}"
         lines << "Capability: #{cap.name} — #{cap.description}"
         lines << "What it carries:\n#{JSON.pretty_generate(@request.arguments)}"
+        lines << "About what it names: #{@plan.sink.note}" if @plan.sink.note.present?
         lines << "Agent's stated reason: #{@request.reason.presence || '(none given)'}"
         lines << "May all of this be seen at #{@plan.to}? Respond with your verdict."
         lines.join("\n\n")

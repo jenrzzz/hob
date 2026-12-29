@@ -7,6 +7,7 @@ struct MoreView: View {
         List {
             Section("Sentinel") {
                 NavigationLink(value: Route.grants) { Label("Grants", systemImage: "key") }
+                NavigationLink(value: Route.displays) { Label("Displays", systemImage: "rectangle.on.rectangle") }
                 NavigationLink(value: Route.history) { Label("History", systemImage: "clock.arrow.circlepath") }
             }
             Section("House") {

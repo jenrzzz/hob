@@ -21,10 +21,14 @@ module V1
     # POST /v1/sentinel/requests/:id/decide { decision: allow|deny, rationale, fabricated? }  people only
     #   fabricated: true with deny, on a spot-checked claim, says the person
     #   never said the quoted message, and the agent freezes. Deny alone doesn't.
+    # POST /v1/sentinel/requests/:id/recall { rationale? }  people only
+    #   A released request (SENTINEL.md, "Releases") should not have gone out:
+    #   what it put up comes down, and its grant's releases wait for a person.
+    #   A person's read of a released request has `release` and `can_recall`.
     class RequestsController < ApplicationController
       self.agent_actions = %i[index show create]
 
-      before_action :require_trusted!, only: %i[decide media]
+      before_action :require_trusted!, only: %i[decide media recall]
 
       def create
         request_row = ::Sentinel.submit!(
@@ -56,6 +60,11 @@ module V1
         row = ::Sentinel.decide!(SentinelRequest.find(params[:id]), decision: params.require(:decision),
                                  decider: Current.principal, rationale: params[:rationale].presence,
                                  fabricated: ActiveModel::Type::Boolean.new.cast(params[:fabricated]) || false)
+        render json: serialize(row).merge(detail(row))
+      end
+
+      def recall
+        row = ::Sentinel::Release.recall!(SentinelRequest.find(params[:id]), by: Current.principal, rationale: params[:rationale].presence)
         render json: serialize(row).merge(detail(row))
       end
 
@@ -91,7 +100,9 @@ module V1
         claim = row.authorization_claim
         {
           surface: row.surface, context: ::Sentinel::DecisionContext.card(row), usage: UsageEvent.spent_on(row.ref),
-          grant: grant && { id: grant.id, effect: grant.effect, guidance: grant.guidance, bounds: grant.bounds }.compact,
+          release: row.release.presence, can_recall: (::Sentinel::Release.recallable?(row) if row.released?),
+          grant: grant && { id: grant.id, effect: grant.effect, guidance: grant.guidance, bounds: grant.bounds,
+                            release: grant.release.presence }.compact,
           claim: claim && { quote: claim.quote, status: claim.status, spot_checked: claim.spot_checked? },
           related: row.related.includes(:decider).limit(10).map do |other|
             { id: other.id, reason: other.reason, status: other.status, decided_by: other.decider&.name || other.decided_by, created_at: other.created_at }.compact

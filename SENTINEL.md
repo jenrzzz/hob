@@ -642,19 +642,30 @@ How one request goes:
    completion, model }`.
 
 Who can see a display is part of what the reviewer is told. Say it once,
-per display: `bin/rails "hob:display:audience[desk-trmnl]" AUDIENCE='On
-Jenner's desk: in view on video calls, and of anyone who walks in.'`
+per display, at `/admin/displays`, in the app's Displays, with `PATCH
+/v1/displays/:id { audience }`, or `bin/rails
+"hob:display:audience[desk-trmnl]" AUDIENCE='On Jenner's desk: in view on
+video calls, and of anyone who walks in.'` Each of those also lists the
+grants that can release onto the display.
 
 **Only a person gives one,** to one agent by name: a rule for every agent
-cannot carry a release, the steward never sets or widens one, and no API
-takes it (`hob:sentinel:policy`, above; `RELEASE=none` takes it away). Each
-change is a `guidance_changes` row (`old_release`, `new_release`). An agent
+cannot carry a release, and the steward never sets or widens one. A person
+sets it on the grant's page at `/admin/grants`, in the companion app's
+Grants, with `POST /v1/sentinel/policies/:id/revise { release }` (`{}` takes
+it away), or with `hob:sentinel:policy` as above (`RELEASE=none`). The page
+and the app offer it only where it would do something: on a rule covering a
+capability that lands somewhere (`lands`). Each change is a
+`guidance_changes` row (`old_release`, `new_release`). An agent
 reads its release in the description of each tool it could apply to, and
 `display.list` marks a display it reaches that way `read_first`.
 
-**Recall.** `bin/rails hob:sentinel:releases` lists what went down, newest
-first. `bin/rails "hob:sentinel:recall[<request>,jenner]" RATIONALE='...'`
-says one should not have: what it put up comes down (its posts are
+**Recall.** What went down is the sentinel history filtered to Releases
+(`/admin/sentinel`, the app's History, `GET /v1/sentinel/history?kind=releases`,
+or `bin/rails hob:sentinel:releases`), newest first. A released request's
+own page, there and in the app, has Recall (`POST
+/v1/sentinel/requests/:id/recall { rationale? }`,
+`bin/rails "hob:sentinel:recall[<request>,jenner]" RATIONALE='...'`), which
+says it should not have: what it put up comes down (its posts are
 cleared; a board it made is deleted, and leaves its rotations), the grant's
 release drops to `confirm` so a person reads the next one, and the request
 says who recalled it and why.

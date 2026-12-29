@@ -111,7 +111,7 @@ namespace :hob do
     task :audience, [ :display ] => :environment do |_task, args|
       Clearance.with(Displays.top_realm) do
         display = display_task_find(args[:display])
-        display.update!(config: display.config.merge("audience" => ENV["AUDIENCE"].presence).compact) if ENV.key?("AUDIENCE")
+        Displays.set_audience!(display, ENV["AUDIENCE"]) if ENV.key?("AUDIENCE")
         puts "#{display.label}: #{Sentinel::Native::DisplayHandler.audience(display)}"
       end
     end

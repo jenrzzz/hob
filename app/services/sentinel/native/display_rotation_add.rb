@@ -30,7 +30,7 @@ module Sentinel
       }.freeze
 
       def self.sink(request)
-        display_sink([ request.arguments["display"] ])
+        display_sink([ request.arguments["display"] ], board: request.arguments["board"])
       end
 
       def call

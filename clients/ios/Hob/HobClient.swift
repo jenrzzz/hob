@@ -85,6 +85,18 @@ struct HobClient: Sendable {
         try await post("/v1/sentinel/policies/\(id)/revise", body: change)
     }
 
+    func recall(request id: String, _ recall: ReleaseRecall) async throws -> SentinelRequest {
+        try await post("/v1/sentinel/requests/\(id)/recall", body: recall)
+    }
+
+    func displays() async throws -> [HouseDisplay] {
+        try await get("/v1/displays")
+    }
+
+    func update(display id: String, audience: String) async throws -> HouseDisplay {
+        try await patch("/v1/displays/\(id)", body: DisplayAudience(audience: audience))
+    }
+
     func dashboard() async throws -> Dashboard {
         try await get("/v1/dashboard")
     }

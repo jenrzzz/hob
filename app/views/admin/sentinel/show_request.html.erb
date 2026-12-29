@@ -35,6 +35,13 @@
   <% end %>
   <% if r.released? %>
     <details <%= "open" unless r.pending? %>><summary>Release reviewer's notes</summary><pre><%= JSON.pretty_generate(r.release) %></pre></details>
+    <% if Sentinel::Release.recallable?(r) %>
+      <%= form_with url: admin_recall_sentinel_request_path(r), class: "row", style: "margin-top: 10px" do |f| %>
+        <%= f.text_field :rationale, placeholder: "why it should not have gone out (optional)", "aria-label": "Rationale" %>
+        <%= f.submit "Recall", data: { turbo_confirm: "Take down what this put up, and have a person read #{r.principal.name}'s releases from now on?" } %>
+      <% end %>
+      <p class="muted">Recall takes down what this put up, and <%= r.principal.name %>'s releases with <code><%= r.capability.name %></code> then wait for a person.</p>
+    <% end %>
   <% end %>
 </section>
 

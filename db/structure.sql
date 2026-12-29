@@ -723,11 +723,11 @@ CREATE TABLE public.daybook_entries (
     activity character varying,
     distance double precision,
     edited_at timestamp(6) without time zone,
-    kept boolean DEFAULT false NOT NULL,
     removed_at timestamp(6) without time zone,
     realm character varying NOT NULL,
     created_at timestamp(6) without time zone NOT NULL,
     updated_at timestamp(6) without time zone NOT NULL,
+    kept boolean DEFAULT false NOT NULL,
     details character varying[] DEFAULT '{}'::character varying[] NOT NULL,
     surface character varying
 );

@@ -1,0 +1,29 @@
+<h1>Displays</h1>
+<p class="muted">
+  The e-ink screens and readers hob serves. A display's realm is the most private thing that may appear on it.
+  <strong>Who can see it</strong> is what the release reviewer is told when an agent asks, from a higher realm, to put something on it
+  (<%= link_to "grants", admin_grants_path %> with a release): say where it sits and who walks past.
+</p>
+
+<% if @displays.empty? %>
+  <section class="card"><p class="muted">No displays.</p></section>
+<% end %>
+<% @displays.each do |display| %>
+  <section class="card">
+    <div class="card-head">
+      <h2><%= display.label %></h2>
+      <span class="tag"><%= display.realm %></span>
+      <span class="muted"><%= display.model %> · <%= display.roles.join(" and ") %><%= " · pending" if display.pending? %></span>
+    </div>
+    <% reach = @reach.select { |rule| Realm.rank_of(rule.release["down_to"]) <= display.realm_rank } %>
+    <dl class="facts">
+      <dt>Owner</dt><dd><%= display.owner&.name || "—" %></dd>
+      <dt>Released to by</dt>
+      <dd><% if reach.any? %><%= safe_join(reach.map { |rule| link_to("#{rule.principal.name} · #{rule.capability}", admin_grant_path(rule)) }, ", ") %><% else %><span class="muted">no grant reaches it from above</span><% end %></dd>
+    </dl>
+    <%= form_with url: admin_update_display_path(display), class: "row" do |f| %>
+      <%= f.text_field :audience, value: display.config["audience"], placeholder: "who can see it: on the desk, in view on video calls…", maxlength: Displays::MAX_AUDIENCE, style: "flex: 1", "aria-label": "Who can see #{display.label}" %>
+      <%= f.submit "Save" %>
+    <% end %>
+  </section>
+<% end %>

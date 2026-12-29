@@ -228,6 +228,18 @@ module Displays
     Display.create!(attrs)
   end
 
+  # Who can see a display, in its owner's words: told to whoever reads what
+  # an agent would release onto it (SENTINEL.md, "Releases"). Blank clears it.
+  MAX_AUDIENCE = 500
+
+  def set_audience!(display, text)
+    text = text.to_s.squish
+    raise Invalid, "audience is at most #{MAX_AUDIENCE} characters" if text.length > MAX_AUDIENCE
+
+    display.update!(config: display.config.merge("audience" => text.presence).compact)
+    display
+  end
+
   def set_rotation!(display, rotation)
     rotation = rotation.map { |slot| slot.to_h.deep_stringify_keys }
     problems = Rotation.errors(rotation)
@@ -244,13 +256,18 @@ module Displays
 
   # A widget board an agent (or a person) makes or changes. It is the
   # author's, stamped with the clearance it was made at; a board someone
-  # else owns is refused, and so is a board of another kind.
+  # else owns is refused, and so is a board of another kind. Its owner may
+  # put it again from below where it is kept: a put replaces the board
+  # whole, so nothing of the old one comes down with it, and that is how a
+  # board made too high to show anywhere is made again where it can be.
   def put_board!(name:, author:, clearance:, config:, stale_after: nil)
     board = Clearance.with(top_realm) { DisplayBoard.find_by(name: name) }
     if board
       raise Forbidden, "#{name} belongs to #{board.owner.name}; choose another name" unless board.owned_by?(author) || (author.kind == "human" && board.kind == "widgets")
       raise Invalid, "#{name} is a #{board.kind} board, not a widget board" unless board.kind == "widgets"
-      raise Forbidden, "#{name} is #{board.realm}; change it at that clearance or above" unless Display.rank(clearance) >= Display.rank(board.realm)
+      unless board.owned_by?(author) || Display.rank(clearance) >= Display.rank(board.realm)
+        raise Forbidden, "#{name} is #{board.realm}; change it at that clearance or above"
+      end
     else
       mine = Clearance.with(top_realm) { DisplayBoard.where(owner: author).count }
       raise Forbidden, "#{author.name} has #{mine} boards; the limit is #{MAX_AGENT_BOARDS}. Delete one first." if author.kind == "agent" && mine >= MAX_AGENT_BOARDS
@@ -259,7 +276,8 @@ module Displays
     end
     board.assign_attributes(config: config, realm: clearance)
     board.stale_after = stale_after if stale_after
-    board.save!
+    # The row may be kept above this clearance until this save moves it.
+    Clearance.with(top_realm) { board.save! }
     board
   rescue ActiveRecord::RecordInvalid => e
     raise Invalid, e.record.errors.full_messages.join("; ")

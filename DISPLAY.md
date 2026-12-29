@@ -332,7 +332,9 @@ cell saying "unavailable", and the rest of the board is drawn.
 
 A widget board belongs to whoever made it, agent or person, and is
 stamped with the clearance it was made at, as a post is. An agent may keep
-20.
+20. Its owner may put it again from below where it is kept: a put
+replaces the board whole, so a board made too high to show anywhere is
+made again where it can be, and nothing of the old one comes down.
 
 ## The weather board
 
@@ -474,6 +476,12 @@ default. There is a limit per agent (20 posts an hour, by default) so
 that a looping agent cannot turn the desk into a strobe.
 
 ## People: admin and API
+
+Built: `/admin/displays` and `GET /v1/displays`, `PATCH /v1/displays/:id
+{ audience }` (and Displays in the companion app) list the displays, say
+which grants can release onto each from a higher realm, and take its
+`audience`: who can see it, told to whoever reads a release (SENTINEL.md,
+*Releases*). Nothing else of a display is managed there yet.
 
 Not built yet:
 

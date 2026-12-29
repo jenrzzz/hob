@@ -45,6 +45,87 @@ struct HeldGrant: Codable, Hashable {
     var guidance: String?
     var constraints: JSONValue?
     var bounds: String?
+    var release: GrantRelease?
+}
+
+// MARK: Releases
+
+/// What lets an agent's words go down a realm once they have been read
+/// (SENTINEL.md, "Releases"). On a grant; every field empty is none.
+struct GrantRelease: Codable, Hashable {
+    static let effects = ["review", "confirm"]
+
+    /// The lowest realm it may release to.
+    var downTo: String?
+    /// Where a board with no screen yet lands.
+    var `default`: String?
+    var effect: String?
+    var guidance: String?
+
+    var isNone: Bool { (downTo ?? "").isEmpty }
+
+    var summary: String {
+        guard let downTo, !downTo.isEmpty else { return "None" }
+        return "Down to \(downTo), \(effect == "confirm" ? "read by a person" : "read by the reviewer")"
+    }
+}
+
+/// A request that went down a realm, or asked to: where from, where to, and
+/// who read it. Mirrors sentinel_requests.release.
+struct RequestRelease: Codable, Hashable {
+    let from: String
+    let to: String
+    var sink: String?
+    var effect: String?
+    /// approve | deny | escalate | person
+    var verdict: String?
+    var rationale: String?
+    var model: String?
+    var recalledAt: String?
+    var recalledBy: String?
+    var recalledBecause: String?
+    var takenDown: String?
+
+    var crossing: String { "\(from) → \(to)" }
+    var recalled: Bool { recalledAt != nil }
+
+    var readBy: String? {
+        switch verdict {
+        case "person": return "A person"
+        case "approve", "deny", "escalate": return ["The release reviewer", model].compactMap { $0 }.joined(separator: " · ")
+        default: return nil
+        }
+    }
+}
+
+/// POST /v1/sentinel/requests/:id/recall.
+struct ReleaseRecall: Encodable {
+    var rationale: String?
+}
+
+/// One of the household's e-ink displays. Mirrors V1::DisplaysController#serialize.
+struct HouseDisplay: Decodable, Identifiable, Hashable {
+    let id: String
+    let name: String
+    let model: String
+    let roles: [String]
+    let realm: String
+    let status: String
+    var owner: String?
+    /// Who can see it, as the release reviewer is told.
+    var audience: String?
+    var releasedToBy: [Reach]?
+
+    struct Reach: Decodable, Hashable {
+        let grant: Int
+        let agent: String
+        let capability: String
+    }
+}
+
+/// PATCH /v1/displays/:id. Blank clears it.
+struct DisplayAudience: Encodable {
+    var audience: String
 }
 
 /// An agent's claim that a person already authorized what it asks.
@@ -89,8 +170,13 @@ struct Grant: Decodable, Identifiable, Hashable {
     var constraints: JSONValue?
     var limits: JSONValue?
     var guidance: String?
+    var release: GrantRelease?
     let createdAt: Date
     var history: [Change]?
+    /// Only when read on its own: the realms, lowest first, and the
+    /// capabilities this rule covers that land somewhere a release applies.
+    var realms: [String]?
+    var lands: [String]?
 
     struct Change: Decodable, Identifiable, Hashable {
         let id: String
@@ -102,6 +188,7 @@ struct Grant: Decodable, Identifiable, Hashable {
         var effect: Move<String>?
         var guidance: Move<String>?
         var constraints: Move<JSONValue>?
+        var release: Move<GrantRelease>?
     }
 
     struct Move<Value: Decodable & Hashable>: Decodable, Hashable {
@@ -116,9 +203,11 @@ struct GrantChange: Encodable {
     var effect: String?
     var guidance: String?
     var constraints: JSONValue?
+    /// With every field empty, the release is taken away.
+    var release: GrantRelease?
     var rationale: String?
 
-    var isEmpty: Bool { effect == nil && guidance == nil && constraints == nil }
+    var isEmpty: Bool { effect == nil && guidance == nil && constraints == nil && release == nil }
 }
 
 // MARK: History
@@ -153,5 +242,6 @@ struct HistoryPage: Decodable {
         let status: String
         var decidedBy: String?
         let createdAt: Date
+        var release: RequestRelease?
     }
 }

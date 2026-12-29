@@ -34,7 +34,7 @@ module Sentinel
       end
 
       def self.sink(request)
-        display_sink(request.arguments["displays"], carries: ("a picture" if picture?(request.arguments)))
+        display_sink(request.arguments["displays"], carries: ("a picture" if picture?(request.arguments)), board: request.arguments["board"])
       end
 
       # What a recalled release put up comes down.

@@ -7,7 +7,7 @@ module Sentinel
   #   page.rows; page.next_cursor   # nil on the last page
   class History
     PAGE = 50
-    KINDS = %w[requests petitions].freeze
+    KINDS = %w[requests petitions releases].freeze
     FILTERS = %i[agent capability status kind].freeze
 
     def self.agents = Principal.agents.order(:name).pluck(:name)
@@ -33,9 +33,11 @@ module Sentinel
       unless @filters[:kind] == "petitions"
         scope = SentinelRequest.includes(:capability, :principal, :decider)
         scope = scope.where(capability: Capability.where(name: @filters[:capability])) if @filters[:capability]
+        # What went down a realm, or asked to (SENTINEL.md, "Releases").
+        scope = scope.where.not(release: nil) if @filters[:kind] == "releases"
         scopes << scope
       end
-      unless @filters[:kind] == "requests"
+      unless %w[requests releases].include?(@filters[:kind])
         scope = Petition.includes(:principal, :decider)
         scope = scope.where(capability_name: @filters[:capability]) if @filters[:capability]
         scopes << scope

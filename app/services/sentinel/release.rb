@@ -22,7 +22,9 @@ module Sentinel
     # own yet (a board nobody has put in a rotation): the grant's `default`
     # is where it goes. `unread` names what the reviewer cannot read (a
     # picture), which sends the request to a person.
-    Sink = Struct.new(:realm, :label, :audience, :unread, keyword_init: true)
+    # `note` is what the reader should know about something the request
+    # names without carrying (a board already kept where it is going).
+    Sink = Struct.new(:realm, :label, :audience, :unread, :note, keyword_init: true)
 
     Plan = Struct.new(:from, :to, :sink, :effect, :guidance, keyword_init: true) do
       def record
@@ -79,6 +81,25 @@ module Sentinel
       grant.present? && reaches?(grant, from: from, to: to)
     end
 
+    # The capabilities a rule covers whose requests land somewhere, by name:
+    # where a release on it would do anything. Empty, and a release is idle.
+    def lands(rule)
+      Capability.enabled.where(venue: "native").order(:name)
+                .select { |capability| rule.matches?(capability.name) && Native.lands?(capability.handler) }.map(&:name)
+    end
+
+    # A release as a person's form or app sends it: nil, blank or with no
+    # `down_to` is none. -> the hash to keep, or nil.
+    def given(value)
+      value = value.to_h.deep_stringify_keys.slice(*KEYS).compact_blank if value.respond_to?(:to_h)
+      value.presence && value["down_to"].present? ? value : nil
+    end
+
+    # Whether a person may still recall this request: it went down and ran.
+    def recallable?(request)
+      request.released? && request.status == "completed" && request.release["recalled_at"].nil?
+    end
+
     # The grant's release in words, for the agent that holds it.
     def said(release)
       return nil if release.blank?
@@ -96,6 +117,7 @@ module Sentinel
       raise Invalid, "only a person recalls a release" unless by&.trusted?
       raise Invalid, "request #{request.id} was not released" unless request.released?
       raise Invalid, "request #{request.id} was already recalled" if request.release["recalled_at"]
+      raise Invalid, "request #{request.id} is #{request.status}: nothing went out to recall" unless request.status == "completed"
 
       handler = request.capability.handler
       taken = handler.respond_to?(:recall) ? handler.recall(request) : nil

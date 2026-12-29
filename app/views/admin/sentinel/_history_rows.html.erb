@@ -4,6 +4,7 @@
     <td><%= row.principal.name %></td>
     <% if row.is_a?(SentinelRequest) %>
       <td style="white-space: normal"><%= link_to admin_sentinel_request_path(row) do %><code><%= row.capability.name %></code><% end %>
+        <% if row.released? %><span class="tag <%= "bad" if row.release["recalled_at"] %>"><%= row.release["from"] %> → <%= row.release["to"] %><%= " · recalled" if row.release["recalled_at"] %></span><% end %>
         <% if row.reason.present? %><span class="muted"><%= row.reason.truncate(70) %></span><% end %></td>
     <% else %>
       <td style="white-space: normal"><%= link_to "petition", admin_sentinel_petition_path(row) %><% if row.capability_name %> for <code><%= row.capability_name %></code><% end %>

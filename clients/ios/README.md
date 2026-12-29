@@ -180,7 +180,7 @@ replaces the last.
 **Inbox** is what waits on you, then what was settled lately. **Overview** is
 the admin home page: the ward, model usage, missions, schedules, agents, open
 loops, your situation and the board (`GET /v1/dashboard`, `Dashboard`).
-**Ward** is the findings, and **More** the rest: grants, history, people,
+**Ward** is the findings, and **More** the rest: grants, displays, history, people,
 records, keys, usage, the forge, shortcuts, settings. A
 notification opens its item in the tab it belongs to.
 
@@ -197,6 +197,16 @@ A petition's grant can be given its own guidance and constraints, or none of
 the proposed ones. **Grants** lists what every agent holds; each can be
 edited, and shows every change made to it. **History** is
 everything ever asked, filtered by hob and loaded as you scroll.
+
+**Releases** (SENTINEL.md): a grant's screen has a Release section where its
+rule covers something that lands somewhere: how far down the agent may send
+things, where a board lands, who reads them (the reviewer or you), and what
+it may send. A request that would go down a realm says so above its
+arguments, held or done; one that went out has **Recall**, which takes down
+what it put up and has you read that grant's releases from then on.
+History filters to releases. **Displays**, under More, lists the screens
+and readers, the grants that can release onto each, and who can see it,
+which you can edit: the release reviewer is told.
 
 ## Apple Health
 

@@ -172,6 +172,24 @@ final class Session {
         try await connected().update(grant: id, change)
     }
 
+    // MARK: Releases
+
+    func displays() async throws -> [HouseDisplay] {
+        try await connected().displays()
+    }
+
+    func update(display id: String, audience: String) async throws -> HouseDisplay {
+        try await connected().update(display: id, audience: audience)
+    }
+
+    /// A released request should not have gone out: what it put up comes
+    /// down, and its grant's releases wait for a person.
+    func recall(request id: String, rationale: String?) async throws -> SentinelRequest {
+        let row = try await connected().recall(request: id, ReleaseRecall(rationale: rationale))
+        store(row)
+        return row
+    }
+
     // MARK: Deciding
 
     /// Petitions and requests a person has to look at, newest first.

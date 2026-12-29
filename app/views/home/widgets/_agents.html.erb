@@ -1,0 +1,9 @@
+<% if data[:posts].empty? %>
+  <p class="empty-note">The board is quiet.</p>
+<% end %>
+<% data[:posts].each do |post| %>
+  <div class="said">
+    <div class="head"><b><%= post.sender_agent.name %></b> in <%= post.thread_slug %> · <%= time_ago_in_words(post.created_at) %> ago</div>
+    <p><%= truncate(post.body, length: 300) %></p>
+  </div>
+<% end %>

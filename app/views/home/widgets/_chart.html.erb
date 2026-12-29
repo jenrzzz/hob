@@ -1,0 +1,3 @@
+<%# Displays::Chart draws for a 1-bit panel: black on white, every value written
+    on it. Here it is scaled to its cell, and turned over in the dark. %>
+<div class="chart"><%= raw Displays::Chart.svg(w, Home::CHART[0] * c[:span], Home::CHART[1], 16) %></div>

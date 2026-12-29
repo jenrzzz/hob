@@ -1,0 +1,11 @@
+<% bare = local_assigns[:bare] %>
+<div class="widgets" style="--columns: <%= columns %>">
+  <% cells.each do |c| %>
+    <% w = c[:widget] %>
+    <% label = bare ? nil : (w["title"].presence || { "stat" => w["label"], "calendar" => "Calendar", "todos" => (w["flagged"] ? "Flagged" : "Due soon"), "waiting" => "Waiting on you", "agents" => "The agents' board" }[c[:type]]) %>
+    <div class="widget <%= c[:type] %>" style="--span: <%= c[:span] %>">
+      <% if label %><h3><%= label %></h3><% end %>
+      <%= render "home/widgets/#{c[:type]}", w: w, c: c, data: c[:data], display: display %>
+    </div>
+  <% end %>
+</div>

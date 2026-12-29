@@ -5,6 +5,7 @@
 #
 # config, by kind:
 #   view     { view: calendar | todos | clock, ...the view's options }
+#            or, for a browser display only (HOME.md): waiting | agents
 #   grafana  { dashboard, panel, vars, from, to }       limner holds the token
 #   url      { url, css, wait: { selector, ms } }        limner holds the allowlist
 #   html     { html } or { markdown }                    rendered with no network
@@ -15,7 +16,10 @@
 class DisplayBoard < ApplicationRecord
   NAME_FORMAT = Display::NAME_FORMAT
   KINDS = %w[view grafana url html image widgets].freeze
-  VIEWS = %w[clock calendar todos].freeze
+  # Views a browser display alone can show (HOME.md): they are things to
+  # act on or scroll, which a panel that redraws every few minutes is not.
+  BROWSER_VIEWS = %w[waiting agents].freeze
+  VIEWS = (%w[clock calendar todos] + BROWSER_VIEWS).freeze
   # Kinds whose picture can change without anything in hob changing: when
   # stale, they are rendered again whatever hob would send.
   VOLATILE = %w[grafana url].freeze
@@ -37,6 +41,11 @@ class DisplayBoard < ApplicationRecord
 
   def volatile?
     VOLATILE.include?(kind) || (kind == "widgets" && Displays::Widgets.volatile?(config))
+  end
+
+  # Whether only a browser display can show it.
+  def browser_only?
+    kind == "view" && BROWSER_VIEWS.include?(config["view"])
   end
 
   def owned_by?(principal)

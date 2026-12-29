@@ -193,6 +193,9 @@ Only the boards the screen could show are there: those in its rotation and
 on its live posts, at or below its realm. Any other name is not found, so
 the token opens nothing the screen itself would not.
 
+This is a screen's frame, looked at. A page made for a browser, with every
+board at once and things to click, is a display of its own kind: HOME.md.
+
 - **Sealed as in limner.** The content may be an agent's HTML. It goes in
   a sandboxed `srcdoc` frame, so it has its own origin, cannot run script,
   submit a form, or navigate the page around it. The page's

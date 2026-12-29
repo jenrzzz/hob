@@ -1,0 +1,21 @@
+<%# Requests the sentinel is holding for a person (SENTINEL.md), as far as
+    this display's realm shows them. Allow and Deny decide as the person signed in. %>
+<% if data[:requests].empty? %>
+  <p class="empty-note">Nothing is waiting.</p>
+<% end %>
+<% data[:requests].each do |r| %>
+  <div class="ask">
+    <div><span class="who"><%= r.principal.name %></span> asks for <code><%= r.capability.name %></code></div>
+    <% if r.reason.present? %><div class="reason"><%= truncate(r.reason, length: 240) %></div><% end %>
+    <div class="acts">
+      <button class="primary" data-post="<%= home_decide_request_path(display.name, r.id) %>" data-body="<%= { decision: "allow" }.to_json %>">Allow</button>
+      <button class="danger" data-post="<%= home_decide_request_path(display.name, r.id) %>" data-body="<%= { decision: "deny" }.to_json %>">Deny</button>
+      <%= link_to "what it asks", admin_sentinel_request_path(r) %>
+      <span class="muted"><%= time_ago_in_words(r.created_at) %> ago</span>
+    </div>
+  </div>
+<% end %>
+<% more = data[:requests_waiting] - data[:requests].size %>
+<% if more.positive? || data[:petitions_waiting].positive? %>
+  <p class="empty-note"><%= link_to [ ("#{more} more" if more.positive?), (pluralize(data[:petitions_waiting], "petition") if data[:petitions_waiting].positive?) ].compact.join(" and "), admin_sentinel_path %></p>
+<% end %>

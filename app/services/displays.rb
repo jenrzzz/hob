@@ -180,6 +180,8 @@ module Displays
 
     displays.each do |display|
       raise Forbidden, "#{name} is #{board.realm}, above #{display.label}'s realm (#{display.realm})" unless display.allows?(board.realm)
+
+      showable!(display, board)
     end
     board
   end
@@ -212,6 +214,19 @@ module Displays
     display
   end
 
+  # A page in a browser (HOME.md): nothing to adopt and nothing to hand a
+  # device. Its owner, and anyone else who signs in, opens it at /home/<name>.
+  def register_browser!(name:, owner:, realm: "personal")
+    Display.create!(name: name, model: "browser", owner: owner, realm: realm, status: "active")
+  end
+
+  # A board only a browser can show stays off every other display.
+  def showable!(display, board)
+    return if display.browser? || !board.browser_only?
+
+    raise Invalid, "#{board.name} is a #{board.config['view']} view, which only a browser display shows; #{display.label} is not one"
+  end
+
   # A salver device, registered by hand: there is nothing to adopt, it only
   # needs the URL its card will hold.
   def register_salver!(name:, model:, owner:, realm: "household", roles: nil, rotate: nil, max_sleep: nil)
@@ -237,6 +252,8 @@ module Displays
     rotation.each do |slot|
       board = boards[slot["board"]] or raise NotFound, "no board #{slot['board']}"
       raise Forbidden, "#{board.name} is #{board.realm}, above #{display.label}'s realm (#{display.realm})" unless display.allows?(board.realm)
+
+      showable!(display, board)
     end
     display.update!(rotation: rotation)
     display
@@ -294,6 +311,7 @@ module Displays
     end
     raise Forbidden, "#{board.name} is #{board.realm}, above #{display.label}'s realm (#{display.realm})" unless display.allows?(board.realm)
 
+    showable!(display, board)
     slot = { "board" => board.name, "seconds" => (seconds || ROTATE_SECONDS).to_i, "by" => by.name }
     slot["when"] = window.to_h.stringify_keys if window.present?
     slot["until"] = ends.to_s if ends.present?
@@ -334,7 +352,8 @@ module Displays
   def sweep!(at: Time.current)
     return unless Limner.configured?
 
-    Display.live.where("'screen' = ANY(roles) OR status = 'pending'").find_each do |display|
+    # A browser display is drawn by the browser that opens it (HOME.md).
+    Display.live.where.not(kind: "browser").where("'screen' = ANY(roles) OR status = 'pending'").find_each do |display|
       Clearance.with(display.realm) do
         sources = upcoming(display, at: at)
         sources.each do |source|

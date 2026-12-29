@@ -1,0 +1,14 @@
+<% if data[:todos].empty? %>
+  <p class="empty-note">Nothing due.</p>
+<% else %>
+  <ul class="rows">
+    <% data[:todos].each do |todo| %>
+      <li>
+        <% if todo[:id] %><button class="check" data-post="<%= home_complete_todo_path(display.name) %>" data-body="<%= { id: todo[:id] }.to_json %>" title="Done" aria-label="Mark “<%= todo[:title] %>” done"></button><% end %>
+        <span class="what"><% if todo[:flagged] %><span class="flag" title="Flagged">⚑</span> <% end %><%= todo[:title] %></span>
+        <% if todo[:when].present? %><span class="when <%= "late" if todo[:when] == "late" %>"><%= todo[:when] %></span><% end %>
+      </li>
+    <% end %>
+  </ul>
+<% end %>
+<% if data[:unavailable].any? %><p class="empty-note">Not read: <%= data[:unavailable].join(", ") %>.</p><% end %>

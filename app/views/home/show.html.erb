@@ -1,0 +1,122 @@
+<% zone = Displays.zone.tzinfo.name %>
+<header class="top">
+  <div class="now">
+    <span class="time" data-clock="time" data-zone="<%= zone %>"></span>
+    <span class="date" data-clock="date" data-zone="<%= zone %>"></span>
+  </div>
+  <nav>
+    <span id="stale">not updating</span>
+    <% @homes.each do |home| %>
+      <%= link_to home.name, home_path(home.name), class: ("current" if home == @display) %>
+    <% end %>
+    <span class="tag" title="Nothing above this realm shows here"><%= @display.realm %></span>
+    <%= link_to "hob admin", admin_root_path %>
+    <span><%= current_person.name %></span>
+  </nav>
+</header>
+<main>
+  <div class="panels" id="panels" data-panels="<%= home_panels_path(@display.name) %>" data-poll="<%= Home::POLL %>">
+    <%= render "home/panels", panels: @panels, display: @display %>
+  </div>
+</main>
+<div id="toast" role="status"></div>
+<script nonce="<%= @nonce %>">
+(function () {
+  var grid = document.getElementById("panels"), toast = document.getElementById("toast"), toastTimer;
+  var csrf = (document.querySelector("meta[name=csrf-token]") || {}).content || "";
+
+  function say(text) {
+    if (!text) return;
+    toast.textContent = text;
+    toast.classList.add("on");
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(function () { toast.classList.remove("on"); }, 4000);
+  }
+
+  // Clocks are the page's own: the server writes none of the time, so a
+  // panel's HTML changes only when what it shows does.
+  var formats = {};
+  function format(kind, zone) {
+    var key = kind + zone;
+    if (!formats[key]) {
+      formats[key] = new Intl.DateTimeFormat(undefined, kind === "time"
+        ? { hour: "numeric", minute: "2-digit", hourCycle: "h23", timeZone: zone }
+        : { weekday: "long", month: "long", day: "numeric", timeZone: zone });
+    }
+    return formats[key];
+  }
+  function tick() {
+    var now = new Date();
+    document.querySelectorAll("[data-clock]").forEach(function (el) {
+      var text = format(el.dataset.clock, el.dataset.zone).format(now);
+      if (el.textContent !== text) el.textContent = text;
+    });
+  }
+  tick();
+  setInterval(tick, 1000);
+
+  // Ask for the panels again and swap only the ones that changed, so a
+  // frame that did not change is not loaded again.
+  var asking = false;
+  function refresh() {
+    if (asking) return Promise.resolve();
+    asking = true;
+    return fetch(grid.dataset.panels, { credentials: "same-origin", headers: { Accept: "text/html" } }).then(function (answer) {
+      if (answer.redirected || answer.status === 401) { location.reload(); return; }
+      if (!answer.ok) throw new Error(answer.status);
+      return answer.text().then(function (html) {
+        var fresh = new DOMParser().parseFromString(html, "text/html").querySelectorAll("section.panel");
+        var old = {}, before = null;
+        Array.prototype.forEach.call(grid.children, function (el) { old[el.dataset.key] = el; });
+        Array.prototype.forEach.call(fresh, function (next) {
+          var key = next.dataset.key, here = old[key];
+          delete old[key];
+          if (!here || here.dataset.digest !== next.dataset.digest) {
+            var made = document.importNode(next, true);
+            if (here) here.replaceWith(made);
+            here = made;
+          }
+          var want = before ? before.nextElementSibling : grid.firstElementChild;
+          if (want !== here) grid.insertBefore(here, want);
+          before = here;
+        });
+        Object.keys(old).forEach(function (key) { old[key].remove(); });
+        document.body.classList.remove("stale");
+        tick();
+      });
+    }).catch(function () { document.body.classList.add("stale"); }).then(function () { asking = false; });
+  }
+  setInterval(function () { if (!document.hidden) refresh(); }, Number(grid.dataset.poll) * 1000);
+  document.addEventListener("visibilitychange", function () { if (!document.hidden) refresh(); });
+
+  // A button that acts: POST its address as the person, then look again.
+  grid.addEventListener("click", function (event) {
+    var button = event.target.closest("button[data-post]");
+    if (!button) return;
+    var panel = button.closest(".panel");
+    button.disabled = true;
+    if (panel) panel.classList.add("busy");
+    fetch(button.dataset.post, { method: "POST", credentials: "same-origin",
+                                 headers: { "Content-Type": "application/json", Accept: "application/json", "X-CSRF-Token": csrf },
+                                 body: button.dataset.body || "{}" })
+      .then(function (answer) {
+        if (answer.redirected) { location.reload(); return {}; }
+        return answer.json().catch(function () { return { ok: answer.ok, message: answer.ok ? "" : "That did not work (" + answer.status + ")." }; });
+      })
+      .then(function (result) { say(result.message); })
+      .catch(function () { say("hob could not be reached."); })
+      .then(refresh)
+      .then(function () { button.disabled = false; if (panel) panel.classList.remove("busy"); });
+  });
+
+  // A sealed frame says how tall it is and nothing else; only a frame this
+  // page made is listened to.
+  window.addEventListener("message", function (event) {
+    if (!event.data || event.data.hob !== "height") return;
+    var height = Math.max(40, Math.min(1600, Number(event.data.height) || 0));
+    document.querySelectorAll("iframe.sealed").forEach(function (frame) {
+      if (frame.contentWindow === event.source) frame.style.height = height + "px";
+    });
+  });
+})();
+</script>

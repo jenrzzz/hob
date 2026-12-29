@@ -1,0 +1,13 @@
+<% if panel.title.present? || panel.post || panel.by %>
+  <header>
+    <h2><%= panel.title %></h2>
+    <span class="meta">
+      <% if panel.by %><span><%= panel.by %></span><% end %>
+      <% if panel.post %>
+        <span title="<%= panel.post.until.iso8601 %>">until <%= panel.post.until.in_time_zone(Displays.zone).strftime(panel.post.until.to_date == Time.current.to_date ? "%-H:%M" : "%a %-H:%M") %></span>
+        <button class="quiet" data-post="<%= home_clear_post_path(display.name, panel.post.id) %>" title="Take this down" aria-label="Take this down">×</button>
+      <% end %>
+    </span>
+  </header>
+<% end %>
+<%= render "home/panels/#{panel.partial}", display: display, **panel.locals %>

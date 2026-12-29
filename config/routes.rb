@@ -10,6 +10,17 @@ Rails.application.routes.draw do
   get "app/sign_in", to: "app_sign_ins#new"
   post "app/sign_in", to: "app_sign_ins#create"
   post "logout", to: "sessions#destroy"
+  # The household's page in a browser (HOME.md): a browser display, for a
+  # signed-in person. `key` is post:<id> or board:<name>.
+  get "home", to: "home#index", as: :homes
+  get "home/:name", to: "home#show", as: :home, constraints: { name: /[a-z0-9]+(?:[_-][a-z0-9]+)*/ }
+  scope "home/:name", constraints: { name: /[a-z0-9]+(?:[_-][a-z0-9]+)*/ }, as: :home do
+    get "panels", to: "home#panels"
+    get "sealed/:key", to: "home#sealed", as: :sealed, format: false, constraints: { key: /(?:post|board):[A-Za-z0-9_-]+/ }
+    post "todos/complete", to: "home#complete_todo", as: :complete_todo
+    post "posts/:id/clear", to: "home#clear_post", as: :clear_post
+    post "requests/:id/decide", to: "home#decide", as: :decide_request
+  end
   namespace :admin do
     root "dashboard#index"
     resources :principals, only: %i[index create] do

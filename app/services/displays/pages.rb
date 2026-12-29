@@ -81,7 +81,7 @@ module Displays
       { days: labels, unavailable: unavailable(answer) }
     end
 
-    # { todos: [{ title, flagged, when }], unavailable: [...] }
+    # { todos: [{ id, title, flagged, when }], unavailable: [...] }
     def todo_items(config, now, limit: TODO_LIMIT)
       filters = { "status" => "open", "sort" => "due", "limit" => limit }
       filters["flagged"] = true if config["flagged"]
@@ -95,7 +95,7 @@ module Displays
         elsif due < now then "late"
         else due.strftime("%a")
         end
-        { title: todo["title"], flagged: todo["flagged"], when: when_text }
+        { id: todo["id"], title: todo["title"], flagged: todo["flagged"], when: when_text }
       end
       { todos: todos, unavailable: unavailable(answer) }
     end

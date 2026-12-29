@@ -3,6 +3,11 @@
 # shows one frame at a time from its rotation, unless a post interrupts it;
 # a reader receives the post, an EPUB, at its next wake.
 #
+# Or a page in a browser (HOME.md): a `browser` display is a screen with
+# room for everything, so its rotation is a layout, every board at once with
+# its live posts above them. No device pulls it and limner never draws it;
+# a signed-in person opens it at /home.
+#
 # Not realm-scoped. A display is a destination: any agent may know it is
 # there, and what it may show is capped by `realm`. What is on it (posts,
 # boards, frames) is realm-scoped.
@@ -11,7 +16,7 @@
 # when it fetches an image) and, for a TRMNL, its Access-Token as well.
 class Display < ApplicationRecord
   NAME_FORMAT = /\A[a-z0-9]+(?:[_-][a-z0-9]+)*\z/
-  KINDS = %w[trmnl salver].freeze
+  KINDS = %w[trmnl salver browser].freeze
   ROLES = %w[screen reader].freeze
   STATUSES = %w[pending active revoked].freeze
   ROTATIONS = [ 0, 90, 180, 270 ].freeze
@@ -23,7 +28,10 @@ class Display < ApplicationRecord
     "xteink_x3" => { "kind" => "salver", "width" => 528, "height" => 792, "roles" => %w[reader], "max_sleep" => 86_400 },
     "xteink_x4" => { "kind" => "salver", "width" => 480, "height" => 800, "roles" => %w[reader], "max_sleep" => 86_400 },
     "xteink_x4c" => { "kind" => "salver", "width" => 480, "height" => 800, "roles" => %w[reader], "max_sleep" => 86_400 },
-    "xteink_x4pro" => { "kind" => "salver", "width" => 480, "height" => 800, "roles" => %w[screen reader], "max_sleep" => 300 }
+    "xteink_x4pro" => { "kind" => "salver", "width" => 480, "height" => 800, "roles" => %w[screen reader], "max_sleep" => 300 },
+    # A page, not a panel: the size is nominal (the page lays itself out), and
+    # max_sleep is the longest an open page goes without asking again.
+    "browser" => { "kind" => "browser", "width" => 1440, "height" => 900, "roles" => %w[screen], "max_sleep" => 60 }
   }.freeze
 
   MIN_SLEEP = 60          # salver clamps to a minute; a TRMNL would take less, but nothing needs it
@@ -102,6 +110,10 @@ class Display < ApplicationRecord
 
   def salver?
     kind == "salver"
+  end
+
+  def browser?
+    kind == "browser"
   end
 
   # The panel's own size, after rotation: what the image file is.

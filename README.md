@@ -28,6 +28,7 @@ its agents keep, [PEOPLE.md](PEOPLE.md) for who it knows,
 [IRC.md](IRC.md) for the IRC its agents and personas talk on,
 [CASTS.md](CASTS.md) for the shows it produces and the voice it does it with,
 [DISPLAY.md](DISPLAY.md) for its e-ink screens and readers (a proposal),
+[HOME.md](HOME.md) for its page in a browser, every board at once,
 [EGRESS.md](EGRESS.md) for the household's other address (a proposal), and
 [CLAUDE_CODE.md](CLAUDE_CODE.md) for how a person's own assistant gets in.
 

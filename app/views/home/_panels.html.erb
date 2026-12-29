@@ -1,0 +1,13 @@
+<%# The page's panels (Home.panels). Each carries a digest of its own HTML:
+    an open page asks for these again and swaps only the ones that changed. %>
+<% panels.each do |panel| %>
+  <% inner = render("home/panel", panel: panel, display: display) %>
+  <% classes = [ "panel", "span-#{panel.span}", ("post" if panel.emphasis) ].compact.join(" ") %>
+  <section class="<%= classes %>" data-key="<%= panel.key %>" data-digest="<%= Digest::SHA256.hexdigest("#{classes}\n#{inner}")[0, 16] %>"><%= inner %></section>
+<% end %>
+<% if panels.empty? %>
+  <section class="panel empty span-4" data-key="empty" data-digest="empty">
+    <p>Nothing is on <%= display.name %> yet.</p>
+    <p class="muted">Lay boards out with <code>bin/rails "hob:home:layout[<%= display.name %>]"</code>, or have an agent put something up (<code>display.show</code>).</p>
+  </section>
+<% end %>

@@ -1,0 +1,13 @@
+<% if data[:days].all? { |_, events| events.empty? } %>
+  <p class="empty-note">Nothing on the calendar.</p>
+<% end %>
+<% data[:days].each do |day, events| %>
+  <% next if events.empty? %>
+  <% if data[:days].size > 1 %><h4><%= day %></h4><% end %>
+  <ul class="rows">
+    <% events.each do |event| %>
+      <li><span class="when"><%= event[:when] %></span><span class="what"><%= event[:title] %><% if event[:location].present? %> <span class="where"><%= event[:location] %></span><% end %></span></li>
+    <% end %>
+  </ul>
+<% end %>
+<% if data[:unavailable].any? %><p class="empty-note">Not read: <%= data[:unavailable].join(", ") %>.</p><% end %>

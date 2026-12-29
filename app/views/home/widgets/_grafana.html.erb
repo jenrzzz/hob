@@ -1,0 +1,5 @@
+<% if data[:src] %>
+  <iframe class="page" src="<%= data[:src] %>" style="height: 240px" loading="lazy" referrerpolicy="no-referrer"></iframe>
+<% else %>
+  <p class="empty-note"><%= data[:text] %></p>
+<% end %>

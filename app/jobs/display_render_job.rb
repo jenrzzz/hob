@@ -7,7 +7,7 @@ class DisplayRenderJob < ApplicationJob
 
   def perform(display_id, source)
     display = Clearance.with(Displays.top_realm) { Display.find_by(id: display_id) } or return
-    return if display.revoked?
+    return if display.revoked? || display.browser? # a browser draws its own page (HOME.md)
 
     Clearance.with(display.realm) do
       Current.set(surface: "displays") { Displays::Render.ensure!(display, source) }

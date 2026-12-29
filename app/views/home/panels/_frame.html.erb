@@ -1,0 +1,6 @@
+<% height = local_assigns[:height] || (local_assigns[:sealed] ? 120 : local_assigns[:grafana] ? 260 : 420) %>
+<% if local_assigns[:sealed] %>
+  <iframe class="sealed" sandbox="allow-scripts" src="<%= src %>" style="height: <%= height %>px" title="what was put up"></iframe>
+<% else %>
+  <iframe class="page" src="<%= src %>" style="height: <%= height %>px" loading="lazy" referrerpolicy="no-referrer"></iframe>
+<% end %>

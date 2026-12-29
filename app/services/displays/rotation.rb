@@ -14,12 +14,15 @@ module Displays
   # A window whose `from` is after its `to` runs overnight. Days are the day
   # the window opens on. A slot may also say `until` (an ISO 8601 time; it
   # drops out after) and `by` (the agent that added it, which alone may take
-  # it out again; a slot without `by` is a person's).
+  # it out again; a slot without `by` is a person's). On a browser display
+  # (HOME.md) every open slot shows at once, and `span` is how many of the
+  # page's columns its board covers.
   module Rotation
     DAYS = %w[sun mon tue wed thu fri sat].freeze
     SECONDS = 30..86_400
     TIME = /\A([01]\d|2[0-3]):([0-5]\d)\z/
     MAX_SLOTS = 50
+    SPANS = 1..4
 
     Slot = Struct.new(:board, :seconds, :remaining, :left, keyword_init: true)
 
@@ -34,12 +37,13 @@ module Displays
         next [ "#{at} must be { board, seconds, when }" ] unless slot.is_a?(Hash)
 
         problems = []
-        unknown = slot.keys.map(&:to_s) - %w[board seconds when until by]
+        unknown = slot.keys.map(&:to_s) - %w[board seconds when until by span]
         problems << "#{at} has unknown keys #{unknown.join(', ')}" if unknown.any?
         problems << "#{at} needs a board (a name)" unless slot["board"].is_a?(String) && slot["board"].present?
         problems << "#{at} seconds must be a whole number from #{SECONDS.min} to #{SECONDS.max}" unless slot["seconds"].is_a?(Integer) && SECONDS.cover?(slot["seconds"])
         problems.concat(window_errors(slot["when"], at)) if slot.key?("when")
         problems << "#{at} until must be an ISO 8601 time" if slot.key?("until") && time(slot["until"]).nil?
+        problems << "#{at} span is #{SPANS.min} to #{SPANS.max}" if slot.key?("span") && !(slot["span"].is_a?(Integer) && SPANS.cover?(slot["span"]))
         problems << "#{at} by must be a principal's name" if slot.key?("by") && !(slot["by"].is_a?(String) && slot["by"].present?)
         problems
       end

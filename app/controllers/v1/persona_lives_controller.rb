@@ -5,7 +5,7 @@ module V1
   #   GET  /v1/personas/:key/life          diary (last 60), mood, chew, dial, last beat and whisper
   #   POST /v1/personas/:key/life/chew     { move: pick_up|chew|spit_out, subject?, from?, note?, take? }
   #   POST /v1/personas/:key/life/import   { diary: [{ entry, at, lane? }], mood?: { disposition, obsession?,
-  #                                          manifestation?, at? }, chew?: { subject, from?, take?, notes?: [{ note, at }],
+  #                                          at? }, chew?: { subject, from?, take?, notes?: [{ note, at }],
   #                                          picked_up_at?, moved_at? } }   once, into an empty life
   #   POST /v1/personas/:key/life/rooms    { conversation } | { title, realm? }   open a room of hers (a
   #                                          conversation of its own, folded like her home); -> { conversation, rooms }
@@ -60,8 +60,7 @@ module V1
           @life.write_diary!(item["entry"], lane: item["lane"].presence, at: time(item["at"]))
         end
         if (mood = hash_param(:mood))
-          @life.set_mood!(disposition: mood["disposition"], obsession: mood["obsession"],
-                          manifestation: mood["manifestation"], at: time(mood["at"]))
+          @life.set_mood!(disposition: mood["disposition"], obsession: mood["obsession"], at: time(mood["at"]))
         end
         if (chew = hash_param(:chew))
           import_chew(chew)

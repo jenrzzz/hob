@@ -12,7 +12,7 @@ class PersonaLivesControllerTest < ActionDispatch::IntegrationTest
     post "/v1/personas/mel/life/import", params: {
       diary: [ { entry: "made soup", at: "2026-11-18T08:00:00Z", lane: "kitchen" },
                { entry: "misha ate a sock", at: "2026-11-19T08:00:00Z" } ],
-      mood: { disposition: "rar", obsession: "soup", manifestation: 0.4, at: "2026-11-19T08:00:00Z" },
+      mood: { disposition: "rar", obsession: "soup", at: "2026-11-19T08:00:00Z" },
       chew: { subject: "the strike", from: "paper", take: "it's bad",
               notes: [ { note: "read it", at: "2026-11-15T08:00:00Z" }, { note: "worse", at: "2026-11-17T08:00:00Z" } ],
               picked_up_at: "2026-11-15T08:00:00Z", moved_at: "2026-11-17T08:00:00Z" }
@@ -21,7 +21,6 @@ class PersonaLivesControllerTest < ActionDispatch::IntegrationTest
     assert_equal [ "made soup", "misha ate a sock" ], body["diary"].map { |d| d["entry"] }
     assert_equal "kitchen", body["diary"].first["lane"]
     assert_equal "soup", body["mood"]["obsession"]
-    assert_equal 0.4, body["mood"]["manifestation"]
     assert_equal [ "read it", "worse" ], body["chew"]["notes"].map { |n| n["note"] }
     assert_equal "2026-11-17T08:00:00Z", body["chew"]["moved_at"]
 

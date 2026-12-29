@@ -406,8 +406,7 @@ class PersonaLife
       "mood" => current_mood && {
         "id" => current_mood.id, "disposition" => current_mood.body, "at" => current_mood.observed_at.utc.iso8601,
         "obsession" => (obsession_spent?(current_mood) ? nil : current_mood.source&.dig("obsession")),
-        "obsession_beats" => obsession_beats(current_mood),
-        "manifestation" => current_mood.source&.dig("manifestation")
+        "obsession_beats" => obsession_beats(current_mood)
       }.compact,
       "chew" => current_chew && chew_json(current_chew, now),
       "errands" => errands.as_json(now).presence,
@@ -488,11 +487,10 @@ class PersonaLife
                      realm: realm, observed_at: at, source: { "lane" => lane, "wake" => (true if wake) }.compact)
   end
 
-  def set_mood!(disposition:, obsession: nil, manifestation: nil, at: Time.current, realm: self.realm)
+  def set_mood!(disposition:, obsession: nil, at: Time.current, realm: self.realm)
     raise Invalid, "a mood needs a disposition" if disposition.blank?
 
-    source = { "obsession" => obsession.to_s.strip.truncate(OBSESSION_MAX).presence,
-               "manifestation" => (manifestation.to_f.clamp(0.0, 1.0) if manifestation.is_a?(Numeric)) }.compact
+    source = { "obsession" => obsession.to_s.strip.truncate(OBSESSION_MAX).presence }.compact
     current = mine("mood").where(realm: realm).order(observed_at: :desc).first
     if current
       replacement = Memory.supersede!(current, body: disposition.to_s.strip, realm: realm, reason: "a new beat")

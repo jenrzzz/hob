@@ -27,12 +27,10 @@ class PersonaLife
                             "properties" => { "entry" => { "type" => "string", "maxLength" => DIARY_MAX } } } },
       { "name" => "set_mood",
         "description" => "Your mood now, in your own register, a few words. obsession: a short handle for what has " \
-                         "its hooks in you, or leave it out (often nothing does). manifestation: how present you " \
-                         "are, 0.0 (smoke) to 1.0.",
+                         "its hooks in you, or leave it out (often nothing does).",
         "input_schema" => { "type" => "object", "required" => %w[disposition],
                             "properties" => { "disposition" => { "type" => "string", "maxLength" => 200 },
-                                              "obsession" => { "type" => "string", "maxLength" => OBSESSION_MAX },
-                                              "manifestation" => { "type" => "number", "minimum" => 0, "maximum" => 1 } } } },
+                                              "obsession" => { "type" => "string", "maxLength" => OBSESSION_MAX } } } },
       { "name" => "chew",
         "description" => "The one thing you sit with between conversations. chew: it moved (a note on what changed, " \
                          "and the take restated whole). pick_up: start on something new (puts the old one down). " \
@@ -164,8 +162,7 @@ class PersonaLife
     end
 
     def mood(args)
-      @life.set_mood!(disposition: args["disposition"], obsession: args["obsession"],
-                      manifestation: args["manifestation"], at: @now, realm: @realm)
+      @life.set_mood!(disposition: args["disposition"], obsession: args["obsession"], at: @now, realm: @realm)
       @done["mood"] = args["disposition"].to_s.truncate(40)
       { "recorded" => true }
     end

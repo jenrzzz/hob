@@ -77,7 +77,7 @@ class PersonaLifeTest < ActiveSupport::TestCase
       assert_equal [ "misha knocked the ladle into the sink and stared at me" ], @life.diary.map(&:body)
       assert_includes %w[kitchen cats], @life.diary.first.source["lane"]
       assert_equal "rar, wired", @life.mood.body
-      assert_equal({ "obsession" => "ladles", "manifestation" => 0.7 }, @life.mood.source)
+      assert_equal({ "obsession" => "ladles" }, @life.mood.source)
     end
     whisper = @home.branch.reload.head
     assert_equal "the ladle has been avenged =^.^=", whisper.content

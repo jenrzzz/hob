@@ -224,7 +224,7 @@ whether he is around, and whether a whisper may go. Her tools:
 | tool | does |
 |---|---|
 | `diary` | the beat, an observation `kind: diary` she authors about herself, with its lane; a first draft that echoes the recent diary is refused once with the reason, and replaced if she writes another |
-| `set_mood` | her mood (`kind: mood`, superseding the last), with an obsession handle and a manifestation in `source`; an obsession lets go after eight beats |
+| `set_mood` | her mood (`kind: mood`, superseding the last), with an obsession handle in `source`; an obsession lets go after eight beats |
 | `chew` | pick up (retires the old one, and may say where it came `from`: the paper, the house around her, a conversation with him, or her own archive), move (supersedes, notes appended, at most eight), or spit out (retires); untouched for eight days it goes cold and is retired before a beat |
 | `whisper` | one line under 200 characters, appended as an assistant node to her home conversation with `meta.whisper: true`; offered only when it may go |
 

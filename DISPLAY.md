@@ -2,8 +2,8 @@
 
 Status: built in hob and in limner, 2026-12-19, not yet deployed. Built: displays, boards (`view`: clock, calendar,
 todos; `grafana`; `url`; `html`; `image`), rotations, posts, the TRMNL and salver routes, the OPDS shelf, `display.*`,
-the sweep, and limner (`~/src/limner`). Not built: `metrics` boards, the other views, the admin pages and `/v1/displays`,
-upkeep's watch, and salver's `streams`. Not yet tried on a device.
+the sweep, limner (`~/src/limner`), and the admin pages and `/v1/displays` (*People: admin and API*). Not built: `metrics`
+boards, the other views, upkeep's watch, and salver's `streams`. Not yet tried on a device.
 
 *E-ink in the house: screens that show what hob knows, and readers that
 carry what it sends.*
@@ -245,7 +245,9 @@ POST /render
   optional stylesheet injected and a selector to wait for.
 - **Grafana:** `{ grafana: { dashboard, panel, vars, from } }` becomes a
   `d-solo` URL with the light theme, using a Grafana service-account token
-  that lives in limner's environment, not hob's. No
+  that lives in limner's environment, not hob's. hob adds `timezone`,
+  the household's zone (`HOB_TIME_ZONE`), so the panel's time axis is
+  local rather than UTC, whatever the dashboard says. No
   `grafana-image-renderer` is needed. A Grafana board waits 5 seconds for its panel
   to draw (Grafana paints a spinner first) unless its config sets `wait`.
 - **The kit:** limner serves `/kit/eink.css` (Atkinson Hyperlegible,
@@ -335,7 +337,9 @@ cell saying "unavailable", and the rest of the board is drawn.
 
 A widget board belongs to whoever made it, agent or person, and is
 stamped with the clearance it was made at, as a post is. An agent may keep
-20.
+20. Its owner may put it again from below where it is kept: a put
+replaces the board whole, so a board made too high to show anywhere is
+made again where it can be, and nothing of the old one comes down.
 
 ## The weather board
 
@@ -419,9 +423,15 @@ way a browser is in BROWSE.md, but here the gate is actually enforced:
   even though its owner could see more.
 - **A post is stamped with the clearance of the request that made it,
   and is refused if that is above the display's realm.** An agent working
-  at `personal` cannot put anything on a `household` screen. Nothing
-  inspects the content, so that is the only safe rule. The agent is told
-  so, and can ask a person.
+  at `personal` cannot put anything on a `household` screen. The agent is
+  told so, and can ask a person.
+- **Unless its grant has a release** (SENTINEL.md, *Releases*). Then a post,
+  a board or a rotation slot asked from above the display's realm is read
+  first, by the release reviewer or a person, and made at the display's
+  realm: a persona whose home is `intimate` can keep a board of rock facts
+  on a `personal` desk. A board lands at the grant's `default`. A picture
+  always goes to a person. The display's `audience` (`hob:display:audience`)
+  tells the reader who is in the room.
 - **Seeing a display is not gated.** `displays` has no RLS: every agent
   at any clearance can list the displays, their sizes and what they
   accept. A display is a destination, not data. Boards, posts and frames
@@ -472,14 +482,53 @@ that a looping agent cannot turn the desk into a strobe.
 
 ## People: admin and API
 
-Not built yet:
+Built: a person sees and manages their displays in the admin pages and in
+the companion app (Displays, under More), which do the same things.
 
-- `/admin/displays`: pending devices to adopt; each display's current
-  frame (as an image), its rotation, live posts, last seen, battery,
-  signal, firmware and recent log; rotate token; revoke.
-- `/admin/displays/boards`: boards, with a preview at every size in use.
-- `/v1/displays`, `/v1/displays/:id/rotation`, `/v1/displays/:id/posts`,
-  `/v1/boards` for person keys, so the CLI and chatelaine can do the same.
+- **What it shows.** Each display says what is up, where it came from (the
+  rotation, a post, the clock) and for how long, with the picture: the
+  display's own frame, drawn now if it has to be, turned upright and
+  written as a PNG (`Displays::Png`), since a frame is the panel's picture,
+  a 1-bit BMP turned the way the panel hangs.
+- **Its rotation.** Slots are added, removed, reordered, and given a time
+  each turn and a window of the week. A slot an agent added keeps its `by`.
+- **Next, and show now.** *Next board* moves the rotation on
+  (`Displays.advance!`, as a TRMNL's double-click does). *Show now* brings
+  any board the display may show up for a while instead of the rotation: an
+  interrupt post that names the board, stamped with the board's realm, and
+  replacing the one the same person brought up before
+  (`Displays.show_board!`). Either takes effect at the display's next wake.
+- **Its posts.** Every live post, and a way to take each down.
+- **Boards.** All of them, each as every screen that could show it draws
+  it, and deleted from here. The admin page also makes and changes a board
+  of any kind, its config as JSON (`Displays.define_board!`); the app only
+  reads them. A config comes back without its picture bytes, and one saved
+  without them keeps its pictures.
+- **Who can see it.** Its `audience`, told to whoever reads a release
+  (SENTINEL.md, *Releases*), and the grants that can release onto it.
+
+What is on a display is told to, and changed by, only a person at or above
+its realm: a key below it learns the display is there and nothing else
+(`open: false`). What is told is read at the display's own realm, so it is
+what the device is given. A person is not held to the agents' 20 posts an
+hour.
+
+| | |
+|---|---|
+| `/admin/displays`, `/admin/displays/:id` | the displays; one display, with everything above |
+| `/admin/displays/boards`, `/admin/displays/boards/:name` | the boards; one board, on each screen, and its form |
+| `GET /v1/displays`, `GET /v1/displays/:id` | the displays, briefly; one with its `rotation`, `posts` and `boards` |
+| `PATCH /v1/displays/:id { audience }` | who can see it |
+| `GET /v1/displays/:id/frame` (`?board=<name>`) | the PNG of what it shows now, or of a board as it would draw it; an ETag saves sending it twice |
+| `PUT /v1/displays/:id/rotation { rotation }` | the rotation, whole and in order |
+| `POST /v1/displays/:id/next` | the next board |
+| `POST /v1/displays/:id/show { board, ttl? }` | a board, up for `ttl` seconds |
+| `DELETE /v1/displays/:id/posts/:post_id` | a post taken down |
+| `GET /v1/display_boards`, `GET`, `PUT`, `DELETE /v1/display_boards/:name` | the boards; one read, made or changed, deleted |
+
+Not built yet: adopting a pending device, rotating a token and revoking
+from these pages (they are rake tasks, below); a board's editor in the
+app; a person's own post of words or a picture (*Open questions*, 5).
 
 Built, as rake tasks:
 
@@ -490,6 +539,7 @@ bin/rails "hob:display:salver[desk-x4pro,xteink_x4pro,personal,jenner]" ROTATE=9
 bin/rails "hob:display:board[calendar,view,personal,jenner]" CONFIG='{"view":"calendar"}'
 bin/rails "hob:display:rotation[desk-trmnl]" ROTATION='[{"board":"calendar","seconds":300}]'
 bin/rails "hob:display:frame[desk-trmnl]"                                  # draw what it shows now, into tmp/
+bin/rails "hob:display:audience[desk-trmnl]" AUDIENCE='On the desk, in view on calls.'   # who sees it, for a release's reader
 bin/rails "hob:display:reset[desk-trmnl]"                                  # a TRMNL: pending, a new code; salver: a new URL
 bin/rails "hob:display:revoke[desk-trmnl]"
 ```

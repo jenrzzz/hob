@@ -6,8 +6,9 @@ table it leaves it on, and where you write what you thought of it.*
 **Status.** Built 2026-12-27 as written here: the three tables, the
 `Artifacts` module, the five `artifacts.*` capabilities (and MCP tools,
 with two more that only a person's tools have), `/admin/artifacts`, and
-`/v1/artifacts` for uploads. Nothing is deployed and no agent has a grant
-yet. The open questions at the end are open.
+`/v1/artifacts` for uploads. `artifacts.upload` and its one-use address
+came on 2026-12-29. Nothing is deployed and no agent has a grant yet. The
+open questions at the end are open.
 
 Agents make things for people to look at: a plan, a report as a web page,
 a chart, a table of what they found. Until now those went to a file share,
@@ -120,6 +121,8 @@ maker's to write, with its name on it.
 | operation | takes | gives |
 |---|---|---|
 | `Artifacts.publish` | `title`, and `content` or `content_base64`; optional `artifact`, `media_type`, `filename`, `note`, `description`, `for`, `links`, `realm` | `{ artifact, version, changed }` |
+| `Artifacts.upload` | what `publish` takes, the content aside; `media_type` or a `filename` that says it | `{ upload: { url, path, method, content_type, max_bytes, expires_at }, media_type, artifact }` |
+| `Artifacts.receive` | the token of an upload's address, and the bytes | what `publish` gives |
 | `Artifacts.list` | optional `status`, `made_by`, `for`, `q`, `limit` | `{ artifacts }`, those in review first |
 | `Artifacts.get` | `artifact`; optional `version`, `content` | `{ artifact, version, versions, content, truncated, open_remarks }` |
 | `Artifacts.remarks` | `artifact`; optional `since`, `open`, `limit` | `{ artifact, remarks, next_since }` |
@@ -243,6 +246,7 @@ leak the IFC gate exists to stop; as with records, nothing checks it yet.
 | capability | kind | does |
 |---|---|---|
 | `artifacts.publish` | act | make an artifact, or publish its next version |
+| `artifacts.upload` | act | leave to publish a file, and a one-use address to send it to |
 | `artifacts.list` | read | the artifacts in sight and where each review stands |
 | `artifacts.get` | read | one artifact, its versions, and a version's text |
 | `artifacts.remarks` | read | what was said, from a cursor |
@@ -266,7 +270,35 @@ everyone" in one is a thing to ask the sentinel for like any other.
 
 `artifacts.publish` carries the artifact as an argument, which sends every
 byte through the model calling it. That is fine for a write-up and wrong
-for a picture or a dataset. A person's key uploads the file itself:
+for a picture or a dataset. So the asking and the bytes go by different
+roads.
+
+**`artifacts.upload` is the asking.** It takes what `publish` takes, the
+content aside, and goes through the sentinel like any other request:
+policy decides it, the ledger has it, and a constraint on `title` or
+`realm` holds. Everything a publish checks without the bytes is checked
+then (the kind of thing, the title, the realm, the reviewer, that the
+artifact is there and is the same kind). It answers with an address:
+
+```sh
+curl -sS -X POST -H "Content-Type: application/octet-stream" \
+  --data-binary @chart.png "$HOB_URL/v1/artifact_uploads/up_..."
+```
+
+**The address is the bytes' road.** `POST` (or `PUT`, for `curl -T`) the
+file there with no key. The token in the path is the whole of the secret,
+and hob keeps only its digest. It is good for 15 minutes and for one
+publish: of what was asked for and nothing else, by whoever asked, at the
+clearance they asked at, with the request's id on the version. The answer
+is `publish`'s. An upload hob turns down (bytes that are not what the
+media type says, an empty body) leaves the address good for another try;
+one that published, ran out, or was never given answers 404. The token is
+in the request's result in the ledger, where it is spent or lapsed within
+the quarter hour.
+
+A person's assistant has the same tool (`artifacts_upload`), which is how
+it publishes a screenshot without holding the person's key. A person's key
+can also upload the file itself:
 
 ```sh
 curl -sS -H "Authorization: Bearer $HOB_KEY" -H "Content-Type: application/octet-stream" \
@@ -281,7 +313,7 @@ dataset is not read as the request's parameters; what the file is comes
 from `media_type` or the filename's extension. `GET /v1/artifacts`,
 `/v1/artifacts/:id` and `/v1/artifacts/:id/remarks` read, for a person's
 key. An agent's key is turned away here as everywhere outside the
-sentinel (open question 1).
+sentinel: an agent's file goes to the address `artifacts.upload` gave it.
 
 ## Tables
 
@@ -295,6 +327,10 @@ artifact_versions  ulid, artifact_id, version, media_type, filename, size, diges
 artifact_remarks   ulid, artifact_id, version, parent_id, author, surface, body,
                    anchor jsonb, suggestion, verdict, resolved_at, resolved_by,
                    sentinel_request_id, seq (the cursor), realm, created_at       [RLS]
+artifact_uploads   ulid, token_digest, attrs jsonb (what the publish will be given),
+                   principal, surface, sentinel_request_id, mission_id, realm (the
+                   clearance it was asked at), expires_at, used_at, artifact_id,
+                   created_at; kept a day                                         [RLS]
 ```
 
 The bytes are in Postgres, as `blobs` are: one store, one backup, and RLS
@@ -307,9 +343,9 @@ it is restored whole or purged for good with its versions and remarks.
 
 ## Open questions
 
-1. **Agents and big files.** An agent's upload is base64 in an argument,
-   at the model's expense. A capability that returns a one-use upload URL
-   (the request is gated, the bytes go around the model) would fix it.
+1. **Agents and big files.** Answered: `artifacts.upload` (above). What
+   is left is that the address takes the whole body into memory and then
+   into one `bytea`, which is what the 25 MB limit is for.
 2. **Showing it to someone outside.** The file share's links worked for
    anyone who had one. A share token on a version, the way a cast's feed
    has one, would do it; it is also a publish to the internet, which

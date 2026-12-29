@@ -76,7 +76,7 @@ module Displays
         { "url" => board.config["url"] }
       when "grafana"
         mode ||= "dither"
-        { "grafana" => board.config.slice("dashboard", "panel", "vars", "from", "to") }
+        { "grafana" => grafana(board.config) }
       when "widgets"
         capped(display, board) { { "html" => Pages.widgets(board.config, display, now: now, pictures: pictures(display, board.config)) } }
       end
@@ -84,6 +84,13 @@ module Displays
       extra["wait"] ||= GRAFANA_WAIT if board.kind == "grafana"
       Request.new(body: body(display, source, mode: mode || "threshold").merge(extra), realm: board.realm,
                   title: board.name, volatile: board.volatile?)
+    end
+
+    # A panel is drawn in the household's zone (HOB_TIME_ZONE), not the
+    # dashboard's or limner's browser's, which is UTC: its time axis and a
+    # range like now/d agree with the clock beside it.
+    def grafana(config)
+      config.slice("dashboard", "panel", "vars", "from", "to").merge("timezone" => Displays.zone.tzinfo.name)
     end
 
     # Each picture widget drawn by limner at its cell's size, dithered, as a
@@ -97,7 +104,7 @@ module Displays
 
         width, height = Widgets.picture_size(cell, geometry.u)
         source = if widget["type"] == "grafana"
-          { "grafana" => widget.slice("dashboard", "panel", "vars", "from", "to") }
+          { "grafana" => grafana(widget) }
         else
           frame = Struct.new(:width, :height).new(width, height)
           { "html" => Pages.content({ "image" => widget.slice("data", "media_type") }, frame) }

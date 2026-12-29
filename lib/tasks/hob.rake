@@ -417,7 +417,8 @@ namespace :hob do
 
   namespace :sentinel do
     desc "Set a policy rule. bin/rails \"hob:sentinel:policy[muse,hob.complete,review]\"; agent '*' = every agent; " \
-         "GUIDANCE='...' CONSTRAINTS='{\"role\":[\"cheap-classifier\"]}' LIMITS='{\"per_day\":50}'"
+         "GUIDANCE='...' CONSTRAINTS='{\"role\":[\"cheap-classifier\"]}' LIMITS='{\"per_day\":50}' " \
+         "RELEASE='{\"down_to\":\"personal\",\"effect\":\"review\",\"guidance\":\"...\"}' (RELEASE=none takes it away)"
     task :policy, [ :agent, :capability, :effect ] => :environment do |_task, args|
       abort "usage: bin/rails \"hob:sentinel:policy[agent|*,capability|*,allow|deny|review|confirm]\"" if args[:effect].blank?
 
@@ -428,9 +429,11 @@ namespace :hob do
       rule.constraints = JSON.parse(ENV["CONSTRAINTS"]) if ENV["CONSTRAINTS"].present?
       rule.limits = JSON.parse(ENV["LIMITS"]) if ENV["LIMITS"].present?
       rule.save!
+      rule.set_release!(ENV["RELEASE"] == "none" ? nil : JSON.parse(ENV["RELEASE"]), decider: nil, rationale: "hob:sentinel:policy") if ENV["RELEASE"].present?
       puts "#{principal&.name || 'every agent'} × #{rule.capability}: #{rule.effect}" \
            "#{rule.constraints.presence && " constraints #{rule.constraints.to_json}"}" \
-           "#{rule.limits.presence && " limits #{rule.limits.to_json}"}"
+           "#{rule.limits.presence && " limits #{rule.limits.to_json}"}" \
+           "#{rule.release.presence && " release #{rule.release.to_json}"}"
     end
 
     desc "Set the charter: how far the steward may go with an agent's capability requests. " \
@@ -439,6 +442,35 @@ namespace :hob do
       abort "usage: bin/rails \"hob:sentinel:charter[agent|*,allow|review|confirm|deny]\"" if args[:effect].blank?
 
       Rake::Task["hob:sentinel:policy"].invoke(args[:agent].presence || "*", Sentinel::Steward::CHARTER, args[:effect])
+    end
+
+    desc "List what agents sent down to a lower realm (SENTINEL.md, Releases), newest first. LIMIT=20 AGENT=meluzina"
+    task releases: :environment do
+      Clearance.with(Displays.top_realm) do
+        rows = SentinelRequest.where.not(release: nil).recent.includes(:capability, :principal).limit((ENV["LIMIT"].presence || 20).to_i)
+        rows = rows.where(principal: Principal.find_by!(name: ENV["AGENT"])) if ENV["AGENT"].present?
+        puts "nothing has been released" if rows.empty?
+        rows.each do |r|
+          release = r.release
+          puts "#{r.id}  #{r.created_at.utc.iso8601}  #{r.principal.name} → #{r.capability.name}  #{release['from']} → #{release['to']}  " \
+               "#{r.status} (#{release['verdict']})#{'  RECALLED' if release['recalled_at']}"
+          puts "  #{release['sink']}"
+          puts "  #{release['rationale']}" if release["rationale"].present?
+          puts "  arguments: #{r.arguments.to_json.truncate(400)}"
+        end
+      end
+    end
+
+    desc "Say a released request should not have gone out: what it put up comes down, and the grant's releases go to a " \
+         "person from now on. bin/rails \"hob:sentinel:recall[<request id>,jenner]\" RATIONALE='...'"
+    task :recall, [ :id, :person ] => :environment do |_task, args|
+      abort "usage: bin/rails \"hob:sentinel:recall[<request id>,<person>]\"" if args[:id].blank? || args[:person].blank?
+
+      Clearance.with(Displays.top_realm) do
+        request = Sentinel::Release.recall!(SentinelRequest.find(args[:id]), by: Principal.find_by!(name: args[:person]), rationale: ENV["RATIONALE"])
+        puts "recalled #{request.id}: took down #{request.release['taken_down'] || 'nothing'}; " \
+             "#{request.principal.name}'s releases with #{request.capability.name} now wait for a person"
+      end
     end
 
     desc "List requests and petitions waiting for a person"

@@ -84,6 +84,7 @@
         <%= link_to "Keys", admin_principals_path, class: ("current" if controller_name == "principals") %>
         <%= link_to admin_sentinel_path, class: ("current" if controller_name == "sentinel") do %>Sentinel<% if (waiting = SentinelRequest.pending.count + Petition.where(status: %w[pending failed]).count).positive? %> <span class="badge"><%= waiting %></span><% end %><% end %>
         <%= link_to "Grants", admin_grants_path, class: ("current" if controller_name == "grants") %>
+        <%= link_to "Displays", admin_displays_path, class: ("current" if controller_name == "displays") %>
         <%= link_to "Gofer keys", admin_gofer_keys_path, class: ("current" if controller_name == "gofer_keys") %>
         <%= link_to "Herald keys", admin_herald_keys_path, class: ("current" if controller_name == "herald_keys") %>
         <%= link_to admin_artifacts_path, class: ("current" if controller_name == "artifacts") do %>Artifacts<% if (unread = Artifact.live.where(status: "review").count).positive? %> <span class="badge"><%= unread %></span><% end %><% end %>

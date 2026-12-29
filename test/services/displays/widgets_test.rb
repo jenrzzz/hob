@@ -76,7 +76,7 @@ class DisplaysWidgetsTest < ActiveSupport::TestCase
     assert board.volatile?
     Displays::Render.ensure!(@desk, "board:#{board.id}")
     picture, page = @limner.last(2)
-    assert_equal({ "dashboard" => "fleet", "panel" => 9 }, picture["source"]["grafana"])
+    assert_equal({ "dashboard" => "fleet", "panel" => 9, "timezone" => Displays.zone.tzinfo.name }, picture["source"]["grafana"])
     assert_equal [ "png", "dither", 0, { "ms" => 5000 } ], picture.values_at("format", "mode", "rotate", "wait")
     cell = Displays::Widgets.geometry(@desk, board.config).cells.first
     assert_equal Displays::Widgets.picture_size(cell, Displays::Widgets.geometry(@desk, board.config).u), picture.values_at("width", "height")

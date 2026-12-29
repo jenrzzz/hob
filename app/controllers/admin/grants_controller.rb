@@ -17,6 +17,8 @@ module Admin
     def show
       @grant = SentinelPolicy.find(params[:id])
       @history = @grant.guidance_changes.recent.includes(:decider, :petition)
+      @realms = Realm.order(:rank).pluck(:slug)
+      @lands = ::Sentinel::Release.lands(@grant)
     end
 
     # Guidance and constraints together: the grant's scope. Constraints come
@@ -29,8 +31,15 @@ module Admin
         raise ArgumentError, "constraints must be a JSON object" unless scope[:constraints].is_a?(Hash)
       end
       scope[:effect] = params[:effect] if params[:effect].present?
-      @grant.update_scope!(**scope, source: "admin", decided_by: "human", decider: current_person,
-                           rationale: params[:rationale].presence)
+      SentinelPolicy.transaction do
+        @grant.update_scope!(**scope, source: "admin", decided_by: "human", decider: current_person,
+                             rationale: params[:rationale].presence)
+        # The release (SENTINEL.md, "Releases"): no `down_to` is none.
+        if params.key?(:release)
+          @grant.set_release!(::Sentinel::Release.given(params[:release].permit(*::Sentinel::Release::KEYS)), decider: current_person,
+                              rationale: params[:rationale].presence)
+        end
+      end
       redirect_to admin_grant_path(@grant), notice: "Updated #{@grant.principal.name}'s #{@grant.capability} rule."
     rescue ActiveRecord::RecordInvalid, JSON::ParserError, ArgumentError => e
       redirect_to admin_grant_path(@grant), alert: e.message

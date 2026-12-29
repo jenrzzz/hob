@@ -2,6 +2,10 @@ module Sentinel
   # Policy, applied to one request, in order: the capability's realm, the
   # resolved rule's effect, its argument constraints, its limits, then — for
   # `review` — the reviewer. Fails closed: no rule means deny.
+  #
+  # A request that passes all that and would land in a realm below the one
+  # it was asked from is a release (Sentinel::Release): what it carries is
+  # read, by the release reviewer or a person, before it runs down there.
   class Gate
     def initialize(request, user_authorization: nil)
       @request = request
@@ -12,7 +16,7 @@ module Sentinel
     end
 
     def evaluate
-      verdict = resolve
+      verdict = release(resolve)
       Claims.log_unused!(request: @request, raw: @claim) if @claim.present? && !@claim_consumed
       verdict
     end
@@ -37,7 +41,7 @@ module Sentinel
         return deny("realm", "#{@capability.name} needs #{@capability.realm} clearance; the agent has #{@request.realm}")
       end
 
-      rule = SentinelPolicy.resolve(principal: @agent, capability: @capability.name)
+      rule = @rule = SentinelPolicy.resolve(principal: @agent, capability: @capability.name)
       return deny("policy", "no policy permits #{@agent.name} to use #{@capability.name}") if rule.nil?
       return deny("policy", rule_label(rule)) if rule.effect == "deny"
       # Some things a person means to give to one agent or not at all: a
@@ -72,6 +76,32 @@ module Sentinel
         end
       when "review" then Reviewer.new(@request, rule).call
       end
+    end
+
+    # The second question, asked only of a request the first let through:
+    # may what it carries be seen where it would land? A request a person
+    # will decide anyway is theirs to read, and is told so; `confirm` on the
+    # release, or something the reviewer cannot read, sends it to them too.
+    def release(verdict)
+      return verdict if verdict.decision == "deny" || @rule.nil?
+
+      plan = Release.plan(@request, @rule) or return verdict
+      if verdict.decision == "escalate"
+        verdict.release = plan.record.merge("verdict" => "person")
+        verdict.rationale = "#{verdict.rationale}. Allowed, it goes down #{plan.crossing}: read what it carries first"
+        return verdict
+      end
+      if plan.effect == "confirm" || plan.sink.unread
+        why = plan.sink.unread ? "it carries #{plan.sink.unread}, which the release reviewer does not read" : "this grant's releases are a person's to read"
+        return Verdict.new(decision: "escalate", decided_by: "release", review: verdict.review,
+                           release: plan.record.merge("verdict" => "person"),
+                           rationale: "#{verdict.rationale}; it would go down #{plan.crossing}, and #{why}: a person must confirm")
+      end
+
+      decision, rationale, record = Release::Reviewer.new(@request, plan).call
+      said = { "allow" => "released", "deny" => "not released", "escalate" => "a person must read it before it goes" }.fetch(decision)
+      Verdict.new(decision: decision, decided_by: "release", review: verdict.review, release: record,
+                  rationale: "#{said} #{plan.crossing}: #{rationale}")
     end
 
     def deny(by, rationale)

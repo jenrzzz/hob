@@ -9,6 +9,7 @@
   <dl class="facts">
     <% if r.reason.present? %><dt>Reason</dt><dd><%= r.reason %></dd><% end %>
     <% if r.rationale.present? %><dt>Held because</dt><dd><%= r.rationale %></dd><% end %>
+    <% if r.released? %><dt>Goes down</dt><dd><%= r.release["from"] %> → <%= r.release["to"] %>: <%= r.release["sink"] %></dd><% end %>
     <% if r.on_mission_id %><dt>On mission</dt><dd><%= r.on_mission_id %></dd><% end %>
   </dl>
   <% if (records = records_context(r)) %>

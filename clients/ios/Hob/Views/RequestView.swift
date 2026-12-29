@@ -12,6 +12,8 @@ struct RequestView: View {
     @State private var submitting = false
     @State private var submitError: String?
     @State private var confirmingFabricated = false
+    @State private var confirmingRecall = false
+    @State private var recallReason = ""
 
     var body: some View {
         Group {
@@ -49,6 +51,7 @@ struct RequestView: View {
             }
 
             if let claim = request.claim { claimSection(claim, request) }
+            if let release = request.release { releaseSection(release, request) }
 
             if let context = request.context {
                 DecisionContextSections(requestID: request.id, context: context)
@@ -122,6 +125,40 @@ struct RequestView: View {
         }
     }
 
+    /// It was asked from a higher realm than where it lands. Held, allowing
+    /// it is what lets it down; done, it can be taken back.
+    private func releaseSection(_ release: RequestRelease, _ request: SentinelRequest) -> some View {
+        Section {
+            Field("Goes down", release.crossing)
+            Field("To", release.sink)
+            Field("Read by", release.readBy)
+            Field("It said", release.rationale)
+            if release.recalled {
+                Field("Recalled", [release.recalledBy.map { "by \($0)" }, release.recalledBecause].compactMap { $0 }.joined(separator: ": "))
+                Field("Taken down", release.takenDown)
+            } else if request.canRecall == true {
+                Button("Recall", role: .destructive) { confirmingRecall = true }
+                    .disabled(submitting)
+                    .accessibilityIdentifier("recall")
+                    .alert("Take it back?", isPresented: $confirmingRecall) {
+                        TextField("Why (optional)", text: $recallReason)
+                        Button("Recall", role: .destructive) { Task { await recall() } }
+                        Button("Cancel", role: .cancel) {}
+                    } message: {
+                        Text("What this put up comes down, and \(request.agent)'s releases with \(request.capability) wait for a person from now on.")
+                    }
+            }
+        } header: {
+            Text("Release")
+        } footer: {
+            if request.needsPerson {
+                Text("Allowed, everything it carries is seen at \(release.to). Read it all first.")
+            } else if request.canRecall == true {
+                Text("If this should not have gone out, recall it.")
+            }
+        }
+    }
+
     private func relatedRow(_ other: RelatedRequest) -> some View {
         VStack(alignment: .leading, spacing: 4) {
             HStack(alignment: .firstTextBaseline) {
@@ -156,6 +193,18 @@ struct RequestView: View {
             loadError = nil
         } catch {
             loadError = error.localizedDescription
+        }
+    }
+
+    private func recall() async {
+        submitting = true
+        defer { submitting = false }
+        do {
+            let trimmed = recallReason.trimmingCharacters(in: .whitespacesAndNewlines)
+            request = try await session.recall(request: id, rationale: trimmed.isEmpty ? nil : trimmed)
+            recallReason = ""
+        } catch {
+            submitError = error.localizedDescription
         }
     }
 

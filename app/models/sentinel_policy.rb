@@ -12,6 +12,11 @@
 # capability requests (Sentinel::Steward): its effect says how far the
 # steward may go on its own, its guidance is the steward's brief, and
 # `limits.per_day` / `limits.builds_per_day` cap petitions and forge builds.
+#
+# `release` (SENTINEL.md, "Releases") lets the agent put something where a
+# realm below the one it asks from will see it, once it has been read:
+# { down_to, default?, effect: review | confirm, guidance? }. Only a person
+# sets it (set_release!), and only on a rule that names its agent.
 class SentinelPolicy < ApplicationRecord
   EFFECTS = %w[allow deny review confirm].freeze
   CONSTRAINT_KEYS = %w[in max pattern].freeze
@@ -27,6 +32,9 @@ class SentinelPolicy < ApplicationRecord
   validate :constraints_shape
   validate :limits_shape
   validate :person_confirms_what_requires_one
+  validate :release_shape
+
+  before_validation { self.release = release.to_h.deep_stringify_keys.compact_blank if release.respond_to?(:to_h) }
 
   # The rule for (agent, capability name), or nil when nothing matches.
   # Specificity: this agent beats every agent; an exact name beats a glob
@@ -91,6 +99,28 @@ class SentinelPolicy < ApplicationRecord
                                old_constraints: (old_constraints if constraints_changed),
                                new_constraints: (new_constraints if constraints_changed),
                                old_effect: (old_effect if effect_changed), new_effect: (new_effect if effect_changed))
+    end
+    self
+  end
+
+  def release?
+    release.present?
+  end
+
+  # A person gives, changes or takes away (nil) this grant's release, and it
+  # is logged with the grant's other changes. The steward never calls this:
+  # how far down an agent's words may go is not a petition's to widen.
+  def set_release!(new_release, decider:, rationale: nil)
+    raise ArgumentError, "only a person sets a grant's release" unless decider.nil? || decider.trusted?
+
+    new_release = (new_release || {}).to_h.deep_stringify_keys.compact_blank
+    old_release = release || {}
+    return self if new_release == old_release
+
+    transaction do
+      update!(release: new_release)
+      guidance_changes.create!(source: "admin", decided_by: "human", decider: decider, rationale: rationale,
+                               old_guidance: guidance, new_guidance: guidance, old_release: old_release, new_release: new_release)
     end
     self
   end
@@ -182,6 +212,13 @@ class SentinelPolicy < ApplicationRecord
     if Capability.find_by(name: capability)&.requires_person?
       errors.add(:effect, "must be confirm or deny: only a person may approve #{capability}")
     end
+  end
+
+  def release_shape
+    return if release.blank?
+
+    Sentinel::Release.problems(release).each { |problem| errors.add(:release, problem) }
+    errors.add(:release, "is given to one agent by name, not to every agent") if principal_id.nil?
   end
 
   def constraints_shape

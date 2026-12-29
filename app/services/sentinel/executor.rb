@@ -1,6 +1,9 @@
 module Sentinel
   # Carries out an allowed request at the *agent's* clearance and identity,
-  # whoever's request is running (a person approving later runs it too).
+  # whoever's request is running (a person approving later runs it too). A
+  # released request's handler runs lower, at the realm it was released to
+  # (SentinelRequest#acting_realm): it can read and write nothing above
+  # where its words are going. The row is still finished where it was asked.
   # Native and webhook venues finish inline; poll becomes a mission and the
   # request completes when the mission does. Execution failures are recorded
   # on the request, not raised: `failed` is an answer.
@@ -15,7 +18,7 @@ module Sentinel
       capability = request.capability
       as_agent(request) do
         case capability.venue
-        when "native" then finish_native!(request, capability.handler.new(request).call)
+        when "native" then finish_native!(request, acting(request) { capability.handler.new(request).call })
         when "webhook" then finish_webhook!(request, Webhook.deliver(capability, request))
         when "poll" then dispatch(request, capability)
         end
@@ -63,6 +66,12 @@ module Sentinel
         realm: request.realm, sentinel_request_id: request.id
       )
       request.update!(status: "executing", mission_id: mission.id)
+    end
+
+    def acting(request, &block)
+      return yield unless request.released?
+
+      Clearance.with(request.acting_realm) { Current.set(clearance: request.acting_realm, &block) }
     end
 
     def as_agent(request, &block)

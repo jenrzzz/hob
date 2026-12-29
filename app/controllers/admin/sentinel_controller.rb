@@ -59,6 +59,15 @@ module Admin
       redirect_back_or_to admin_sentinel_path, alert: e.message
     end
 
+    # A released request should not have gone out (SENTINEL.md, "Releases").
+    def recall_request
+      row = ::Sentinel::Release.recall!(SentinelRequest.find(params[:id]), by: current_person, rationale: params[:rationale].presence)
+      redirect_to admin_sentinel_request_path(row), notice: "Recalled: took down #{row.release['taken_down'] || 'nothing'}. " \
+                                                            "#{row.principal.name}'s releases with #{row.capability.name} now wait for a person."
+    rescue Gateway::Invalid => e
+      redirect_back_or_to admin_sentinel_path, alert: e.message
+    end
+
     def decide_petition
       # The form comes with the proposed bounds filled in; ticked, they are not meant.
       unbounded = params[:unbounded] == "1"

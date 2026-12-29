@@ -33,6 +33,19 @@ Rails.application.routes.draw do
     get "sentinel/petitions/:id", to: "sentinel#show_petition", as: :sentinel_petition
     post "sentinel/requests/:id/decide", to: "sentinel#decide_request", as: :decide_sentinel_request
     post "sentinel/petitions/:id/decide", to: "sentinel#decide_petition", as: :decide_sentinel_petition
+    post "sentinel/requests/:id/recall", to: "sentinel#recall_request", as: :recall_sentinel_request
+    get "displays", to: "displays#index"
+    get "displays/boards", to: "display_boards#index", as: :display_boards
+    post "displays/boards", to: "display_boards#save"
+    get "displays/boards/:name", to: "display_boards#show", as: :display_board
+    post "displays/boards/:name/delete", to: "display_boards#delete", as: :delete_display_board
+    get "displays/:id", to: "displays#show", as: :display
+    get "displays/:id/frame", to: "displays#frame", as: :display_frame
+    post "displays/:id", to: "displays#update", as: :update_display
+    post "displays/:id/rotation", to: "displays#rotation", as: :display_rotation
+    post "displays/:id/next", to: "displays#advance", as: :display_next
+    post "displays/:id/show", to: "displays#put_up", as: :display_show
+    post "displays/:id/posts/:post_id/clear", to: "displays#clear_post", as: :clear_display_post
     get "grants", to: "grants#index"
     get "grants/:id", to: "grants#show", as: :grant
     post "grants/:id", to: "grants#update", as: :update_grant
@@ -215,6 +228,8 @@ Rails.application.routes.draw do
     get "artifacts/:id", to: "artifacts#show"
     post "artifacts/:id/versions", to: "artifacts#create"
     get "artifacts/:id/remarks", to: "artifacts#remarks"
+    # Where artifacts.upload sends a file: the token is the whole of the secret.
+    match "artifact_uploads/:token", to: "artifact_uploads#create", via: %i[post put]
     # What the household counts (METRICS.md), for a person's app to define and report.
     get "metrics", to: "metrics#index"
     post "metrics", to: "metrics#create"
@@ -274,11 +289,24 @@ Rails.application.routes.draw do
     end
     resources :console_sessions, only: %i[index show destroy]
 
+    # The household's displays, for a person (DISPLAY.md): what each shows,
+    # its rotation and posts, and the boards there are to show.
+    resources :displays, only: %i[index show update] do
+      member do
+        get :frame
+        put :rotation
+        post :next, action: :advance
+        post "show", action: :put_up, as: :show_board
+        delete "posts/:post_id", action: :clear_post
+      end
+    end
+    resources :display_boards, only: %i[index show update destroy], param: :name, constraints: { name: /[^\/]+/ }
     # The sentinel (SENTINEL.md): where external agents ask.
     namespace :sentinel do
       get "history", to: "history#index"
       resources :requests, only: %i[index show create] do
         post :decide, on: :member
+        post :recall, on: :member
         get "media/:index", on: :member, action: :media, constraints: { index: /\d+/ }
       end
       resources :petitions, only: %i[index show create] do

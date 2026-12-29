@@ -25,6 +25,7 @@ struct HistoryView: View {
                         Text("Requests and petitions").tag("")
                         Text("Requests").tag("requests")
                         Text("Petitions").tag("petitions")
+                        Text("Releases").tag("releases")
                     }
                     picker("Agent", "All agents", $filter.agent, page.agents)
                     picker("Capability", "All capabilities", $filter.capability, page.capabilities)
@@ -103,6 +104,10 @@ private struct HistoryRow: View {
                 StatusBadge(status: row.status)
             }
             if let about = row.about, !about.isEmpty { Text(about).lineLimit(2) }
+            if let release = row.release {
+                Label(release.recalled ? "\(release.crossing), recalled" : release.crossing, systemImage: "arrow.down.to.line")
+                    .font(.caption).foregroundStyle(release.recalled ? Color.red : Color.secondary)
+            }
             Text([row.createdAt.formatted(.relative(presentation: .named)), row.decidedBy.map { "by \($0)" }].compactMap { $0 }.joined(separator: " · "))
                 .font(.caption).foregroundStyle(.secondary)
         }

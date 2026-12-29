@@ -14,7 +14,7 @@
 
 <h1 style="margin-top: 32px" id="history">History</h1>
 <%= form_with url: admin_sentinel_path(anchor: "history"), method: :get, class: "row", style: "margin-bottom: 12px" do %>
-  <%= select_tag :kind, options_for_select([ [ "Requests and petitions", "" ], [ "Requests", "requests" ], [ "Petitions", "petitions" ] ], params[:kind]), "aria-label": "Kind" %>
+  <%= select_tag :kind, options_for_select([ [ "Requests and petitions", "" ], [ "Requests", "requests" ], [ "Petitions", "petitions" ], [ "Releases", "releases" ] ], params[:kind]), "aria-label": "Kind" %>
   <%= select_tag :agent, options_for_select([ [ "All agents", "" ] ] + @history_agents, params[:agent]), "aria-label": "Agent" %>
   <%= select_tag :capability, options_for_select([ [ "All capabilities", "" ] ] + @history_capabilities, params[:capability]), "aria-label": "Capability" %>
   <%= select_tag :status, options_for_select([ [ "Any status", "" ] ] + @history_statuses, params[:status]), "aria-label": "Status" %>

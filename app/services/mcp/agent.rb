@@ -138,7 +138,7 @@ module Mcp
       rules = SentinelPolicy.where(principal_id: [ agent.id, nil ]).to_a
       tools = capabilities(agent, clearance).map do |name, capability|
         rule = SentinelPolicy.resolve(principal: agent, capability: capability.name, rules: rules)
-        as_json(name, capability, claimant: claimant, bounds: rule&.bounds)
+        as_json(name, capability, claimant: claimant, bounds: rule&.bounds, release: release_note(capability, rule, clearance))
       end
       tools << REQUEST_TOOL
       tools += [ PETITION_TOOL, PETITION_STATUS_TOOL ] if petitions?(agent)
@@ -148,7 +148,16 @@ module Mcp
     # `bounds` is the agent's own grant in words (SentinelPolicy#bounds): said
     # with the tool, so a call outside it is not how the agent finds out
     # (skipsy, 2026-11-19: 146 denials of `approved: true` in 82 seconds).
-    def as_json(name, capability, claimant: false, bounds: nil)
+    # A grant's release, said with the tools it could apply to: those whose
+    # handler lands somewhere, asked from above the grant's floor.
+    def release_note(capability, rule, clearance)
+      return nil unless rule&.release? && Sentinel::Native.lands?(capability.handler)
+      return nil unless Realm.rank_of(clearance) > Realm.rank_of(rule.release["down_to"])
+
+      Sentinel::Release.said(rule.release)
+    end
+
+    def as_json(name, capability, claimant: false, bounds: nil, release: nil)
       schema = capability.input_schema.presence || { "type" => "object" }
       unless schema.dig("properties", REASON)
         schema = schema.merge("properties" => (schema["properties"] || {}).merge(REASON => REASON_PROPERTY))
@@ -159,7 +168,8 @@ module Mcp
       {
         "name" => name, "title" => capability.name, "inputSchema" => schema,
         "description" => [ capability.description,
-                           ("Your grant covers only: #{bounds}. A call outside that is denied; petition to widen it." if bounds) ].compact.join(" "),
+                           ("Your grant covers only: #{bounds}. A call outside that is denied; petition to widen it." if bounds),
+                           release ].compact.join(" "),
         "annotations" => { "readOnlyHint" => capability.kind == "read", "destructiveHint" => false }
       }
     end

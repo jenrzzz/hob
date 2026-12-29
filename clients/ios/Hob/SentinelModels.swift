@@ -1,3 +1,4 @@
+import CoreGraphics
 import Foundation
 
 /// What a request would act on, as hob lays it out for a person to decide:
@@ -45,6 +46,225 @@ struct HeldGrant: Codable, Hashable {
     var guidance: String?
     var constraints: JSONValue?
     var bounds: String?
+    var release: GrantRelease?
+}
+
+// MARK: Releases
+
+/// What lets an agent's words go down a realm once they have been read
+/// (SENTINEL.md, "Releases"). On a grant; every field empty is none.
+struct GrantRelease: Codable, Hashable {
+    static let effects = ["review", "confirm"]
+
+    /// The lowest realm it may release to.
+    var downTo: String?
+    /// Where a board with no screen yet lands.
+    var `default`: String?
+    var effect: String?
+    var guidance: String?
+
+    var isNone: Bool { (downTo ?? "").isEmpty }
+
+    var summary: String {
+        guard let downTo, !downTo.isEmpty else { return "None" }
+        return "Down to \(downTo), \(effect == "confirm" ? "read by a person" : "read by the reviewer")"
+    }
+}
+
+/// A request that went down a realm, or asked to: where from, where to, and
+/// who read it. Mirrors sentinel_requests.release.
+struct RequestRelease: Codable, Hashable {
+    let from: String
+    let to: String
+    var sink: String?
+    var effect: String?
+    /// approve | deny | escalate | person
+    var verdict: String?
+    var rationale: String?
+    var model: String?
+    var recalledAt: String?
+    var recalledBy: String?
+    var recalledBecause: String?
+    var takenDown: String?
+
+    var crossing: String { "\(from) → \(to)" }
+    var recalled: Bool { recalledAt != nil }
+
+    var readBy: String? {
+        switch verdict {
+        case "person": return "A person"
+        case "approve", "deny", "escalate": return ["The release reviewer", model].compactMap { $0 }.joined(separator: " · ")
+        default: return nil
+        }
+    }
+}
+
+/// POST /v1/sentinel/requests/:id/recall.
+struct ReleaseRecall: Encodable {
+    var rationale: String?
+}
+
+/// One of the household's e-ink displays. Mirrors Displays::Report.display:
+/// the list is brief, and one display alone carries its rotation, posts and boards.
+struct HouseDisplay: Decodable, Identifiable, Hashable {
+    let id: String
+    let name: String
+    let model: String
+    let roles: [String]
+    let realm: String
+    let status: String
+    var owner: String?
+    /// Who can see it, as the release reviewer is told.
+    var audience: String?
+    var releasedToBy: [Reach]?
+    var width: Int?
+    var height: Int?
+    var maxSleep: Int?
+    var lastSeenAt: Date?
+    var batteryMv: Int?
+    var rssi: Int?
+    var firmware: String?
+    var nextWakeAt: Date?
+    /// Whether this key may see what is on it: its realm is not above the key's.
+    var open: Bool?
+    var showing: Showing?
+    var rotation: [Slot]?
+    var posts: [Post]?
+    /// The boards it could show: those at or below its realm.
+    var boards: [Board]?
+
+    var isScreen: Bool { roles.contains("screen") }
+    /// Width over height, as the picture is drawn upright.
+    var aspect: CGFloat { CGFloat(max(width ?? 800, 1)) / CGFloat(max(height ?? 480, 1)) }
+
+    struct Reach: Decodable, Hashable {
+        let grant: Int
+        let agent: String
+        let capability: String
+    }
+
+    /// What is up now.
+    struct Showing: Decodable, Hashable {
+        let title: String
+        let source: String
+        /// board, post, clock or setup.
+        let kind: String
+        var board: String?
+        /// The post that put it up, when one did.
+        var post: String?
+        let remaining: Int
+        /// From the rotation, so there is a next board.
+        let rotates: Bool
+        /// The digest of the picture drawn for it, when one is.
+        var frame: String?
+    }
+
+    /// One slot of the rotation. Sent back whole to change it; hob keeps
+    /// board, seconds, when, until and by.
+    struct Slot: Codable, Hashable {
+        var board: String
+        var seconds: Int
+        var when: Window?
+        var until: String?
+        var by: String?
+        var kind: String?
+        var missing: Bool?
+        var open: Bool?
+        var on: Bool?
+    }
+
+    /// The window of the week a slot is in: days it opens on, and HH:MM
+    /// times in the household's zone. From after to runs overnight.
+    struct Window: Codable, Hashable {
+        var days: [String]?
+        var from: String?
+        var to: String?
+
+        static let days = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"]
+
+        var words: String {
+            let times = from.flatMap { from in to.map { "\(from)–\($0)" } }
+            let named = days.map { chosen -> String in
+                switch Set(chosen) {
+                case Set(Self.days): return "every day"
+                case Set(Self.days.prefix(5)): return "weekdays"
+                case Set(Self.days.suffix(2)): return "weekends"
+                default: return Self.days.filter(chosen.contains).joined(separator: " ")
+                }
+            }
+            return [named, times].compactMap { $0 }.joined(separator: ", ")
+        }
+    }
+
+    struct Post: Decodable, Hashable, Identifiable {
+        let id: String
+        let title: String
+        let role: String
+        let priority: String
+        let realm: String
+        var author: String?
+        /// markdown, html, image, url or board.
+        var content: String?
+        let until: Date
+    }
+
+    struct Board: Decodable, Hashable, Identifiable {
+        let name: String
+        let kind: String
+        let realm: String
+        var owner: String?
+        var id: String { name }
+    }
+}
+
+/// Something a screen can show. Mirrors Displays::Report.board.
+struct DisplayBoard: Decodable, Hashable, Identifiable {
+    let name: String
+    let kind: String
+    let realm: String
+    var owner: String?
+    var staleAfter: Int?
+    /// Without picture bytes.
+    var config: JSONValue?
+    var inRotations: [String]?
+    /// The screens that could show it, and so draw it.
+    var screens: [Screen]?
+    var updatedAt: Date?
+    var id: String { name }
+
+    struct Screen: Decodable, Hashable, Identifiable {
+        let id: String
+        let name: String
+    }
+}
+
+/// PATCH /v1/displays/:id. Blank clears it.
+struct DisplayAudience: Encodable {
+    var audience: String
+}
+
+/// PUT /v1/displays/:id/rotation: the whole of it, in order.
+struct DisplayRotation: Encodable {
+    var rotation: [HouseDisplay.Slot]
+}
+
+/// POST /v1/displays/:id/show: a board, up for a while instead of the rotation.
+struct DisplayShow: Encodable {
+    var board: String
+    var ttl: Int
+}
+
+/// DELETE /v1/display_boards/:name.
+struct DisplayBoardDeleted: Decodable {
+    let deleted: String
+}
+
+/// Seconds as a person says them: 30 s, 5 min, 2 h.
+func span(_ seconds: Int) -> String {
+    if seconds < 60 { return "\(seconds) s" }
+    let (unit, each) = seconds < 3600 ? ("min", 60.0) : ("h", 3600.0)
+    let value = (Double(seconds) / each * 10).rounded() / 10
+    return "\(value == value.rounded() ? String(Int(value)) : String(value)) \(unit)"
 }
 
 /// An agent's claim that a person already authorized what it asks.
@@ -89,8 +309,13 @@ struct Grant: Decodable, Identifiable, Hashable {
     var constraints: JSONValue?
     var limits: JSONValue?
     var guidance: String?
+    var release: GrantRelease?
     let createdAt: Date
     var history: [Change]?
+    /// Only when read on its own: the realms, lowest first, and the
+    /// capabilities this rule covers that land somewhere a release applies.
+    var realms: [String]?
+    var lands: [String]?
 
     struct Change: Decodable, Identifiable, Hashable {
         let id: String
@@ -102,6 +327,7 @@ struct Grant: Decodable, Identifiable, Hashable {
         var effect: Move<String>?
         var guidance: Move<String>?
         var constraints: Move<JSONValue>?
+        var release: Move<GrantRelease>?
     }
 
     struct Move<Value: Decodable & Hashable>: Decodable, Hashable {
@@ -116,9 +342,11 @@ struct GrantChange: Encodable {
     var effect: String?
     var guidance: String?
     var constraints: JSONValue?
+    /// With every field empty, the release is taken away.
+    var release: GrantRelease?
     var rationale: String?
 
-    var isEmpty: Bool { effect == nil && guidance == nil && constraints == nil }
+    var isEmpty: Bool { effect == nil && guidance == nil && constraints == nil && release == nil }
 }
 
 // MARK: History
@@ -153,5 +381,6 @@ struct HistoryPage: Decodable {
         let status: String
         var decidedBy: String?
         let createdAt: Date
+        var release: RequestRelease?
     }
 }

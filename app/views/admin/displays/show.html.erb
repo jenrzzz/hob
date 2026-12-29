@@ -1,0 +1,157 @@
+<% content_for :head do %><%= render "admin/displays/styles" %><% end %>
+<% d = @report; showing = d[:showing]; screen = d[:roles].include?("screen") %>
+<p class="muted"><%= link_to "Displays", admin_displays_path %> · <%= link_to "Boards", admin_display_boards_path %></p>
+<h1><%= d[:name] %> <span class="tag"><%= d[:realm] %></span></h1>
+
+<% unless d[:open] %>
+  <section class="card"><p class="muted"><%= d[:name] %> is a <%= d[:realm] %> display, above your clearance: what is on it is not shown here.</p></section>
+<% end %>
+
+<% if showing %>
+  <section class="card">
+    <div class="card-head">
+      <h2>Showing: <%= showing[:title] %></h2>
+      <span class="muted">
+        <%= showing[:post] ? "a post, instead of the rotation" : showing[:kind] == "board" ? "from the rotation" : showing[:kind] %>,
+        <%= distance_of_time_in_words(showing[:remaining]) %> more
+        <% if d[:next_wake_at] %>· next wake by <%= clock_time(d[:next_wake_at]) %><% end %>
+      </span>
+    </div>
+    <div class="screen" style="aspect-ratio: <%= d[:width] %> / <%= d[:height] %>">
+      <%= image_tag admin_display_frame_path(d[:id], v: showing[:frame]), alt: "#{showing[:title]} is not drawn yet." %>
+    </div>
+    <div class="row">
+      <% if showing[:rotates] && d[:rotation].to_a.size > 1 %>
+        <%= button_to "Next board", admin_display_next_path(d[:id]), form_class: "inline" %>
+      <% end %>
+      <% if showing[:post] %>
+        <%= button_to "Take it down", admin_clear_display_post_path(d[:id], showing[:post]), form_class: "inline" %>
+      <% end %>
+      <% if d[:status] == "active" && screen %>
+        <%= link_to "Open live in a browser", display_live_path(@display.token) %>
+      <% end %>
+      <span class="muted">The screen itself changes at its next wake: it sleeps at most <%= span(d[:max_sleep]) %>.</span>
+    </div>
+  </section>
+<% end %>
+
+<% if d[:open] && screen %>
+  <% candidates = d[:boards].to_a %>
+  <section class="card">
+    <div class="card-head">
+      <h2>Rotation</h2>
+      <span class="muted">the boards it goes round, in order<%= ". Empty, so it shows the clock" if d[:rotation].blank? %></span>
+    </div>
+    <% if d[:rotation].present? %>
+      <div class="table-wrap">
+        <table>
+          <tr><th></th><th>Board</th><th>Each turn</th><th>When</th><th>Put there by</th><th></th></tr>
+          <% d[:rotation].each_with_index do |slot, i| %>
+            <% place = { index: i, board: slot[:board] } %>
+            <tr class="<%= "on" if slot[:on] %>">
+              <td>
+                <% unless slot[:missing] %>
+                  <%= link_to admin_display_board_path(slot[:board]), class: "screen thumb", style: "aspect-ratio: #{d[:width]} / #{d[:height]}" do %>
+                    <%= image_tag admin_display_frame_path(d[:id], board: slot[:board]), alt: "", loading: "lazy" %>
+                  <% end %>
+                <% end %>
+              </td>
+              <td>
+                <%= link_to slot[:board], admin_display_board_path(slot[:board]) %>
+                <% if slot[:missing] %><span class="tag bad">gone, or above <%= d[:realm] %>: skipped</span>
+                <% elsif slot[:on] %><span class="tag">up now</span>
+                <% elsif !slot[:open] %><span class="tag">not now</span><% end %>
+              </td>
+              <td><%= span(slot[:seconds]) %></td>
+              <td class="wrap"><%= window_words(slot[:when]) %><% if slot[:until] %><br><span class="muted">until <%= Time.zone.parse(slot[:until]).in_time_zone(Displays.zone).strftime("%b %-d, %-H:%M") %></span><% end %></td>
+              <td><%= slot[:by] || "a person" %></td>
+              <td class="actions">
+                <%= button_to "↑", admin_display_rotation_path(d[:id]), params: place.merge(op: "up"), form_class: "inline", disabled: i.zero?, "aria-label": "Move #{slot[:board]} up" %>
+                <%= button_to "↓", admin_display_rotation_path(d[:id]), params: place.merge(op: "down"), form_class: "inline", disabled: i == d[:rotation].size - 1, "aria-label": "Move #{slot[:board]} down" %>
+                <%= button_to "Remove", admin_display_rotation_path(d[:id]), params: place.merge(op: "remove"), form_class: "inline", class: "danger" %>
+              </td>
+            </tr>
+            <tr>
+              <td style="border-top: 0"></td>
+              <td colspan="5" style="border-top: 0; padding-top: 0">
+                <details>
+                  <summary>Change when <%= slot[:board] %> is up</summary>
+                  <%= form_with url: admin_display_rotation_path(d[:id]), class: "row" do %>
+                    <%= hidden_field_tag :op, "change", id: nil %><%= hidden_field_tag :index, i, id: nil %><%= hidden_field_tag :board, slot[:board], id: nil %>
+                    <%= render "admin/displays/window", slot: slot %>
+                    <%= submit_tag "Save" %>
+                  <% end %>
+                </details>
+              </td>
+            </tr>
+          <% end %>
+        </table>
+      </div>
+    <% end %>
+
+    <% if candidates.any? %>
+      <h2 style="margin-top: 16px">Add a board</h2>
+      <%= form_with url: admin_display_rotation_path(d[:id]), class: "row" do %>
+        <%= hidden_field_tag :op, "add", id: nil %>
+        <%= select_tag :board, options_for_select(candidates.map { |b| [ "#{b[:name]} · #{b[:kind]}", b[:name] ] }), id: nil, "aria-label": "Board to add" %>
+        <%= render "admin/displays/window", slot: nil %>
+        <%= submit_tag "Add to the rotation" %>
+      <% end %>
+      <p class="muted" style="margin: 6px 0 0">Leave the times and days empty for a board that is always in the rotation. A window whose start is after its end runs overnight.</p>
+
+      <% if d[:status] == "active" %>
+        <h2 style="margin-top: 16px">Show a board now</h2>
+        <%= form_with url: admin_display_show_path(d[:id]), class: "row" do %>
+          <%= select_tag :board, options_for_select(candidates.map { |b| [ "#{b[:name]} · #{b[:kind]}", b[:name] ] }), id: nil, "aria-label": "Board to show" %>
+          <%= select_tag :minutes, options_for_select(Admin::DisplaysController::SHOW_MINUTES.map { |m| [ "for #{span(m * 60)}", m ] }, 10), id: nil, "aria-label": "For how long" %>
+          <%= submit_tag "Show it" %>
+          <span class="muted">instead of the rotation, which comes back after.</span>
+        <% end %>
+      <% end %>
+    <% else %>
+      <p class="muted">No board is at or below <%= d[:realm] %> yet. <%= link_to "Make one", admin_display_boards_path %>.</p>
+    <% end %>
+  </section>
+<% end %>
+
+<% if d[:open] %>
+  <section class="card">
+    <div class="card-head"><h2>Posts</h2><span class="muted">what agents and people have put on it, until each expires</span></div>
+    <% if d[:posts].blank? %>
+      <p class="muted">Nothing is posted.</p>
+    <% else %>
+      <div class="table-wrap">
+        <table>
+          <tr><th>Title</th><th>From</th><th>As</th><th>Until</th><th></th></tr>
+          <% d[:posts].each do |post| %>
+            <tr>
+              <td class="wrap"><%= post[:title] %> <span class="tag"><%= post[:realm] %></span></td>
+              <td><%= post[:author] %></td>
+              <td><%= post[:role] == "reader" ? "a document for the reader" : post[:priority] == "rotate" ? "a slot in the rotation" : "an interrupt" %><%= " (#{post[:content]})" if post[:content] %></td>
+              <td title="<%= post[:until] %>"><%= distance_of_time_in_words_to_now(Time.zone.parse(post[:until])) %> more</td>
+              <td class="actions"><%= button_to "Take down", admin_clear_display_post_path(d[:id], post[:id]), form_class: "inline", class: "danger" %></td>
+            </tr>
+          <% end %>
+        </table>
+      </div>
+    <% end %>
+  </section>
+<% end %>
+
+<section class="card">
+  <div class="card-head"><h2>The device</h2></div>
+  <dl class="facts">
+    <dt>Model</dt><dd><%= d[:model] %> · <%= d[:roles].join(" and ") %> · <%= d[:width] %>×<%= d[:height] %><%= " · #{d[:status]}" unless d[:status] == "active" %></dd>
+    <dt>Owner</dt><dd><%= d[:owner] || "—" %></dd>
+    <dt>Last seen</dt><dd><%= d[:last_seen_at] ? "#{time_ago_in_words(Time.zone.parse(d[:last_seen_at]))} ago" : "never" %></dd>
+    <% if d[:battery_mv] %><dt>Battery</dt><dd><%= number_with_precision(d[:battery_mv] / 1000.0, precision: 2) %> V</dd><% end %>
+    <% if d[:rssi] %><dt>Signal</dt><dd><%= d[:rssi] %> dBm</dd><% end %>
+    <% if d[:firmware] %><dt>Firmware</dt><dd><%= d[:firmware] %></dd><% end %>
+    <dt>Released to by</dt>
+    <dd><% if d[:released_to_by].any? %><%= safe_join(d[:released_to_by].map { |rule| link_to("#{rule[:agent]} · #{rule[:capability]}", admin_grant_path(rule[:grant])) }, ", ") %><% else %><span class="muted">no grant reaches it from above</span><% end %></dd>
+  </dl>
+  <%= form_with url: admin_update_display_path(d[:id]), class: "row" do |f| %>
+    <%= f.text_field :audience, value: d[:audience], placeholder: "who can see it: on the desk, in view on video calls…", maxlength: Displays::MAX_AUDIENCE, style: "flex: 1", "aria-label": "Who can see #{d[:name]}" %>
+    <%= f.submit "Save who can see it" %>
+  <% end %>
+</section>

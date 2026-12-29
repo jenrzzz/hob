@@ -20,6 +20,23 @@
     <h2 style="margin-top: 14px">Guidance</h2>
     <p class="muted">What a reviewer is told when judging this agent's asks for this capability. </p>
     <%= f.text_area :guidance, value: @grant.guidance, rows: 4, style: "width: 100%; margin-bottom: 8px", "aria-label": "Guidance" %>
+    <% if @lands.any? || @grant.release? %>
+      <% release = @grant.release || {} %>
+      <h2 style="margin-top: 14px">Release</h2>
+      <p class="muted">
+        Lets <%= @grant.principal.name %> put something where a realm below the one it asks from will see it, once all of it has been read.
+        <% if @lands.any? %>Applies to <%= safe_join(@lands.map { |name| content_tag(:code, name) }, ", ") %>.<% else %>Nothing this rule covers lands anywhere, so this does nothing.<% end %>
+        Sent down to a realm no lower than the first; a board with no screen yet lands at the second.
+        <code>review</code>: the release reviewer reads it, and asks you when unsure. <code>confirm</code>: you read every one.
+      </p>
+      <div class="row" style="margin-bottom: 8px">
+        <%= select_tag "release[down_to]", options_for_select([ [ "No release", "" ] ] + @realms.map { |r| [ "down to #{r}", r ] }, release["down_to"]), "aria-label": "Release down to" %>
+        <%= select_tag "release[default]", options_for_select([ [ "no default", "" ] ] + @realms.map { |r| [ "boards land at #{r}", r ] }, release["default"]), "aria-label": "Release default" %>
+        <%= select_tag "release[effect]", options_for_select(Sentinel::Release::EFFECTS, release["effect"] || "review"), "aria-label": "Release effect" %>
+      </div>
+      <p class="muted">What it may send down, for the release reviewer. An allowlist: what this does not cover is refused.</p>
+      <%= text_area_tag "release[guidance]", release["guidance"], rows: 3, style: "width: 100%; margin-bottom: 8px", "aria-label": "Release guidance" %>
+    <% end %>
     <div class="row">
       <%= f.text_field :rationale, placeholder: "why (optional)", "aria-label": "Rationale" %>
       <%= f.submit "Save" %>
@@ -43,6 +60,9 @@
             <td>
               <% if h.effect_changed? %>
                 <div>effect: <code class="muted"><%= h.old_effect %></code> → <code><%= h.new_effect %></code></div>
+              <% end %>
+              <% if h.release_changed? %>
+                <div>release: <code class="muted"><%= h.old_release.presence&.to_json || "(none)" %></code> → <code><%= h.new_release.presence&.to_json || "(none)" %></code></div>
               <% end %>
               <% if h.constraints_changed? %>
                 <div>constraints: <code class="muted"><%= h.old_constraints.presence&.to_json || "(none)" %></code> → <code><%= h.new_constraints.presence&.to_json || "(none)" %></code></div>

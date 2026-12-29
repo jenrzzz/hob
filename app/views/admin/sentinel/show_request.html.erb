@@ -27,10 +27,21 @@
     <% if r.rationale.present? %><dt>Rationale</dt><dd><%= r.rationale %></dd><% end %>
     <% if r.decided_at %><dt>Decided</dt><dd title="<%= r.decided_at.utc.iso8601 %>"><%= r.decided_at.strftime("%b %-d %H:%M:%S") %> (<%= distance_of_time_in_words(r.created_at, r.decided_at, include_seconds: true) %> after asking)</dd><% end %>
     <% if (claim = r.authorization_claim) %><dt>Claimed authority</dt><dd>“<%= claim.quote %>” <span class="tag"><%= claim.status %></span></dd><% end %>
+    <% if r.released? %><dt>Release</dt><dd><%= r.release["from"] %> → <%= r.release["to"] %> (<%= r.release["sink"] %>) <span class="tag"><%= r.release["recalled_at"] ? "recalled" : r.release["verdict"] %></span></dd><% end %>
     <% if r.contract_revision %><dt>Contract</dt><dd>revision <%= r.contract_revision %></dd><% end %>
   </dl>
   <% if r.review.present? %>
     <details <%= "open" unless r.pending? %>><summary>Reviewer's notes</summary><pre><%= JSON.pretty_generate(r.review) %></pre></details>
+  <% end %>
+  <% if r.released? %>
+    <details <%= "open" unless r.pending? %>><summary>Release reviewer's notes</summary><pre><%= JSON.pretty_generate(r.release) %></pre></details>
+    <% if Sentinel::Release.recallable?(r) %>
+      <%= form_with url: admin_recall_sentinel_request_path(r), class: "row", style: "margin-top: 10px" do |f| %>
+        <%= f.text_field :rationale, placeholder: "why it should not have gone out (optional)", "aria-label": "Rationale" %>
+        <%= f.submit "Recall", data: { turbo_confirm: "Take down what this put up, and have a person read #{r.principal.name}'s releases from now on?" } %>
+      <% end %>
+      <p class="muted">Recall takes down what this put up, and <%= r.principal.name %>'s releases with <code><%= r.capability.name %></code> then wait for a person.</p>
+    <% end %>
   <% end %>
 </section>
 

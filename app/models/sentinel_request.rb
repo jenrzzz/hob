@@ -6,10 +6,14 @@
 #            completed  approved and done; `result` holds the outcome
 #            failed     approved but execution failed; `error` says why
 #            denied     refused by policy, limit, constraint, realm, reviewer, or a person
+#
+# `realm` is where it was asked from, and the row is kept there. `release`
+# is set when it would land in a lower realm and the agent's grant lets it
+# (Sentinel::Release): the request then runs at `release.to`.
 class SentinelRequest < ApplicationRecord
   STATUSES = %w[pending executing completed failed denied].freeze
   DECISIONS = %w[allow deny escalate].freeze
-  DECIDERS = %w[policy limit constraint realm reviewer claim plugin human].freeze
+  DECIDERS = %w[policy limit constraint realm reviewer release claim plugin human].freeze
 
   belongs_to :principal
   belongs_to :capability
@@ -50,6 +54,15 @@ class SentinelRequest < ApplicationRecord
     %w[completed failed denied].include?(status)
   end
 
+  def released?
+    release.present?
+  end
+
+  # The realm it runs at: where it was released to, or where it was asked from.
+  def acting_realm
+    release&.dig("to").presence || realm
+  end
+
   def mission
     mission_id && Mission.find_by(id: mission_id)
   end
@@ -68,9 +81,10 @@ class SentinelRequest < ApplicationRecord
     self.class.where(principal: principal, capability: capability).where.not(id: id).recent
   end
 
-  def decide!(decision:, decided_by:, rationale:, decider: nil, review: nil)
+  def decide!(decision:, decided_by:, rationale:, decider: nil, review: nil, release: nil)
     attrs = { decision: decision, decided_by: decided_by, rationale: rationale, decider: decider, decided_at: Time.current }
     attrs[:review] = review if review
+    attrs[:release] = release if release
     attrs[:status] = decision == "deny" ? "denied" : "pending"
     update!(attrs)
   end

@@ -170,7 +170,7 @@ class DisplaysTest < ActiveSupport::TestCase
     assert_equal 1, @limner.size
     Displays::Render.ensure!(@desk, "board:#{board.id}", now: 2.minutes.from_now)
     assert_equal 2, @limner.size
-    assert_equal({ "grafana" => { "dashboard" => "fleet", "panel" => 3 } }, @limner.last["source"])
+    assert_equal({ "grafana" => { "dashboard" => "fleet", "panel" => 3, "timezone" => Displays.zone.tzinfo.name } }, @limner.last["source"])
     assert_equal "dither", @limner.last["mode"]
   end
 

@@ -40,6 +40,11 @@ struct GrantsView: View {
             HStack(alignment: .firstTextBaseline) {
                 Text(grant.capability).font(.system(.subheadline, design: .monospaced))
                 Spacer()
+                if let release = grant.release, let downTo = release.downTo, !downTo.isEmpty {
+                    Label(downTo, systemImage: "arrow.down.to.line")
+                        .font(.caption).foregroundStyle(.secondary)
+                        .accessibilityLabel("Releases down to \(downTo)")
+                }
                 EffectBadge(effect: grant.effect)
             }
             if let guidance = grant.guidance, !guidance.isEmpty {

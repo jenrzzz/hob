@@ -51,6 +51,44 @@ module Sentinel
         "widgets" => { "type" => "array", "items" => WIDGET, "minItems" => 1, "maxItems" => Displays::Widgets::MAX_WIDGETS }
       }.freeze
 
+      # Where a post to these displays lands: the lowest of them, which is the
+      # widest audience. nil when one is not a display (the handler says so).
+      def self.display_sink(names, carries: nil, board: nil)
+        names = Array(names).map(&:to_s).uniq
+        displays = Display.where(name: names).to_a
+        return nil if displays.empty? || displays.size != names.size
+
+        lowest = displays.min_by(&:realm_rank)
+        Release::Sink.new(realm: lowest.realm, label: displays.map { |d| "#{d.label}, a #{d.realm} #{d.roles.join(' and ')}" }.join("; "),
+                          audience: displays.map { |d| audience(d) }.uniq.join(" "), unread: carries,
+                          note: board.presence && board_note(board.to_s, lowest.realm))
+      end
+
+      # A request that names a board carries only the name. A board kept at
+      # or below where the request lands is already there for that audience
+      # to see, and what it says is not this request's to answer for. One
+      # kept higher is not put up at all: the handler will not find it.
+      def self.board_note(name, realm)
+        board = DisplayBoard.find_by(name: name)
+        if board && Display.rank(board.realm) <= Display.rank(realm)
+          "The board #{name} is already kept at #{board.realm}, at or below the destination. Its contents are not part of " \
+            "this request and are not going down with it: judge only the fields above."
+        else
+          "No board #{name} is kept at or below #{realm}, so this request will put nothing up."
+        end
+      end
+
+      # Who sees a display: anyone near it, and whatever its owner has said
+      # about where it sits (`hob:display:audience`).
+      def self.audience(display)
+        [ display.screen? ? "Anyone in the room with #{display.label} can read it." : "Whoever picks up #{display.label} can read it.",
+          display.config["audience"].presence ].compact.join(" ")
+      end
+
+      def self.picture?(arguments)
+        arguments["image"].present? || Array(arguments["widgets"]).any? { |w| w.is_a?(Hash) && w["type"] == "image" }
+      end
+
       private
 
       def displays!(names)
@@ -69,7 +107,17 @@ module Sentinel
       end
 
       def board!(name)
-        DisplayBoard.find_by(name: name.to_s) or raise Displays::NotFound, "no board #{name} (display.boards has them)"
+        DisplayBoard.find_by(name: name.to_s) or raise Displays::NotFound, missing_board(name.to_s)
+      end
+
+      # A released request looks for the board below where it was asked
+      # from. One kept higher is there, but not for this: say how to fix it.
+      def missing_board(name)
+        above = request.released? && Clearance.with(request.realm) { DisplayBoard.find_by(name: name) }
+        return "no board #{name} (display.boards has them)" unless above
+
+        "#{name} is kept at #{above.realm}, above #{realm}, where this would put it. " \
+          "#{above.owned_by?(request.principal) ? 'Put it again (display.board.put) and it is made' : 'Its owner can put it again'} at #{realm}"
       end
 
       def board_json(board)

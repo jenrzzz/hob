@@ -236,6 +236,7 @@ struct HeldGrantRow: View {
             EffectBadge(effect: grant.effect)
             if let guidance = grant.guidance, !guidance.isEmpty { Text(guidance).font(.footnote).lineLimit(4) }
             if let bounds = grant.bounds { Text(bounds).font(.footnote.monospaced()).foregroundStyle(.secondary) }
+            if let release = grant.release, !release.isNone { Label(release.summary, systemImage: "arrow.down.to.line").font(.footnote).foregroundStyle(.secondary) }
         }
     }
 }

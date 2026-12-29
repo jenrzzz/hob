@@ -162,6 +162,28 @@ ALTER SEQUENCE public.artifact_remarks_seq_seq OWNED BY public.artifact_remarks.
 
 
 --
+-- Name: artifact_uploads; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.artifact_uploads (
+    id character varying NOT NULL,
+    token_digest character varying NOT NULL,
+    attrs jsonb DEFAULT '{}'::jsonb NOT NULL,
+    principal_id bigint NOT NULL,
+    surface character varying,
+    sentinel_request_id character varying,
+    mission_id character varying,
+    realm character varying NOT NULL,
+    expires_at timestamp(6) without time zone NOT NULL,
+    used_at timestamp(6) without time zone,
+    artifact_id character varying,
+    created_at timestamp(6) without time zone NOT NULL
+);
+
+ALTER TABLE ONLY public.artifact_uploads FORCE ROW LEVEL SECURITY;
+
+
+--
 -- Name: artifact_versions; Type: TABLE; Schema: public; Owner: -
 --
 
@@ -723,11 +745,11 @@ CREATE TABLE public.daybook_entries (
     activity character varying,
     distance double precision,
     edited_at timestamp(6) without time zone,
-    kept boolean DEFAULT false NOT NULL,
     removed_at timestamp(6) without time zone,
     realm character varying NOT NULL,
     created_at timestamp(6) without time zone NOT NULL,
     updated_at timestamp(6) without time zone NOT NULL,
+    kept boolean DEFAULT false NOT NULL,
     details character varying[] DEFAULT '{}'::character varying[] NOT NULL,
     surface character varying
 );
@@ -986,7 +1008,9 @@ CREATE TABLE public.guidance_changes (
     old_constraints jsonb,
     new_constraints jsonb,
     old_effect character varying,
-    new_effect character varying
+    new_effect character varying,
+    old_release jsonb,
+    new_release jsonb
 );
 
 
@@ -2135,7 +2159,8 @@ CREATE TABLE public.sentinel_policies (
     limits jsonb DEFAULT '{}'::jsonb NOT NULL,
     guidance text,
     created_at timestamp(6) without time zone NOT NULL,
-    updated_at timestamp(6) without time zone NOT NULL
+    updated_at timestamp(6) without time zone NOT NULL,
+    release jsonb DEFAULT '{}'::jsonb NOT NULL
 );
 
 
@@ -2184,7 +2209,8 @@ CREATE TABLE public.sentinel_requests (
     executed_at timestamp(6) without time zone,
     created_at timestamp(6) without time zone NOT NULL,
     updated_at timestamp(6) without time zone NOT NULL,
-    contract_revision integer
+    contract_revision integer,
+    release jsonb
 );
 
 ALTER TABLE ONLY public.sentinel_requests FORCE ROW LEVEL SECURITY;
@@ -2842,6 +2868,14 @@ ALTER TABLE ONLY public.ar_internal_metadata
 
 ALTER TABLE ONLY public.artifact_remarks
     ADD CONSTRAINT artifact_remarks_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: artifact_uploads artifact_uploads_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.artifact_uploads
+    ADD CONSTRAINT artifact_uploads_pkey PRIMARY KEY (id);
 
 
 --
@@ -3676,6 +3710,13 @@ CREATE INDEX index_artifact_remarks_on_artifact_id_and_seq ON public.artifact_re
 --
 
 CREATE INDEX index_artifact_remarks_on_parent_id ON public.artifact_remarks USING btree (parent_id);
+
+
+--
+-- Name: index_artifact_uploads_on_token_digest; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX index_artifact_uploads_on_token_digest ON public.artifact_uploads USING btree (token_digest);
 
 
 --
@@ -5610,6 +5651,14 @@ ALTER TABLE ONLY public.guidance_changes
 
 
 --
+-- Name: artifact_uploads fk_rails_48a933e852; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.artifact_uploads
+    ADD CONSTRAINT fk_rails_48a933e852 FOREIGN KEY (principal_id) REFERENCES public.principals(id);
+
+
+--
 -- Name: note_backends fk_rails_4ae409ad45; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -6446,6 +6495,12 @@ ALTER TABLE public.activity_spans ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.artifact_remarks ENABLE ROW LEVEL SECURITY;
 
 --
+-- Name: artifact_uploads; Type: ROW SECURITY; Schema: public; Owner: -
+--
+
+ALTER TABLE public.artifact_uploads ENABLE ROW LEVEL SECURITY;
+
+--
 -- Name: artifact_versions; Type: ROW SECURITY; Schema: public; Owner: -
 --
 
@@ -6749,6 +6804,15 @@ CREATE POLICY realm_visibility ON public.activity_spans USING ((( SELECT realms.
 CREATE POLICY realm_visibility ON public.artifact_remarks USING ((( SELECT realms.rank
    FROM public.realms
   WHERE ((realms.slug)::text = (artifact_remarks.realm)::text)) <= public.app_clearance_rank()));
+
+
+--
+-- Name: artifact_uploads realm_visibility; Type: POLICY; Schema: public; Owner: -
+--
+
+CREATE POLICY realm_visibility ON public.artifact_uploads USING ((( SELECT realms.rank
+   FROM public.realms
+  WHERE ((realms.slug)::text = (artifact_uploads.realm)::text)) <= public.app_clearance_rank()));
 
 
 --
@@ -7355,6 +7419,8 @@ ALTER TABLE public.usage_payloads ENABLE ROW LEVEL SECURITY;
 SET search_path TO "$user", public;
 
 INSERT INTO "schema_migrations" (version) VALUES
+('20261229000002'),
+('20261229000001'),
 ('20261227180001'),
 ('20261227000001'),
 ('20261226000002'),

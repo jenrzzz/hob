@@ -10,7 +10,8 @@
 # new_constraints are set only when the constraints changed, and the
 # guidance columns then still show the text before and after (equal when
 # only the constraints moved). So is a person's change to its effect, in
-# old_effect and new_effect.
+# old_effect and new_effect, and to its release (how far down the agent's
+# words may go, SENTINEL.md "Releases"), in old_release and new_release.
 class GuidanceChange < ApplicationRecord
   SOURCES = %w[petition admin].freeze
   DECIDERS = %w[steward human].freeze
@@ -33,6 +34,10 @@ class GuidanceChange < ApplicationRecord
 
   def effect_changed?
     new_effect.present?
+  end
+
+  def release_changed?
+    !new_release.nil?
   end
 
   def constraints_changed?

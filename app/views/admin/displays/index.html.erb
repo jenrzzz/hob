@@ -1,0 +1,45 @@
+<% content_for :head do %><%= render "admin/displays/styles" %><% end %>
+<h1>Displays</h1>
+<p class="muted">
+  The e-ink screens and readers hob serves. A display's realm is the most private thing that may appear on it.
+  Open one to see what it shows and change its rotation; <%= link_to "boards", admin_display_boards_path %> are what there is to show.
+  <strong>Who can see it</strong> is what the release reviewer is told when an agent asks, from a higher realm, to put something on it
+  (<%= link_to "grants", admin_grants_path %> with a release): say where it sits and who walks past.
+</p>
+
+<% if @displays.empty? %>
+  <section class="card"><p class="muted">No displays.</p></section>
+<% end %>
+<% @displays.each do |display| %>
+  <section class="card">
+    <div class="card-head">
+      <h2><%= link_to display[:name], admin_display_path(display[:id]) %></h2>
+      <span class="tag"><%= display[:realm] %></span>
+      <span class="muted"><%= display[:model] %> · <%= display[:roles].join(" and ") %><%= " · pending" if display[:status] == "pending" %></span>
+    </div>
+    <div class="screen-row">
+      <% if (showing = display[:showing]) %>
+        <%= link_to admin_display_path(display[:id]), class: "screen small", style: "aspect-ratio: #{display[:width]} / #{display[:height]}", title: "What #{display[:name]} shows" do %>
+          <%= image_tag admin_display_frame_path(display[:id], v: showing[:frame]), alt: "#{display[:name]}: #{showing[:title]}", loading: "lazy" %>
+        <% end %>
+      <% end %>
+      <div style="flex: 1; min-width: 240px">
+        <dl class="facts">
+          <% if showing %>
+            <dt>Showing</dt><dd><%= showing[:title] %> <span class="muted">· <%= showing[:post] ? "a post" : showing[:kind] %>, <%= distance_of_time_in_words(showing[:remaining]) %> more</span></dd>
+          <% elsif !display[:open] %>
+            <dt>Showing</dt><dd class="muted">above your clearance</dd>
+          <% end %>
+          <dt>Last seen</dt><dd><%= display[:last_seen_at] ? "#{time_ago_in_words(Time.zone.parse(display[:last_seen_at]))} ago" : "never" %></dd>
+          <dt>Owner</dt><dd><%= display[:owner] || "—" %></dd>
+          <dt>Released to by</dt>
+          <dd><% if display[:released_to_by].any? %><%= safe_join(display[:released_to_by].map { |rule| link_to("#{rule[:agent]} · #{rule[:capability]}", admin_grant_path(rule[:grant])) }, ", ") %><% else %><span class="muted">no grant reaches it from above</span><% end %></dd>
+        </dl>
+        <%= form_with url: admin_update_display_path(display[:id]), class: "row" do |f| %>
+          <%= f.text_field :audience, value: display[:audience], placeholder: "who can see it: on the desk, in view on video calls…", maxlength: Displays::MAX_AUDIENCE, style: "flex: 1", "aria-label": "Who can see #{display[:name]}" %>
+          <%= f.submit "Save" %>
+        <% end %>
+      </div>
+    </div>
+  </section>
+<% end %>

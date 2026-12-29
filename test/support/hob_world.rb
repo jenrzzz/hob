@@ -63,7 +63,7 @@ module HobWorld
   end
 
   def native_capabilities!
-    %w[sentinel-reviewer sentinel-steward].each do |role|
+    %w[sentinel-reviewer sentinel-steward sentinel-releaser].each do |role|
       ModelRole.find_or_create_by!(role: role) { |mr| mr.chain = [ { "provider" => "anthropic", "model" => "claude-sonnet-5" } ] }
     end
     Sentinel::Native.sync!

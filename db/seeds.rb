@@ -77,6 +77,12 @@ replays = { "type" => "adaptive", "block_binding" => { "prefix_mismatch_behavior
     { "provider" => "anthropic", "model" => "claude-sonnet-5-6", "params" => { "max_tokens" => 4096, "output_config" => { "effort" => "medium" } } },
     { "provider" => "anthropic", "model" => "claude-haiku-4-5-20251001", "params" => { "max_tokens" => 1024 } }
   ],
+  # SENTINEL.md, "Releases": reads what an agent would send down to a lower
+  # realm. The one reader on the way out, so not a small model.
+  "sentinel-releaser" => [
+    { "provider" => "anthropic", "model" => "claude-opus-5-6", "params" => { "max_tokens" => 4096, "output_config" => { "effort" => "medium" } } },
+    { "provider" => "anthropic", "model" => "claude-sonnet-5-6", "params" => { "max_tokens" => 4096, "output_config" => { "effort" => "medium" } } }
+  ],
   # SENTINEL.md: decides petitions for capabilities and drafts specs for the
   # forge; rare, so the strongest model is affordable.
   "sentinel-steward" => [

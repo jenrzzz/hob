@@ -180,7 +180,7 @@ replaces the last.
 **Inbox** is what waits on you, then what was settled lately. **Overview** is
 the admin home page: the ward, model usage, missions, schedules, agents, open
 loops, your situation and the board (`GET /v1/dashboard`, `Dashboard`).
-**Ward** is the findings, and **More** the rest: grants, history, people,
+**Ward** is the findings, and **More** the rest: grants, displays, history, people,
 records, keys, usage, the forge, shortcuts, settings. A
 notification opens its item in the tab it belongs to.
 
@@ -197,6 +197,26 @@ A petition's grant can be given its own guidance and constraints, or none of
 the proposed ones. **Grants** lists what every agent holds; each can be
 edited, and shows every change made to it. **History** is
 everything ever asked, filtered by hob and loaded as you scroll.
+
+**Releases** (SENTINEL.md): a grant's screen has a Release section where its
+rule covers something that lands somewhere: how far down the agent may send
+things, where a board lands, who reads them (the reviewer or you), and what
+it may send. A request that would go down a realm says so above its
+arguments, held or done; one that went out has **Recall**, which takes down
+what it put up and has you read that grant's releases from then on.
+History filters to releases.
+
+**Displays**, under More, lists the screens and readers with what each is
+showing, as a picture. A display's own screen has that picture larger,
+**Next board**, and its rotation: tap a slot to change how long it is up
+and in which window of the week, swipe to remove it or show it now, Edit to
+reorder. Below are the boards it could show (open one to see it as that
+screen draws it, add it to the rotation, or show it for a while), the posts
+on it (swipe to take one down), the grants that can release onto it, and
+who can see it, which you can edit: the release reviewer is told. What
+changes goes up at the display's next wake. **Boards** lists every board;
+making and editing one is on hob's admin page (DISPLAY.md, *People: admin
+and API*).
 
 ## Apple Health
 

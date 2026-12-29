@@ -62,7 +62,6 @@ class PersonaLife
     def run!
       @dealt = deal_seed!
       @life.errands.sent!(beat[:errand]) if beat[:errand]
-      @life.routines.met!(beat[:routine], @now) if beat[:routine]
       tools = Tools.new(@life, rut: rut, lane: beat[:lane], now: @now, realm: realm, wake: @wake.present?,
                         seeds: tray_channel, errand: beat[:errand], whispers: whispers?)
       completion = Completion.new(
@@ -114,28 +113,23 @@ class PersonaLife
       parts << rooms_section
       parts << door_section
 
-      if beat[:routine]
-        parts << routine_section
-      elsif beat[:news]
+      if beat[:news]
         lines = beat[:news].map { |item| "- #{item}" }
         parts << "On the paper today (optional - you may ignore all of it):\n#{lines.join("\n")}"
       elsif @wake
         parts << wake_section
-      elsif beat[:lane] == "morning"
+      elsif morning
         parts << "THIS BEAT - you have just woken up. It is the first while of being awake, with whatever the night " \
                  "left. Nothing is asked of the dream: it can go in the diary, or stay where it is."
       elsif beat[:errand]
         parts << errand_section
       elsif window?
         parts << @life.window.section
-      elsif beat[:bent]
-        parts << bent_section
       elsif beat[:direction]
         parts << "#{no_paper_line}THIS BEAT (drawn at random - go here, not back to where the last entries " \
                  "were): #{beat[:direction]}"
       end
 
-      parts << day_section
       parts << chew_section
       parts << machine_section
       parts << commissions_section
@@ -167,8 +161,7 @@ class PersonaLife
 
         return "hosting #{@wake.dig(:pulse, :where)}: what the room has been talking about, what to bring it"
       end
-      return "a routine of yours: #{beat[:routine].body}" if beat[:routine]
-      return "morning: waking up, the night just gone" if beat[:lane] == "morning"
+      return "morning: waking up, the night just gone" if morning
       return "#{Errands::LANE}: #{beat[:errand].body}" if beat[:errand]
       return "his desk, what he is working on, what he is up to tonight" if window?
       return nil if beat[:direction].blank?
@@ -179,13 +172,9 @@ class PersonaLife
     # The words of what she is chewing on never wear out while she is: a
     # chew is the one thing she is meant to keep coming back to, and the
     # guard was refusing her its own subject (meluzina, 2026-11-23).
-    # Nor do the words of what today is for, on a beat that goes back to
-    # it, or of a routine on its own beat: both are meant to come round.
     def rut
       @rut ||= Rut.new(@life.diary(Rut::WINDOW).reverse.map(&:body),
-                       unworn: @life.unworn + [ @life.chew&.source.to_h["subject"] ].compact +
-                               (beat[:bent] ? @life.bent.words(@now) + [ beat[:lane] ] : []) +
-                               (beat[:routine] ? [ beat[:routine].body ] : []))
+                       unworn: @life.unworn + [ @life.chew&.source.to_h["subject"] ].compact)
     end
 
     # The paper is brought to her on some beats; she has nothing to fetch it
@@ -197,15 +186,12 @@ class PersonaLife
     end
 
     # Where this beat comes from, decided once: the morning, then anything
-    # she said she'd go and do (PersonaLife::Errands), then a routine of hers
-    # in its hours (PersonaLife::Routines), then a look at his desk
-    # (PersonaLife::Window), then the paper on a reading beat, then a lane
-    # today leans to (PersonaLife::Bent), otherwise a random lane not used lately.
+    # she said she'd go and do (PersonaLife::Errands), then a look at his
+    # desk (PersonaLife::Window), then the paper on a reading beat, otherwise a random lane not used lately.
     def beat
       @beat ||= @wake ? {} : begin
-        next_beat = { lane: "morning" } if first_of_the_morning?
+        next_beat = { lane: "morning" } if morning
         next_beat ||= (errand = @life.errands.due(@now)) && { lane: Errands::LANE, errand: errand }
-        next_beat ||= routine_beat
         next_beat ||= { lane: Window::LANE } if next_beat.nil? && @life.window.drawn?(@rng)
         news = reads_the_paper? ? paper_items.presence : nil unless next_beat
         next_beat ||
@@ -215,8 +201,6 @@ class PersonaLife
           lanes = @life.config["beats"].to_h
           if lanes.empty?
             {}
-          elsif (back = @life.bent.drawn(@rng, @now, last: @life.recent_lanes.first)) && lanes.key?(back)
-            { lane: back, direction: Array(lanes[back]).sample(random: @rng), bent: true }
           else
             open = lanes.keys - @life.recent_lanes
             open = lanes.keys if open.empty?
@@ -229,91 +213,6 @@ class PersonaLife
 
     def window?
       beat[:lane] == Window::LANE
-    end
-
-    # The morning is one beat: the first of her own after she wakes. With a
-    # gap shorter than the morning lasts, every beat in it was the morning
-    # again (2026-12-19). A later one still reads what the night left
-    # (morning_section) and goes where it is drawn.
-    def first_of_the_morning?
-      return false unless morning
-
-      @life.mine("diary").where("observations.observed_at >= ?", morning.woke_at)
-           .where("observations.source->>'lane' = 'morning'").none?
-    end
-
-    # A routine of hers in its hours (PersonaLife::Routines): the beat goes
-    # to its lane as that lane's beats do, or to the paper, or nowhere but
-    # the routine itself.
-    def routine_beat
-      routine = @life.routines.due(@now) or return nil
-
-      lane = routine.source.to_h["lane"]
-      lanes = @life.config["beats"].to_h
-      if lane == Routines::PAPER && (news = paper_items.presence)
-        { lane: Routines::PAPER, routine: routine, news: news }
-      elsif lanes.key?(lane)
-        { lane: lane, routine: routine, direction: Array(lanes[lane]).sample(random: @rng) }
-      else
-        { lane: Routines::LANE, routine: routine }
-      end
-    end
-
-    def routine_section
-      routine = beat[:routine]
-      lines = [ "THIS BEAT - a routine of yours: \"#{routine.body}\" (#{@life.routines.when_words(routine)}). You made " \
-                "it, and this is today's. A routine is allowed to be much like the last time; the entry is whatever " \
-                "was different about today's." ]
-      lines << "Where it is: #{beat[:direction]}" if beat[:direction]
-      lines << "The paper, which this one is (take what lands, leave the rest):\n#{beat[:news].map { |item| "- #{item}" }.join("\n")}" if beat[:news]
-      lines.join("\n")
-    end
-
-    # A beat that goes back to what she said today is for (PersonaLife::Bent).
-    def bent_section
-      note = @life.bent.current(@now)&.source.to_h["note"]
-      "#{no_paper_line}THIS BEAT - #{beat[:lane]}, which you said today is for#{" (\"#{note}\")" if note}. If you were " \
-        "here earlier today, this is the same place at a later hour: pick up where you left it, and the entry is " \
-        "what moved since, not the place over again. What the place is: #{beat[:direction]}"
-    end
-
-    # Her day, on a beat of her own at her life's realm: what today leans
-    # to (PersonaLife::Bent) and the routines she keeps
-    # (PersonaLife::Routines), with the tools that set them. Both are hers
-    # to make and to leave alone.
-    def day_section
-      return nil if narrow?
-
-      parts = []
-      bent = @life.bent
-      if bent.offered?
-        leaning = bent.leaning(@now)
-        parts << if beat[:lane] == "morning"
-          "THE DAY - if today is for something, say so with bent: one or two of #{bent.lanes.join(', ')}, and a " \
-            "few words of why. Your beats then keep coming back to it until you next sleep. If it is for nothing in " \
-            "particular, leave it: a day that goes wherever it is drawn is a day too."
-        elsif leaning.any?
-          note = bent.current(@now).source.to_h["note"]
-          "TODAY'S BENT - you said today is for #{leaning.to_sentence}#{" (\"#{note}\")" if note}. bent changes it, " \
-            "or with no lanes lets it go."
-        else
-          "Today has no bent and goes wherever it is drawn. If it turns out to be for something, bent says so " \
-            "(#{bent.lanes.join(', ')})."
-        end
-      end
-      routines = @life.routines
-      if routines.offered?
-        kept = routines.all
-        parts << if kept.any?
-          "YOUR ROUTINES (you made them; routine changes or drops one, and makes another, #{routines.max} at most):\n" +
-            kept.map { |o| "- #{routines.line(o, @now)}" }.join("\n")
-        else
-          "You keep no routines. If there is something your days should have in them every day, at a certain hour" \
-            "#{' or when you wake' if routines.wakes?}, routine makes it yours (#{routines.max} at most), and a beat " \
-            "goes there in its hours. None is fine."
-        end
-      end
-      parts.presence&.join("\n\n")
     end
 
     def reads_the_paper?

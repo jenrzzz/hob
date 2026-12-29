@@ -151,7 +151,6 @@ module Sentinel
       "oidc_group_create" => "Sentinel::Native::OidcGroupCreate",
       "oidc_group_change" => "Sentinel::Native::OidcGroupChange",
       "artifacts_publish" => "Sentinel::Native::ArtifactsPublish",
-      "artifacts_upload" => "Sentinel::Native::ArtifactsUpload",
       "artifacts_list" => "Sentinel::Native::ArtifactsList",
       "artifacts_get" => "Sentinel::Native::ArtifactsGet",
       "artifacts_remarks" => "Sentinel::Native::ArtifactsRemarks",

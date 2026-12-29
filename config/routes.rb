@@ -217,8 +217,6 @@ Rails.application.routes.draw do
     get "artifacts/:id", to: "artifacts#show"
     post "artifacts/:id/versions", to: "artifacts#create"
     get "artifacts/:id/remarks", to: "artifacts#remarks"
-    # Where artifacts.upload sends a file: the token is the whole of the secret.
-    match "artifact_uploads/:token", to: "artifact_uploads#create", via: %i[post put]
     # What the household counts (METRICS.md), for a person's app to define and report.
     get "metrics", to: "metrics#index"
     post "metrics", to: "metrics#create"

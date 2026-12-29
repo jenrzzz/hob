@@ -22,21 +22,16 @@ your side of that.
 - **A web page is one self-contained file.** It is shown in a sandbox that
   loads nothing from the network: inline the styles, the scripts, the fonts
   and the images. A page that pulls a library from a CDN will be blank.
-- **A file does not go through `artifacts_publish`**: a picture, a large
-  dataset, a page with images inlined. That would pass every byte through
-  you. Ask `artifacts_upload` instead, with the `title`, the `filename`, and
-  whatever else you would give a publish (or `artifact` for the next
-  version). It answers with an address that takes the file once, within 15
-  minutes, with no key:
+- **A picture or a large dataset does not go through `artifacts_publish`**:
+  that would pass every byte through you. Upload the file itself:
 
   ```sh
-  curl -sS -X POST -H "Content-Type: application/octet-stream" \
-    --data-binary @chart.png "<upload.url>"
+  curl -sS -H "Authorization: Bearer $KEY" -H "Content-Type: application/octet-stream" \
+    --data-binary @chart.png "$HOB_URL/v1/artifacts?title=Chart&filename=chart.png"
   ```
 
-  The answer is the publish's: give the person the artifact's `url`. If hob
-  turns the file down (the bytes are not what the filename says), fix it and
-  send again to the same address.
+  and `.../v1/artifacts/<id>/versions?note=...` for the next version. The key
+  is the person's; if you do not have it in the environment, ask.
 
 ## Acting on a review
 

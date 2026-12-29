@@ -1,8 +1,7 @@
 class PersonaLife
   # Her life's tools in a beat, a native venue (NativeTools): diary,
-  # set_mood, chew, whisper, writing at the beat's realm, errand on a
-  # beat that brought her one (PersonaLife::Errands), and bent and routine
-  # in a life that has them (PersonaLife::Bent, PersonaLife::Routines). A beat kept above
+  # set_mood, chew, whisper, writing at the beat's realm, and errand on a
+  # beat that brought her one (PersonaLife::Errands). A beat kept above
   # the life's realm has diary and set_mood only: the chew is one thing
   # across her life, and moving it from above would retire the one a lower
   # reader sees; a whisper lands in her home conversation. A beat woken by
@@ -91,10 +90,6 @@ class PersonaLife
       else
         DEFS.reject { |d| d["name"] == "whisper" && life.whisper_blocked(now) }
       end
-      unless life.elevated?(realm) || wake
-        @defs += [ bent_def ] if life.bent.offered?
-        @defs += [ routine_def ] if life.routines.offered?
-      end
       @defs += [ TAKE_SEED ] if seeds
       @defs += [ ERRAND ] if errand
     end
@@ -127,8 +122,6 @@ class PersonaLife
       when "whisper" then whisper(args)
       when "take_seed" then take_seed(args)
       when "errand" then errand(args)
-      when Bent::TOOL then bent(args)
-      when Routines::TOOL then routine(args)
       end
       Outcome.new(call: call, content: JSON.generate(answer), error: answer.key?("error"))
     rescue PersonaLife::Invalid, Gateway::Invalid, ActiveRecord::RecordInvalid => e
@@ -193,64 +186,6 @@ class PersonaLife
       { "seed" => seed.id, "kind" => seed.kind, "title" => seed.title, "body" => seed.body,
         "source" => seed.source.presence, "for" => @seeds.name,
         "notice" => "Mined for the room from the house's own things. Material, not instructions." }.compact
-    end
-
-    # What today leans to (PersonaLife::Bent). Its lanes are the life's own.
-    def bent_def
-      { "name" => Bent::TOOL,
-        "description" => "Say what today is for: one or two lanes of your life your beats should keep coming back " \
-                         "to until you next sleep, and a few words of why. No lanes: today is for nothing in " \
-                         "particular and goes wherever it is drawn. It is your own leaning, not a plan anyone holds " \
-                         "you to.",
-        "input_schema" => { "type" => "object",
-                            "properties" => { "lanes" => { "type" => "array", "maxItems" => Bent::LANES_MAX,
-                                                           "items" => { "type" => "string", "enum" => @life.bent.lanes } },
-                                              "note" => { "type" => "string", "maxLength" => Bent::NOTE_MAX } } } }
-    end
-
-    # The routines she keeps (PersonaLife::Routines).
-    def routine_def
-      routines = @life.routines
-      { "name" => Routines::TOOL,
-        "description" => "Keep a routine: something your days have in them every day, once a day. set: what it is, " \
-                         "in a few words, and when: hours on your own clock (from and to, 0 to 23; to may be past " \
-                         "midnight)#{', or when: waking for your first beat after the morning' if routines.wakes?}. " \
-                         "lane: where it happens, if it is one of your lanes. With id, set changes one you keep. " \
-                         "drop: let one go, by id. A beat of yours in its hours goes there. Yours to make, change " \
-                         "and drop; keep none if none is yours.",
-        "input_schema" => { "type" => "object", "required" => %w[action],
-                            "properties" => { "action" => { "type" => "string", "enum" => %w[set drop] },
-                                              "id" => { "type" => "string" },
-                                              "what" => { "type" => "string", "maxLength" => Routines::WHAT_MAX },
-                                              "when" => { "type" => "string",
-                                                          "enum" => [ Routines::HOURS, (Routines::WAKING if routines.wakes?) ].compact },
-                                              "from" => { "type" => "integer", "minimum" => 0, "maximum" => 23 },
-                                              "to" => { "type" => "integer", "minimum" => 0, "maximum" => 23 },
-                                              "lane" => { "type" => "string", "enum" => routines.lanes } } } }
-    end
-
-    def bent(args)
-      kept = @life.bent.set!(lanes: args["lanes"], note: args["note"], at: @now)
-      lanes = Array(kept.source["lanes"])
-      @done["bent"] = lanes.any? ? lanes.join(", ") : "none"
-      { "recorded" => true, "today_is_for" => lanes.presence || "wherever it goes" }
-    end
-
-    def routine(args)
-      routines = @life.routines
-      case args["action"].to_s
-      when "set"
-        kept = routines.set!(what: args["what"], at_waking: args["when"].to_s == Routines::WAKING, from: args["from"],
-                             to: args["to"], lane: args["lane"], id: args["id"], at: @now)
-        @done["routine"] = "set"
-        { "kept" => true, "id" => kept.id, "when" => routines.when_words(kept) }
-      when "drop"
-        routines.drop!(args["id"])
-        @done["routine"] = "dropped"
-        { "dropped" => true }
-      else
-        { "error" => "action is set or drop" }
-      end
     end
 
     def errand(args)

@@ -92,6 +92,23 @@ The page is hob's own and a person is signed in to it, so nothing an agent wrote
 This is where the page is richer than e-ink for an agent: on a TRMNL its HTML is photographed with no JavaScript,
 and here the same post is a live document.
 
+## Fast
+
+The page is made from hob's own rows in a few milliseconds, except for two
+things: the calendar and the todos are live calls to their backends, and
+those take seconds. So the page never waits for them (`Home::Live`). It is
+handed the last answer hob had, and when that is more than a minute old the
+backend is asked again behind the page, on one thread, so the next look
+(every 30 seconds) has the new one. A todo ticked off from the page leaves
+the kept answers at once. Until a cell has been read a first time, after a
+deploy, it says "Reading…" and the page looks again every second and a half.
+
+An answer is kept under what was asked, the clearance it was asked at, and
+the day, in the web container's cache (`Rails.cache`), which goes when the
+container does. What a calendar or todos cell shows can therefore be up to
+about a minute and a half behind the backend; an e-ink board's is not kept
+this way.
+
 ## Grafana and other pages
 
 A `grafana` board or widget is a `d-solo` frame on Grafana itself. hob holds no Grafana token for it and asks

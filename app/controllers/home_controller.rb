@@ -58,6 +58,7 @@ class HomeController < Admin::BaseController
 
   def complete_todo
     Todos.complete(params.expect(:id))
+    Home::Live.completed(params[:id])
     render json: { ok: true }
   rescue Todos::Error, ActionController::ParameterMissing => e
     render json: { ok: false, message: e.message }, status: :unprocessable_content

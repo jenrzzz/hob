@@ -7,6 +7,8 @@ Rails.application.configure do
   # The steward decides a petition in the request, not in StewardJob, so a
   # test reads the decision off what Sentinel.petition! returns.
   config.x.steward_inline = true
+  # A home's calendar and todos are read as the page is made, not behind it (Home::Live).
+  config.x.home_inline = true
 
   # Settings specified here will take precedence over those in config/application.rb.
 

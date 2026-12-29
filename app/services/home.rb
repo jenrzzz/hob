@@ -114,7 +114,8 @@ module Home
   def cell(widget, now, columns)
     type = widget["type"]
     data = case type
-    when "calendar", "todos", "clock" then Displays::Widgets.data(widget, now)
+    when "calendar", "todos" then Live.read(widget, now)
+    when "clock" then Displays::Widgets.data(widget, now)
     when "waiting" then waiting
     when "agents" then { posts: BoardPost.includes(:sender_agent).order(created_at: :desc).limit(AGENT_POSTS).to_a }
     when "text" then { html: scrub(markdown(widget["markdown"])) }

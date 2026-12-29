@@ -5,7 +5,13 @@
     <% label = bare ? nil : (w["title"].presence || { "stat" => w["label"], "calendar" => "Calendar", "todos" => (w["flagged"] ? "Flagged" : "Due soon"), "waiting" => "Waiting on you", "agents" => "The agents' board" }[c[:type]]) %>
     <div class="widget <%= c[:type] %>" style="--span: <%= c[:span] %>">
       <% if label %><h3><%= label %></h3><% end %>
-      <%= render "home/widgets/#{c[:type]}", w: w, c: c, data: c[:data], display: display %>
+      <% if c[:data] && c[:data][:pending] %>
+        <p class="empty-note" data-pending>Reading…</p>
+      <% elsif c[:data] && c[:data][:failed] %>
+        <p class="empty-note">This could not be read just now.</p>
+      <% else %>
+        <%= render "home/widgets/#{c[:type]}", w: w, c: c, data: c[:data], display: display %>
+      <% end %>
     </div>
   <% end %>
 </div>

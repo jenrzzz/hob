@@ -84,8 +84,18 @@
         document.body.classList.remove("stale");
         tick();
       });
-    }).catch(function () { document.body.classList.add("stale"); }).then(function () { asking = false; });
+    }).catch(function () { document.body.classList.add("stale"); }).then(function () { asking = false; soon(); });
   }
+  // A cell still being read for the first time (Home::Live) is looked at
+  // again shortly rather than at the next poll.
+  var looks = 0, waiting = null;
+  function soon() {
+    if (!grid.querySelector("[data-pending]")) { looks = 0; return; }
+    if (waiting || looks >= 10) return;
+    looks += 1;
+    waiting = setTimeout(function () { waiting = null; refresh(); }, 1500);
+  }
+  soon();
   setInterval(function () { if (!document.hidden) refresh(); }, Number(grid.dataset.poll) * 1000);
   document.addEventListener("visibilitychange", function () { if (!document.hidden) refresh(); });
 

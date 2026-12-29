@@ -144,6 +144,21 @@ class PersonaLivesControllerTest < ActionDispatch::IntegrationTest
     assert_equal 4, @mel.reload.life.dig("window", "odds")
   end
 
+  test "a push carries her bent and her routines, and one that doesn't read is refused" do
+    push = ->(life) do
+      patch "/v1/personas/mel", headers: auth, as: :json,
+                                params: { life: { instruction: "beats", realm: "personal", beats: { book: [ "The book." ], cats: [ "A crime." ] } }.merge(life) }
+    end
+    push.call({ bent: { lanes: %w[book], share: 0.6 }, routines: { max: 4 } })
+    assert_response :success
+    assert_equal({ "lanes" => %w[book], "share" => 0.6 }, @mel.reload.life["bent"])
+    assert_equal({ "max" => 4 }, @mel.life["routines"])
+
+    push.call({ bent: { lanes: %w[attic] } })
+    assert_response :unprocessable_entity
+    assert_equal %w[book], @mel.reload.life.dig("bent", "lanes")
+  end
+
   test "a push sets where her folded rooms are kept word for word, and refuses a name that is not one" do
     fold = { instruction: "THE FOLD.", about: "principal:tester", quiet_hours: 6, log: "mel-rooms" }
     patch "/v1/personas/mel", params: { life: { instruction: "beats", realm: "personal", fold: fold } }, headers: auth, as: :json
@@ -155,5 +170,4 @@ class PersonaLivesControllerTest < ActionDispatch::IntegrationTest
     assert_response :unprocessable_entity
     assert_equal "mel-rooms", @mel.reload.life.dig("fold", "log")
   end
-
 end

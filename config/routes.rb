@@ -12,6 +12,8 @@ Rails.application.routes.draw do
   post "logout", to: "sessions#destroy"
   # The household's page in a browser (HOME.md): a browser display, for a
   # signed-in person. `key` is post:<id> or board:<name>.
+  # On the home's own host (HOB_HOME_URL), the front door is the home.
+  root to: redirect("/home"), constraints: ->(request) { SignIn.home_host?(request.host) }
   get "home", to: "home#index", as: :homes
   get "home/:name", to: "home#show", as: :home, constraints: { name: /[a-z0-9]+(?:[_-][a-z0-9]+)*/ }
   scope "home/:name", constraints: { name: /[a-z0-9]+(?:[_-][a-z0-9]+)*/ }, as: :home do

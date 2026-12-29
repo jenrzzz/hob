@@ -33,7 +33,7 @@ class SessionsController < ActionController::Base
     session[:oidc_subject] = person.oidc_subject if auth.provider.to_s == "oidc"
     session[:signed_in_at] = Time.current.to_i
     # Back to where sign-in interrupted: a path on this host, nothing else.
-    redirect_to return_to.match?(%r{\A/(?![/\\])}) ? return_to : admin_root_path
+    redirect_to return_to.match?(%r{\A/(?![/\\])}) ? return_to : (SignIn.home_host?(request.host) ? homes_path : admin_root_path)
   end
 
   def failure

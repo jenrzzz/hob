@@ -1,7 +1,7 @@
 namespace :hob do
   namespace :home do
     home_person = ->(name) { Principal.find_by(name: name.to_s, kind: "human") or abort "no person #{name.inspect}" }
-    home_base = -> { ENV["HOB_HOME_URL"].presence&.chomp("/") || ENV["HOB_CLIENT_URL"].presence&.chomp("/") || "http://localhost:3400" }
+    home_base = -> { SignIn.home_base || SignIn.base }
 
     desc "List the homes (browser displays, HOME.md): bin/rails hob:home:list"
     task list: :environment do

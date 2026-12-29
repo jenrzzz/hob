@@ -108,7 +108,7 @@ A frame takes `height` (pixels) from its board's config.
 |---|---|
 | `HOB_GRAFANA_URL` | where Grafana is, as a browser reaches it (`https://grafana.q3e.dev`); unset, a Grafana panel says so |
 | `HOB_HOME_FRAMES` | other hosts a `url` board may frame, separated by commas (`curator.amber.place`); https only |
-| `HOB_HOME_URL` | what `hob:home:list` prints addresses under (default `HOB_CLIENT_URL`) |
+| `HOB_HOME_URL` | the home's own address, when it has one (`https://home.q3e.dev`). On that host `/` goes to `/home`, and a sign-in begun there comes back there (`SignIn`): a session's cookie belongs to one host. The OIDC client must list `<HOB_HOME_URL>/auth/oidc/callback` as a callback |
 
 ## People
 

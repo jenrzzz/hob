@@ -76,6 +76,7 @@ module V1
           entry[:effect] = { old: change.old_effect, new: change.new_effect } if change.effect_changed?
           entry[:guidance] = { old: change.old_guidance, new: change.new_guidance } if change.guidance_changed?
           entry[:constraints] = { old: change.old_constraints, new: change.new_constraints } if change.constraints_changed?
+          entry[:release] = { old: change.old_release, new: change.new_release } if change.release_changed?
           entry
         end
         serialize(rule).merge(history: history)
@@ -83,7 +84,7 @@ module V1
 
       def serialize(rule)
         { id: rule.id, agent: rule.principal&.name, capability: rule.capability, effect: rule.effect,
-          constraints: rule.constraints, limits: rule.limits, guidance: rule.guidance, created_at: rule.created_at, updated_at: rule.updated_at }
+          constraints: rule.constraints, limits: rule.limits, guidance: rule.guidance, release: rule.release.presence, created_at: rule.created_at, updated_at: rule.updated_at }
       end
     end
   end

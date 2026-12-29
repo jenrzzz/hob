@@ -29,9 +29,13 @@ module Sentinel
         }
       }.freeze
 
+      def self.sink(request)
+        display_sink([ request.arguments["display"] ])
+      end
+
       def call
         display = display!(arguments["display"])
-        slot = Displays.add_slot!(display, board!(arguments["board"]), by: request.principal, clearance: request.realm,
+        slot = Displays.add_slot!(display, board!(arguments["board"]), by: request.principal, clearance: realm,
                                   seconds: arguments["seconds"], window: arguments["when"], ends: arguments["until"])
         { "display" => display.name, "slot" => slot, "rotation" => display.reload.rotation }
       end

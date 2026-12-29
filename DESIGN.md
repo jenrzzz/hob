@@ -124,7 +124,7 @@ Every assembled prompt is snapshotted (hash-referenced) so any reply can answer 
 
 Background jobs distill conversations into observations. Extracted observations inherit the **realm of the conversation's clearance** (taint), even when the content looks mundane — a shellfish allergy mentioned to the kat companion lands in `intimate`.
 
-The corrective is the **promotion queue**: the extractor flags observations that look mundane ("this appears to be a dietary fact — promote to `household`?") and a human approves with one tap. Declassification is always a human act; nothing auto-promotes, nothing auto-demotes. A weekly "here's what I learned, where should it live?" review doubles as memory-quality curation.
+The corrective is the **promotion queue**: the extractor flags observations that look mundane ("this appears to be a dietary fact — promote to `household`?") and a human approves with one tap. Declassification is always a human act; nothing auto-promotes, nothing auto-demotes. (What is kept never moves down. New words may be written down, when a person has given an agent's grant a release and the sentinel has read them first: SENTINEL.md, "Releases".) A weekly "here's what I learned, where should it live?" review doubles as memory-quality curation.
 
 ### Derived artifacts
 

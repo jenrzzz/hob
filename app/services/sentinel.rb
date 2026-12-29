@@ -13,7 +13,7 @@ module Sentinel
   # answers "still deciding" (StewardJob decides either way).
   STEWARD_WAIT = 20
 
-  Verdict = Struct.new(:decision, :decided_by, :rationale, :review, keyword_init: true)
+  Verdict = Struct.new(:decision, :decided_by, :rationale, :review, :release, keyword_init: true)
 
   module_function
 
@@ -38,7 +38,7 @@ module Sentinel
     )
     verdict = Gate.new(request, user_authorization: user_authorization).evaluate
     request.decide!(decision: verdict.decision, decided_by: verdict.decided_by, rationale: verdict.rationale,
-                    review: verdict.review)
+                    review: verdict.review, release: verdict.release)
     Executor.run!(request) if request.decision == "allow"
     ask_person!(request) if request.pending?
     request

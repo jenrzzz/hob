@@ -25,8 +25,16 @@ module Sentinel
         }
       }.freeze
 
+      def self.sink(request)
+        display_sink(request.arguments["displays"], carries: ("a picture" if picture?(request.arguments)))
+      end
+
+      def self.recall(request)
+        DisplayShow.recall(request)
+      end
+
       def call
-        posts = Displays.post!(displays: displays!(arguments["displays"]), author: request.principal, clearance: request.realm,
+        posts = Displays.post!(displays: displays!(arguments["displays"]), author: request.principal, clearance: realm,
                                role: "reader", title: arguments["title"], content: content, ttl: arguments["ttl"],
                                request_id: request.id)
         posted(posts)

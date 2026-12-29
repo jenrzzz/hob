@@ -180,6 +180,12 @@ module Sentinel
       HANDLERS.transform_values(&:constantize)
     end
 
+    # Whether a handler says where its requests land (its own `sink`), and
+    # so whether a grant's release can apply to it.
+    def lands?(handler)
+      handler.respond_to?(:sink) && handler.method(:sink).owner != Base.singleton_class
+    end
+
     # Upsert a Capability row per handler. Description, schema, whether only
     # a person may approve it (CAPABILITY["requires_person"]) and whether only
     # a rule naming agent and capability opens it ("requires_named_grant")
@@ -207,6 +213,21 @@ module Sentinel
       def initialize(request)
         @request = request
         @arguments = request.arguments
+      end
+
+      # Where this request would become visible, when that is somewhere with
+      # a realm of its own: a Sentinel::Release::Sink, or nil for a handler
+      # that puts nothing anywhere. Asked by the gate before anything runs,
+      # so it must only look. A handler that answers lets its agent's grant
+      # release to that realm; one that does not can never go down.
+      def self.sink(_request)
+        nil
+      end
+
+      # The realm this request acts at: lower than where it was asked from
+      # when it was released.
+      def realm
+        request.acting_realm
       end
 
       private

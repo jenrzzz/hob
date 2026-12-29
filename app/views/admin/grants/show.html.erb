@@ -44,6 +44,9 @@
               <% if h.effect_changed? %>
                 <div>effect: <code class="muted"><%= h.old_effect %></code> → <code><%= h.new_effect %></code></div>
               <% end %>
+              <% if h.release_changed? %>
+                <div>release: <code class="muted"><%= h.old_release.presence&.to_json || "(none)" %></code> → <code><%= h.new_release.presence&.to_json || "(none)" %></code></div>
+              <% end %>
               <% if h.constraints_changed? %>
                 <div>constraints: <code class="muted"><%= h.old_constraints.presence&.to_json || "(none)" %></code> → <code><%= h.new_constraints.presence&.to_json || "(none)" %></code></div>
               <% end %>

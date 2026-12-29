@@ -106,6 +106,16 @@ namespace :hob do
       end
     end
 
+    desc "Say who can see a display, for whoever reads what an agent would release onto it (SENTINEL.md, Releases). " \
+         "bin/rails \"hob:display:audience[desk-trmnl]\" AUDIENCE='On my desk: in view on video calls, and of guests.' (AUDIENCE= clears it)"
+    task :audience, [ :display ] => :environment do |_task, args|
+      Clearance.with(Displays.top_realm) do
+        display = display_task_find(args[:display])
+        display.update!(config: display.config.merge("audience" => ENV["AUDIENCE"].presence).compact) if ENV.key?("AUDIENCE")
+        puts "#{display.label}: #{Sentinel::Native::DisplayHandler.audience(display)}"
+      end
+    end
+
     desc "Revoke a display: it is shown nothing again, and a TRMNL is told to reset. bin/rails \"hob:display:revoke[desk-trmnl]\""
     task :revoke, [ :display ] => :environment do |_task, args|
       Clearance.with(Displays.top_realm) do

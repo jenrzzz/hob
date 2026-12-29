@@ -986,7 +986,9 @@ CREATE TABLE public.guidance_changes (
     old_constraints jsonb,
     new_constraints jsonb,
     old_effect character varying,
-    new_effect character varying
+    new_effect character varying,
+    old_release jsonb,
+    new_release jsonb
 );
 
 
@@ -2135,7 +2137,8 @@ CREATE TABLE public.sentinel_policies (
     limits jsonb DEFAULT '{}'::jsonb NOT NULL,
     guidance text,
     created_at timestamp(6) without time zone NOT NULL,
-    updated_at timestamp(6) without time zone NOT NULL
+    updated_at timestamp(6) without time zone NOT NULL,
+    release jsonb DEFAULT '{}'::jsonb NOT NULL
 );
 
 
@@ -2184,7 +2187,8 @@ CREATE TABLE public.sentinel_requests (
     executed_at timestamp(6) without time zone,
     created_at timestamp(6) without time zone NOT NULL,
     updated_at timestamp(6) without time zone NOT NULL,
-    contract_revision integer
+    contract_revision integer,
+    release jsonb
 );
 
 ALTER TABLE ONLY public.sentinel_requests FORCE ROW LEVEL SECURITY;
@@ -7355,6 +7359,7 @@ ALTER TABLE public.usage_payloads ENABLE ROW LEVEL SECURITY;
 SET search_path TO "$user", public;
 
 INSERT INTO "schema_migrations" (version) VALUES
+('20261229000001'),
 ('20261227180001'),
 ('20261227000001'),
 ('20261226000002'),

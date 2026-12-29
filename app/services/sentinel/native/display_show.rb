@@ -33,8 +33,19 @@ module Sentinel
         super + %w[board]
       end
 
+      def self.sink(request)
+        display_sink(request.arguments["displays"], carries: ("a picture" if picture?(request.arguments)))
+      end
+
+      # What a recalled release put up comes down.
+      def self.recall(request)
+        posts = DisplayPost.where(sentinel_request_id: request.id).to_a.reject(&:cleared_at)
+        posts.each(&:clear!)
+        "#{posts.size} #{'post'.pluralize(posts.size)}"
+      end
+
       def call
-        posts = Displays.post!(displays: displays!(arguments["displays"]), author: request.principal, clearance: request.realm,
+        posts = Displays.post!(displays: displays!(arguments["displays"]), author: request.principal, clearance: realm,
                                role: "screen", title: arguments["title"].presence || arguments["board"], content: content,
                                priority: arguments["priority"].presence || "interrupt", ttl: arguments["ttl"], request_id: request.id)
         posted(posts)

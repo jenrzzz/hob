@@ -477,7 +477,7 @@ Decided inline. `status` is the answer:
 | status | meaning |
 |---|---|
 | `completed` | allowed and done; `result` is the outcome |
-| `denied` | `decided_by` says by what: policy, realm, constraint, limit, reviewer, claim, human |
+| `denied` | `decided_by` says by what: policy, realm, constraint, limit, reviewer, release, claim, human |
 | `pending` | a person has to look (`confirm`, or the reviewer escalated) |
 | `executing` | allowed; a poll-venue mission is doing the work |
 | `failed` | allowed, but execution failed; `error` says why |
@@ -589,6 +589,85 @@ of it — `rejected`, `unused` (intake passed but the rule's effect was never
 no more visible than the request it backs. An agent attaches a claim as
 `user_authorization` on `POST /v1/sentinel/requests`, or, over MCP, as the
 `user_authorization` argument every tool offers a known claimant.
+
+### Releases
+
+Words do not go down. An agent asking from `intimate` may have read anything
+up to `intimate`, so a handler refuses to put what it sends where a lower
+realm will see it: a `personal` screen, a `household` reader. That rule is
+structural and stays the default. A **release** is the one way past it: a
+person lets a named agent send things down through one capability, and
+every such request is read, whole, before it goes.
+
+```sh
+bin/rails "hob:sentinel:policy[meluzina,display.*,allow]" \
+  RELEASE='{"down_to":"personal","default":"personal","effect":"review",
+            "guidance":"Geology, weather, music, what she is reading. Nothing about him, or the two of them, or anything said in their DM."}'
+```
+
+| key | |
+|---|---|
+| `down_to` | the lowest realm this grant may release to. Below it, the handler refuses as it always has. |
+| `default` | where something with no place of its own lands (a board no rotation names yet). Without one, such a thing stays at the request's realm. |
+| `effect` | `review`: the release reviewer reads it. `confirm`: a person does, every time. |
+| `guidance` | what this agent may send down, for the reviewer. It is an allowlist: what it does not cover is refused. |
+
+How one request goes:
+
+1. **The handler says where it would land** (`Sentinel::Native::Base.sink`):
+   for `display.show` and `display.send`, the lowest of the displays named;
+   for `display.rotation.add`, the display; for `display.board.put`, nowhere
+   of its own, so the grant's `default`. A handler with no `sink` can never
+   release. The target is never the agent's to choose.
+2. **Only a request going down is a release.** Asked from the sink's realm
+   or below it, nothing here happens. Asked from above with no release on
+   the rule, or for a sink below `down_to`, the handler refuses as before.
+3. **It is the second question.** The rule's effect, constraints and limits
+   are judged first, as for any request. A request they deny is not read.
+   One a person must confirm anyway is theirs to read, and its rationale
+   says it goes down.
+4. **The release reviewer** (`Sentinel::Release::Reviewer`, role
+   `sentinel-releaser`) is shown the realms and what each holds, where the
+   request was asked from, the destination and who can see it, the grant's
+   guidance, and every argument. It answers approve, deny, or escalate, as a
+   hob completion kept at the realm the words came from. Unsure,
+   unreachable, or declining, it hands the request to a person. A picture
+   goes to a person without it: it does not read them.
+5. **Released, the request runs at the sink's realm**
+   (`SentinelRequest#acting_realm`), not the agent's. What it makes is
+   stamped there, anything it reads live is read there, and RLS hides
+   everything above. So the arguments that were read are all that went
+   down. The request row stays at the realm it was asked from, with the
+   crossing in `release`: `{ from, to, sink, effect, verdict, rationale,
+   completion, model }`.
+
+Who can see a display is part of what the reviewer is told. Say it once,
+per display: `bin/rails "hob:display:audience[desk-trmnl]" AUDIENCE='On
+Jenner's desk: in view on video calls, and of anyone who walks in.'`
+
+**Only a person gives one,** to one agent by name: a rule for every agent
+cannot carry a release, the steward never sets or widens one, and no API
+takes it (`hob:sentinel:policy`, above; `RELEASE=none` takes it away). Each
+change is a `guidance_changes` row (`old_release`, `new_release`). An agent
+reads its release in the description of each tool it could apply to, and
+`display.list` marks a display it reaches that way `read_first`.
+
+**Recall.** `bin/rails hob:sentinel:releases` lists what went down, newest
+first. `bin/rails "hob:sentinel:recall[<request>,jenner]" RATIONALE='...'`
+says one should not have: what it put up comes down (its posts are
+cleared; a board it made is deleted, and leaves its rotations), the grant's
+release drops to `confirm` so a person reads the next one, and the request
+says who recalled it and why.
+
+**What the reviewer is not.** It reads for what a bystander would see. It
+does not stop an agent hiding words on purpose (an acrostic, numbers that
+spell something), and it does not know what a person privately holds
+secret: a fact that looks mundane passes. The first is outside the threat
+(an over-eager agent, not a hostile one, and an audience that is only
+whoever is in the room). The second is why guidance says what may go, not
+what may not. DESIGN.md's rule that declassification is a human act still
+holds for everything kept: a release moves no stored row to a lower realm.
+It lets new words be written there.
 
 ### Missions
 
@@ -894,11 +973,13 @@ surface fulfilling the poll venue runs `hob.missions.work { |mission| ... }`.
 
 ```
 capabilities       name PK-ish, description, input_schema, kind, realm, venue, config, enabled
-sentinel_policies  principal_id?, capability (name|glob|*), effect, constraints, limits, guidance
+sentinel_policies  principal_id?, capability (name|glob|*), effect, constraints, limits, guidance,
+                   release ({ down_to, default?, effect, guidance? }: Releases)
 surface_correspondents  plugin, agent: which surface may leave news in whose inbox; a person adds the row
 sentinel_requests  ulid, principal (agent), capability, arguments, reason, surface, realm,
                    status, decision, decided_by, rationale, decider?, review, result, error,
-                   mission_id?, on_mission_id?, decided_at, executed_at          [RLS]
+                   mission_id?, on_mission_id?, decided_at, executed_at,
+                   release? (a request that went down: from, to, sink, verdict)  [RLS]
 missions           ulid, assignee, created_by?, title, brief, payload, priority, realm,
                    status, attempts, lease_token, leased_at, lease_expires_at,
                    result, error, sentinel_request_id?                           [RLS]

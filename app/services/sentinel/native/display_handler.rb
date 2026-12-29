@@ -51,6 +51,29 @@ module Sentinel
         "widgets" => { "type" => "array", "items" => WIDGET, "minItems" => 1, "maxItems" => Displays::Widgets::MAX_WIDGETS }
       }.freeze
 
+      # Where a post to these displays lands: the lowest of them, which is the
+      # widest audience. nil when one is not a display (the handler says so).
+      def self.display_sink(names, carries: nil)
+        names = Array(names).map(&:to_s).uniq
+        displays = Display.where(name: names).to_a
+        return nil if displays.empty? || displays.size != names.size
+
+        lowest = displays.min_by(&:realm_rank)
+        Release::Sink.new(realm: lowest.realm, label: displays.map { |d| "#{d.label}, a #{d.realm} #{d.roles.join(' and ')}" }.join("; "),
+                          audience: displays.map { |d| audience(d) }.uniq.join(" "), unread: carries)
+      end
+
+      # Who sees a display: anyone near it, and whatever its owner has said
+      # about where it sits (`hob:display:audience`).
+      def self.audience(display)
+        [ display.screen? ? "Anyone in the room with #{display.label} can read it." : "Whoever picks up #{display.label} can read it.",
+          display.config["audience"].presence ].compact.join(" ")
+      end
+
+      def self.picture?(arguments)
+        arguments["image"].present? || Array(arguments["widgets"]).any? { |w| w.is_a?(Hash) && w["type"] == "image" }
+      end
+
       private
 
       def displays!(names)

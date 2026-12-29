@@ -25,8 +25,23 @@ module Sentinel
         }
       }.freeze
 
+      # A board is nowhere until a rotation names it, so it has no realm to
+      # land in but the one it is stamped with: the grant's `default`.
+      def self.sink(request)
+        Release::Sink.new(realm: nil, label: "the board #{request.arguments['name']}",
+                          audience: "A board can go on any screen at or above its realm, where anyone in the room can read it.",
+                          unread: ("a picture" if picture?(request.arguments)))
+      end
+
+      # The board a recalled release made is deleted, and leaves its rotations.
+      def self.recall(request)
+        board = DisplayBoard.find_by(name: request.arguments["name"].to_s, owner: request.principal) or return "nothing: the board is gone"
+        Displays.delete_board!(board, by: request.principal)
+        "the board #{board.name}"
+      end
+
       def call
-        board = Displays.put_board!(name: arguments["name"], author: request.principal, clearance: request.realm,
+        board = Displays.put_board!(name: arguments["name"], author: request.principal, clearance: realm,
                                     config: layout, stale_after: arguments["stale_after"])
         { "board" => board_json(board) }
       end

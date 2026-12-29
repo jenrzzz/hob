@@ -416,9 +416,15 @@ way a browser is in BROWSE.md, but here the gate is actually enforced:
   even though its owner could see more.
 - **A post is stamped with the clearance of the request that made it,
   and is refused if that is above the display's realm.** An agent working
-  at `personal` cannot put anything on a `household` screen. Nothing
-  inspects the content, so that is the only safe rule. The agent is told
-  so, and can ask a person.
+  at `personal` cannot put anything on a `household` screen. The agent is
+  told so, and can ask a person.
+- **Unless its grant has a release** (SENTINEL.md, *Releases*). Then a post,
+  a board or a rotation slot asked from above the display's realm is read
+  first, by the release reviewer or a person, and made at the display's
+  realm: a persona whose home is `intimate` can keep a board of rock facts
+  on a `personal` desk. A board lands at the grant's `default`. A picture
+  always goes to a person. The display's `audience` (`hob:display:audience`)
+  tells the reader who is in the room.
 - **Seeing a display is not gated.** `displays` has no RLS: every agent
   at any clearance can list the displays, their sizes and what they
   accept. A display is a destination, not data. Boards, posts and frames
@@ -487,6 +493,7 @@ bin/rails "hob:display:salver[desk-x4pro,xteink_x4pro,personal,jenner]" ROTATE=9
 bin/rails "hob:display:board[calendar,view,personal,jenner]" CONFIG='{"view":"calendar"}'
 bin/rails "hob:display:rotation[desk-trmnl]" ROTATION='[{"board":"calendar","seconds":300}]'
 bin/rails "hob:display:frame[desk-trmnl]"                                  # draw what it shows now, into tmp/
+bin/rails "hob:display:audience[desk-trmnl]" AUDIENCE='On the desk, in view on calls.'   # who sees it, for a release's reader
 bin/rails "hob:display:reset[desk-trmnl]"                                  # a TRMNL: pending, a new code; salver: a new URL
 bin/rails "hob:display:revoke[desk-trmnl]"
 ```

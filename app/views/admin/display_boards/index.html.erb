@@ -1,0 +1,37 @@
+<% content_for :head do %><%= render "admin/displays/styles" %><% end %>
+<p class="muted"><%= link_to "Displays", admin_displays_path %></p>
+<h1>Boards</h1>
+<p class="muted">
+  What there is to show: each board is defined once and drawn at whatever size a screen is. A board goes only on screens at or above its realm.
+  Put one in a screen's rotation, or bring it up for a while, from the <%= link_to "display's page", admin_displays_path %>.
+</p>
+
+<section class="card">
+  <% if @boards.empty? %>
+    <p class="muted">No boards yet.</p>
+  <% else %>
+    <div class="table-wrap">
+      <table>
+        <tr><th>Board</th><th>Kind</th><th>Realm</th><th>Owner</th><th>In the rotation of</th><th></th></tr>
+        <% @boards.each do |board| %>
+          <tr>
+            <td><%= link_to board[:name], admin_display_board_path(board[:name]) %></td>
+            <td><%= board[:kind] %><%= " · #{board[:config]['view']}" if board[:kind] == "view" %></td>
+            <td><span class="tag"><%= board[:realm] %></span></td>
+            <td><%= board[:owner] %></td>
+            <td class="wrap"><%= board[:in_rotations].join(", ").presence || content_tag(:span, "none", class: "muted") %></td>
+            <td class="actions">
+              <%= button_to "Delete", admin_delete_display_board_path(board[:name]), form_class: "inline", class: "danger",
+                            form: { onsubmit: "return confirm('Delete #{board[:name]}#{board[:in_rotations].any? ? ', and take it out of every rotation' : ''}?')" } %>
+            </td>
+          </tr>
+        <% end %>
+      </table>
+    </div>
+  <% end %>
+</section>
+
+<section class="card">
+  <div class="card-head"><h2>Make a board</h2></div>
+  <%= render "form", board: nil, realms: @realms %>
+</section>

@@ -133,6 +133,37 @@ Clearance.with("intimate") do
     d.model = "trmnl_og"; d.realm = "personal"; d.status = "active"; d.owner = jenner; d.mac = "AA:BB:CC:00:00:01"
     d.config = { "audience" => "On the desk, in view on video calls." }
   end
+  # What the desk shows: three boards, two in its rotation, a post beside them,
+  # and a frame drawn for each (no limner here: bars, as wide as the name is long).
+  desk = Display.find_by!(name: "desk-screen")
+  DisplayPost.where(display: desk).delete_all
+  DisplayFrame.where(display: desk).delete_all
+  desk.update!(battery_mv: 4080, rssi: -61, firmware: "1.8.22", last_seen_at: 2.minutes.ago, last_sleep: 300)
+  boards = { "calendar" => [ "view", { "view" => "clock" }, jenner ], "bins" => [ "html", { "title" => "Bins", "markdown" => "Glass on Thursday." }, jenner ],
+             "rock-facts" => [ "widgets", { "title" => "Rock of the day", "columns" => 2, "widgets" => [
+               { "type" => "stat", "label" => "Mohs hardness", "value" => 6 }, { "type" => "text", "markdown" => "Basalt cools fast, so its crystals stay small." } ] },
+                               agents.fetch("muse") ] }.map do |name, (kind, config, owner)|
+    DisplayBoard.find_or_initialize_by(name: name).tap { |b| b.update!(kind: kind, config: config, owner: owner, realm: "personal", stale_after: 86_400) }
+  end
+  Displays.set_rotation!(desk, [ { "board" => "calendar", "seconds" => 600 },
+                                 { "board" => "rock-facts", "seconds" => 300, "by" => "muse", "when" => { "days" => %w[mon tue wed thu fri], "from" => "09:00", "to" => "18:00" } } ])
+  picture = lambda do |label|
+    stride = 100
+    rows = Array.new(480) do |y|
+      bar = (y / 60).odd? && y % 60 > 12 ? [ 60 + (label.sum * (y / 60 + 3)) % 640, 740 ].min : 0
+      bits = (0...800).map { |x| x < 6 || x >= 794 || y < 6 || y >= 474 || (x >= 40 && x < 40 + bar) ? "0" : "1" }.join
+      [ bits ].pack("B*").ljust(stride, "\x00".b)
+    end
+    Displays::Bmp.blank(800, 480).byteslice(0, 62) + rows.reverse.join
+  end
+  (boards.map { |b| [ "board:#{b.id}", b.name ] } + [ %w[clock clock] ]).each do |source, title|
+    bytes = picture.call(title)
+    DisplayFrame.create!(display: desk, source: source, source_digest: "sample", digest: DisplayFrame.digest_of(bytes), media_type: "image/bmp",
+                         bytes: bytes, title: title, realm: "personal", rendered_at: Time.current)
+  end
+  Displays.post!(displays: [ desk ], author: agents.fetch("muse"), clearance: "personal", role: "screen", title: "Basalt", priority: "rotate",
+                 content: { "markdown" => "Basalt cools fast, so its crystals stay small." }, ttl: 6 * 3600)
+
   board = SentinelPolicy.create!(principal: agents.fetch("muse"), capability: "display.show", effect: "allow")
   board.set_release!({ "down_to" => "personal", "default" => "personal", "effect" => "review",
                        "guidance" => "Geology, weather and music. Nothing about anyone in the house." }, decider: jenner, rationale: "A board for the desk")

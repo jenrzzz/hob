@@ -275,6 +275,10 @@ enum Route: Hashable {
     case grants
     case grant(Int)
     case displays
+    case display(String)
+    case displayBoards
+    /// A board, drawn for one screen when it is reached from that screen.
+    case displayBoard(name: String, display: String?)
     case history
     case people
     case contacts
@@ -301,7 +305,7 @@ enum Route: Hashable {
         switch self {
         case .petition, .request: return .inbox
         case .ward, .wardRun, .wardFinding, .wardThreat: return .ward
-        case .grants, .grant, .displays, .history, .people, .contacts, .loop, .person, .records, .health, .location, .daybook, .collection,
+        case .grants, .grant, .displays, .display, .displayBoards, .displayBoard, .history, .people, .contacts, .loop, .person, .records, .health, .location, .daybook, .collection,
              .principals, .principal, .goferKeys, .heraldKeys, .usage, .usageCall, .forge, .forgeMission, .forgeSession, .settings: return .more
         }
     }

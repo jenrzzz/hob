@@ -1,0 +1,11 @@
+<%# The time fields of a rotation slot: minutes up each turn, and the window of the week. locals: slot (or nil) %>
+<% window = (slot && slot[:when]) || {} %>
+<label>for <%= number_field_tag :minutes, slot ? (slot[:seconds] / 60.0).round(1).to_s.delete_suffix(".0") : 5, min: 0.5, max: 1440, step: 0.5, id: nil, "aria-label": "Minutes each turn" %> min</label>
+<label>from <%= time_field_tag :from, window["from"], id: nil, "aria-label": "Only from" %></label>
+<label>to <%= time_field_tag :to, window["to"], id: nil, "aria-label": "Only until" %></label>
+<fieldset class="days">
+  <legend class="muted" style="float: left; margin-right: 8px">on</legend>
+  <% Displays::Rotation::DAYS.rotate(1).each do |day| %>
+    <label><%= check_box_tag "days[]", day, Array(window["days"]).include?(day), id: nil %> <%= day %></label>
+  <% end %>
+</fieldset>

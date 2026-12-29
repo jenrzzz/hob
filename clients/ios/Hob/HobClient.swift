@@ -97,6 +97,50 @@ struct HobClient: Sendable {
         try await patch("/v1/displays/\(id)", body: DisplayAudience(audience: audience))
     }
 
+    func display(_ id: String) async throws -> HouseDisplay {
+        try await get("/v1/displays/\(id)")
+    }
+
+    /// What a display shows now, or one of its boards as it would draw it: a PNG, upright.
+    /// hob may have to draw it first, so it is given time.
+    func displayFrame(_ id: String, board: String?) async throws -> Data {
+        var request = build("/v1/displays/\(id)/frame", query: board.map { [URLQueryItem(name: "board", value: $0)] } ?? [])
+        request.timeoutInterval = 60
+        return try await data(for: request)
+    }
+
+    func update(display id: String, rotation: [HouseDisplay.Slot]) async throws -> HouseDisplay {
+        try await send(posting("/v1/displays/\(id)/rotation", DisplayRotation(rotation: rotation), timeout: 30, method: "PUT"))
+    }
+
+    func next(display id: String) async throws -> HouseDisplay {
+        try await post("/v1/displays/\(id)/next", body: Empty())
+    }
+
+    func show(board: String, on id: String, ttl: Int) async throws -> HouseDisplay {
+        try await post("/v1/displays/\(id)/show", body: DisplayShow(board: board, ttl: ttl))
+    }
+
+    func clear(post: String, on id: String) async throws -> HouseDisplay {
+        var request = build("/v1/displays/\(id)/posts/\(post)")
+        request.httpMethod = "DELETE"
+        return try await send(request)
+    }
+
+    func displayBoards() async throws -> [DisplayBoard] {
+        try await get("/v1/display_boards")
+    }
+
+    func displayBoard(_ name: String) async throws -> DisplayBoard {
+        try await get("/v1/display_boards/\(name)")
+    }
+
+    func delete(displayBoard name: String) async throws {
+        var request = build("/v1/display_boards/\(name)")
+        request.httpMethod = "DELETE"
+        let _: DisplayBoardDeleted = try await send(request)
+    }
+
     func dashboard() async throws -> Dashboard {
         try await get("/v1/dashboard")
     }

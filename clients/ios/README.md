@@ -204,9 +204,19 @@ things, where a board lands, who reads them (the reviewer or you), and what
 it may send. A request that would go down a realm says so above its
 arguments, held or done; one that went out has **Recall**, which takes down
 what it put up and has you read that grant's releases from then on.
-History filters to releases. **Displays**, under More, lists the screens
-and readers, the grants that can release onto each, and who can see it,
-which you can edit: the release reviewer is told.
+History filters to releases.
+
+**Displays**, under More, lists the screens and readers with what each is
+showing, as a picture. A display's own screen has that picture larger,
+**Next board**, and its rotation: tap a slot to change how long it is up
+and in which window of the week, swipe to remove it or show it now, Edit to
+reorder. Below are the boards it could show (open one to see it as that
+screen draws it, add it to the rotation, or show it for a while), the posts
+on it (swipe to take one down), the grants that can release onto it, and
+who can see it, which you can edit: the release reviewer is told. What
+changes goes up at the display's next wake. **Boards** lists every board;
+making and editing one is on hob's admin page (DISPLAY.md, *People: admin
+and API*).
 
 ## Apple Health
 

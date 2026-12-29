@@ -2,8 +2,8 @@
 
 Status: built in hob and in limner, 2026-12-19, not yet deployed. Built: displays, boards (`view`: clock, calendar,
 todos; `grafana`; `url`; `html`; `image`), rotations, posts, the TRMNL and salver routes, the OPDS shelf, `display.*`,
-the sweep, and limner (`~/src/limner`). Not built: `metrics` boards, the other views, the admin pages and `/v1/displays`,
-upkeep's watch, and salver's `streams`. Not yet tried on a device.
+the sweep, limner (`~/src/limner`), and the admin pages and `/v1/displays` (*People: admin and API*). Not built: `metrics`
+boards, the other views, upkeep's watch, and salver's `streams`. Not yet tried on a device.
 
 *E-ink in the house: screens that show what hob knows, and readers that
 carry what it sends.*
@@ -477,20 +477,53 @@ that a looping agent cannot turn the desk into a strobe.
 
 ## People: admin and API
 
-Built: `/admin/displays` and `GET /v1/displays`, `PATCH /v1/displays/:id
-{ audience }` (and Displays in the companion app) list the displays, say
-which grants can release onto each from a higher realm, and take its
-`audience`: who can see it, told to whoever reads a release (SENTINEL.md,
-*Releases*). Nothing else of a display is managed there yet.
+Built: a person sees and manages their displays in the admin pages and in
+the companion app (Displays, under More), which do the same things.
 
-Not built yet:
+- **What it shows.** Each display says what is up, where it came from (the
+  rotation, a post, the clock) and for how long, with the picture: the
+  display's own frame, drawn now if it has to be, turned upright and
+  written as a PNG (`Displays::Png`), since a frame is the panel's picture,
+  a 1-bit BMP turned the way the panel hangs.
+- **Its rotation.** Slots are added, removed, reordered, and given a time
+  each turn and a window of the week. A slot an agent added keeps its `by`.
+- **Next, and show now.** *Next board* moves the rotation on
+  (`Displays.advance!`, as a TRMNL's double-click does). *Show now* brings
+  any board the display may show up for a while instead of the rotation: an
+  interrupt post that names the board, stamped with the board's realm, and
+  replacing the one the same person brought up before
+  (`Displays.show_board!`). Either takes effect at the display's next wake.
+- **Its posts.** Every live post, and a way to take each down.
+- **Boards.** All of them, each as every screen that could show it draws
+  it, and deleted from here. The admin page also makes and changes a board
+  of any kind, its config as JSON (`Displays.define_board!`); the app only
+  reads them. A config comes back without its picture bytes, and one saved
+  without them keeps its pictures.
+- **Who can see it.** Its `audience`, told to whoever reads a release
+  (SENTINEL.md, *Releases*), and the grants that can release onto it.
 
-- `/admin/displays`: pending devices to adopt; each display's current
-  frame (as an image), its rotation, live posts, last seen, battery,
-  signal, firmware and recent log; rotate token; revoke.
-- `/admin/displays/boards`: boards, with a preview at every size in use.
-- `/v1/displays`, `/v1/displays/:id/rotation`, `/v1/displays/:id/posts`,
-  `/v1/boards` for person keys, so the CLI and chatelaine can do the same.
+What is on a display is told to, and changed by, only a person at or above
+its realm: a key below it learns the display is there and nothing else
+(`open: false`). What is told is read at the display's own realm, so it is
+what the device is given. A person is not held to the agents' 20 posts an
+hour.
+
+| | |
+|---|---|
+| `/admin/displays`, `/admin/displays/:id` | the displays; one display, with everything above |
+| `/admin/displays/boards`, `/admin/displays/boards/:name` | the boards; one board, on each screen, and its form |
+| `GET /v1/displays`, `GET /v1/displays/:id` | the displays, briefly; one with its `rotation`, `posts` and `boards` |
+| `PATCH /v1/displays/:id { audience }` | who can see it |
+| `GET /v1/displays/:id/frame` (`?board=<name>`) | the PNG of what it shows now, or of a board as it would draw it; an ETag saves sending it twice |
+| `PUT /v1/displays/:id/rotation { rotation }` | the rotation, whole and in order |
+| `POST /v1/displays/:id/next` | the next board |
+| `POST /v1/displays/:id/show { board, ttl? }` | a board, up for `ttl` seconds |
+| `DELETE /v1/displays/:id/posts/:post_id` | a post taken down |
+| `GET /v1/display_boards`, `GET`, `PUT`, `DELETE /v1/display_boards/:name` | the boards; one read, made or changed, deleted |
+
+Not built yet: adopting a pending device, rotating a token and revoking
+from these pages (they are rake tasks, below); a board's editor in the
+app; a person's own post of words or a picture (*Open questions*, 5).
 
 Built, as rake tasks:
 

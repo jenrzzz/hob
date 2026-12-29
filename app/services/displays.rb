@@ -8,6 +8,9 @@
 #   Displays.advance!(display)     → its rotation moves on to the next board
 #   Displays.post!(...)            → a post on some displays, at the poster's clearance
 #   Displays.adopt!(...)           → a pending TRMNL becomes a household display
+#   Displays.show_board!(...)      → a person brings a board up on a screen for a while
+#   Displays.define_board!(...)    → a board as a person defines it, of any kind
+#   Displays.frame!(display)       → the frame of what a screen shows, for a person to look at
 #
 # Device routes look a display up by its token at the top clearance and do
 # everything after at the display's own realm (Displays.as_device), the way
@@ -20,7 +23,8 @@ module Displays
   class Unavailable < Error; end  # limner could not draw it
 
   # `slot_left` is set only for a rotation's slot: the seconds to its next one.
-  Showing = Struct.new(:source, :title, :remaining, :slot_left, keyword_init: true)
+  # `post` is the id of the post that put it up, when one did.
+  Showing = Struct.new(:source, :title, :remaining, :slot_left, :post, keyword_init: true)
   Wake = Struct.new(:frame, :sleep, :source, keyword_init: true)
 
   SCREEN_TTL = 2.hours
@@ -66,7 +70,7 @@ module Displays
 
     if (post = posts.find { |p| p.priority == "interrupt" })
       source = post.board_name ? "board:#{boards[post.board_name].id}" : post.source
-      return Showing.new(source: source, title: post.title, remaining: (post.until - at).ceil)
+      return Showing.new(source: source, title: post.title, remaining: (post.until - at).ceil, post: post.id)
     end
 
     rotation = display.rotation.select { |slot| shown.(slot["board"]) }
@@ -77,7 +81,7 @@ module Displays
     if slot.board.start_with?("post:")
       post = posts.find { |p| p.source == slot.board }
       remaining = [ slot.remaining, (post.until - at).ceil ].min
-      return Showing.new(source: slot.board, title: post.title, remaining: remaining, slot_left: slot.left)
+      return Showing.new(source: slot.board, title: post.title, remaining: remaining, slot_left: slot.left, post: post.id)
     end
 
     board = boards[slot.board]
@@ -150,8 +154,11 @@ module Displays
     ttl = (ttl.presence || (role == "reader" ? READER_TTL : SCREEN_TTL)).to_i
     raise Invalid, "ttl is between 60 seconds and #{MAX_TTL.to_i / 86_400} days" unless ttl.between?(60, MAX_TTL.to_i)
 
-    recent = Clearance.with(top_realm) { DisplayPost.where(author: author).where("created_at > ?", 1.hour.ago).count }
-    raise Forbidden, "#{author.name} has posted #{recent} times this hour; the limit is #{POSTS_PER_HOUR}" if recent + displays.size > POSTS_PER_HOUR
+    # The limit is for agents: a person at the admin page is not a loop.
+    unless author.kind == "human"
+      recent = Clearance.with(top_realm) { DisplayPost.where(author: author).where("created_at > ?", 1.hour.ago).count }
+      raise Forbidden, "#{author.name} has posted #{recent} times this hour; the limit is #{POSTS_PER_HOUR}" if recent + displays.size > POSTS_PER_HOUR
+    end
 
     displays.each do |display|
       raise Invalid, "#{display.label} is not active" unless display.active?
@@ -182,6 +189,38 @@ module Displays
       raise Forbidden, "#{name} is #{board.realm}, above #{display.label}'s realm (#{display.realm})" unless display.allows?(board.realm)
     end
     board
+  end
+
+  # A person brings a board up on a screen for a while (the admin pages, the
+  # app): an interrupt that names the board, stamped with the board's own
+  # realm, since the board is all it carries. It replaces whichever board the
+  # same person brought up before, so the last one asked for is the one up.
+  def show_board!(display, board, by:, ttl: nil)
+    raise Invalid, "#{display.label} is not an active screen" unless display.active? && display.screen?
+    raise Forbidden, "#{board.name} is #{board.realm}, above #{display.label}'s realm (#{display.realm})" unless display.allows?(board.realm)
+
+    display.posts.screen.live.where(author: by).select(&:board_name).each(&:clear!)
+    post!(displays: [ display ], author: by, clearance: board.realm, role: "screen", title: board.name,
+          content: { "board" => board.name }, ttl: ttl).first
+  end
+
+  # Whether a request at `clearance` may see what is on a display, and so
+  # manage it: at or above its realm.
+  def open_to?(display, clearance)
+    (rank = Display.rank(clearance)) && rank >= display.realm_rank
+  end
+
+  # The display's own frame of what it shows now (or of one of its sources:
+  # "board:<id>"), for a person to look at: drawn now if it has to be, at the
+  # display's realm, as the device's wake reads it. When limner cannot draw,
+  # or the board's data cannot be read, the frame on hand stands in. Displays::Png turns it upright.
+  def frame!(display, source: nil, at: Time.current)
+    Clearance.with(display.realm) do
+      source ||= now(display, at: at).source
+      Render.ensure!(display, source, now: at)
+    rescue Unavailable, Calendars::Error, Todos::Error => e
+      display.frames.find_by(source: source) or raise Unavailable, e.message
+    end
   end
 
   # Live posts on a display taken down: the author's own, or all of them for
@@ -241,6 +280,8 @@ module Displays
   end
 
   def set_rotation!(display, rotation)
+    raise Invalid, "#{display.label} is not a screen: only a screen has a rotation" unless display.screen?
+
     rotation = rotation.map { |slot| slot.to_h.deep_stringify_keys }
     problems = Rotation.errors(rotation)
     raise Invalid, problems.join("; ") if problems.any?
@@ -281,6 +322,57 @@ module Displays
     board
   rescue ActiveRecord::RecordInvalid => e
     raise Invalid, e.record.errors.full_messages.join("; ")
+  end
+
+  # A board as a person defines it (the admin pages, the app): any kind, at
+  # a realm of their choosing no higher than they are working at. A board
+  # that exists keeps its kind and its owner; what is left out stays as it
+  # was. A config that came back without its picture bytes (as_json leaves
+  # them out) keeps the pictures it had.
+  def define_board!(name:, by:, clearance:, kind: nil, realm: nil, config: nil, stale_after: nil)
+    board = DisplayBoard.find_by(name: name)
+    if board.nil? && Clearance.with(top_realm) { DisplayBoard.exists?(name: name) }
+      raise Forbidden, "a board named #{name} is kept above #{clearance}; choose another name"
+    end
+
+    raise Invalid, "a new board needs a kind (#{DisplayBoard::KINDS.join(', ')})" if board.nil? && kind.blank?
+
+    board ||= DisplayBoard.new(name: name, kind: kind, owner: by, realm: realm.presence || clearance)
+    raise Invalid, "#{name} is a #{board.kind} board; a board's kind does not change" if kind.present? && kind != board.kind
+
+    if realm.present?
+      raise Invalid, "#{realm} is not a realm" unless Display.rank(realm)
+      raise Forbidden, "#{realm} is above this clearance (#{clearance})" if Display.rank(realm) > Display.rank(clearance)
+
+      board.realm = realm
+    end
+    board.config = with_pictures(board, config.to_h.deep_stringify_keys) unless config.nil?
+    board.stale_after = stale_after.to_i if stale_after.present?
+    board.save!
+    board
+  rescue ActiveRecord::RecordInvalid => e
+    raise Invalid, e.record.errors.full_messages.join("; ")
+  end
+
+  # `config` with the image bytes DisplayBoard#shown_config took out put back
+  # from the board as it is kept.
+  def with_pictures(board, config)
+    config = config.except("bytes")
+    case board.kind
+    when "image"
+      board.config.slice("data", "media_type").merge(config)
+    when "widgets"
+      return config unless config["widgets"].is_a?(Array)
+
+      kept = Array(board.config["widgets"])
+      widgets = config["widgets"].each_with_index.map do |widget, i|
+        next widget unless widget.is_a?(Hash) && widget["type"] == "image" && widget["data"].blank? && kept[i].is_a?(Hash) && kept[i]["type"] == "image"
+
+        kept[i].slice("data", "media_type").merge(widget.except("bytes"))
+      end
+      config.merge("widgets" => widgets)
+    else config
+    end
   end
 
   # A board gone, and out of every rotation it was in. Its owner's to delete,

@@ -1,0 +1,26 @@
+<%# locals: board (a DisplayBoard, or nil for a new one), realms %>
+<%= form_with url: admin_display_boards_path do %>
+  <div class="row" style="margin-top: 0">
+    <% if board %>
+      <%= hidden_field_tag :name, board.name, id: nil %>
+    <% else %>
+      <%= text_field_tag :name, nil, placeholder: "name: lowercase, digits, hyphens", pattern: "[a-z0-9]+([_-][a-z0-9]+)*", required: true, id: nil, "aria-label": "Name" %>
+      <%= select_tag :kind, options_for_select(DisplayBoard::KINDS), id: nil, "aria-label": "Kind" %>
+    <% end %>
+    <%= select_tag :realm, options_for_select(realms, board&.realm || realms.first), id: nil, "aria-label": "Realm" %>
+    <label>redrawn every <%= number_field_tag :stale_after, board&.stale_after || 600, min: 60, max: 86_400, id: nil, "aria-label": "Seconds a drawing stays good" %> s</label>
+  </div>
+  <%= text_area_tag :config, JSON.pretty_generate(board ? board.shown_config : { "view" => "calendar" }), rows: board ? [ JSON.pretty_generate(board.shown_config).lines.size + 1, 30 ].min : 5, id: nil, "aria-label": "Config", style: "margin-top: 8px" %>
+  <details style="margin: 6px 0">
+    <summary>What a config holds, by kind</summary>
+    <dl class="facts">
+      <dt>view</dt><dd><code>{ "view": "calendar" }</code>, or <code>todos</code>, or <code>clock</code>; a calendar takes <code>days</code>, todos a <code>title</code></dd>
+      <dt>html</dt><dd><code>{ "markdown": "…" }</code> or <code>{ "html": "…" }</code>, and a <code>title</code>; drawn with no network</dd>
+      <dt>grafana</dt><dd><code>{ "dashboard": "uid", "panel": 4, "from": "now-6h" }</code></dd>
+      <dt>url</dt><dd><code>{ "url": "https://…" }</code>, a page on limner's allowlist</dd>
+      <dt>widgets</dt><dd><code>{ "title": "…", "columns": 2, "widgets": [ { "type": "stat", "label": "…", "value": 3 } ] }</code>: text, stat, list, chart, calendar, todos, clock, grafana, image</dd>
+      <dt>image</dt><dd><code>{ "data": "base64…", "media_type": "image/png" }</code>. A picture's bytes are left out here (<code>bytes</code> says how many) and kept when you save without them.</dd>
+    </dl>
+  </details>
+  <%= submit_tag board ? "Save" : "Make the board" %>
+<% end %>

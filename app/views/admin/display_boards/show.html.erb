@@ -1,0 +1,47 @@
+<% content_for :head do %><%= render "admin/displays/styles" %><% end %>
+<% b = @report %>
+<p class="muted"><%= link_to "Displays", admin_displays_path %> · <%= link_to "Boards", admin_display_boards_path %></p>
+<h1><%= @board.name %> <span class="tag"><%= @board.realm %></span></h1>
+
+<section class="card">
+  <dl class="facts">
+    <dt>Kind</dt><dd><%= @board.kind %><%= " · #{@board.config['view']}" if @board.kind == "view" %></dd>
+    <dt>Owner</dt><dd><%= @board.owner&.name %></dd>
+    <dt>In the rotation of</dt><dd><%= b[:in_rotations].join(", ").presence || content_tag(:span, "no screen", class: "muted") %></dd>
+    <dt>Changed</dt><dd><%= time_ago_in_words(@board.updated_at) %> ago</dd>
+  </dl>
+</section>
+
+<h1>As each screen draws it</h1>
+<% if b[:screens].empty? %>
+  <section class="card"><p class="muted">No screen is at or above <%= @board.realm %>, so nothing can show it.</p></section>
+<% else %>
+  <section class="card">
+    <div class="boards">
+      <% Display.where(id: b[:screens].map { |s| s[:id] }).order(:name).each do |display| %>
+        <figure>
+          <div class="screen" style="aspect-ratio: <%= display.width %> / <%= display.height %>">
+            <%= image_tag admin_display_frame_path(display, board: @board.name, v: @board.updated_at.to_i), alt: "Not drawn: limner could not be reached, or the board cannot be read.", loading: "lazy" %>
+          </div>
+          <figcaption>
+            <%= link_to display.label, admin_display_path(display) %>
+            <% if b[:in_rotations].include?(display.name) %><span class="tag">in its rotation</span><% end %>
+            <% if display.active? %>
+              <%= button_to "Show it there for 10 min", admin_display_show_path(display), params: { board: @board.name, minutes: 10 }, form_class: "inline", class: "link" %>
+            <% end %>
+          </figcaption>
+        </figure>
+      <% end %>
+    </div>
+  </section>
+<% end %>
+
+<h1>What it is made of</h1>
+<section class="card">
+  <%= render "form", board: @board, realms: (@realms | [ @board.realm ]) %>
+</section>
+
+<section class="card">
+  <%= button_to "Delete #{@board.name}", admin_delete_display_board_path(@board.name), class: "danger",
+                form: { onsubmit: "return confirm('Delete #{@board.name}#{b[:in_rotations].any? ? ', and take it out of every rotation' : ''}?')" } %>
+</section>

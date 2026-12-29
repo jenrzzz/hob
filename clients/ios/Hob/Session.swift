@@ -182,6 +182,49 @@ final class Session {
         try await connected().update(display: id, audience: audience)
     }
 
+    func display(_ id: String) async throws -> HouseDisplay {
+        try await connected().display(id)
+    }
+
+    func displayFrame(_ id: String, board: String? = nil) async throws -> Data {
+        try await connected().displayFrame(id, board: board)
+    }
+
+    func update(display id: String, rotation: [HouseDisplay.Slot]) async throws -> HouseDisplay {
+        try await connected().update(display: id, rotation: rotation)
+    }
+
+    /// A board joins the end of a display's rotation, as it stands on hob now.
+    func add(board: String, toRotationOf id: String, seconds: Int = 300) async throws -> HouseDisplay {
+        let client = try connected()
+        let rotation = try await client.display(id).rotation ?? []
+        return try await client.update(display: id, rotation: rotation + [HouseDisplay.Slot(board: board, seconds: seconds)])
+    }
+
+    func next(display id: String) async throws -> HouseDisplay {
+        try await connected().next(display: id)
+    }
+
+    func show(board: String, on id: String, ttl: Int) async throws -> HouseDisplay {
+        try await connected().show(board: board, on: id, ttl: ttl)
+    }
+
+    func clear(post: String, on id: String) async throws -> HouseDisplay {
+        try await connected().clear(post: post, on: id)
+    }
+
+    func displayBoards() async throws -> [DisplayBoard] {
+        try await connected().displayBoards()
+    }
+
+    func displayBoard(_ name: String) async throws -> DisplayBoard {
+        try await connected().displayBoard(name)
+    }
+
+    func delete(displayBoard name: String) async throws {
+        try await connected().delete(displayBoard: name)
+    }
+
     /// A released request should not have gone out: what it put up comes
     /// down, and its grant's releases wait for a person.
     func recall(request id: String, rationale: String?) async throws -> SentinelRequest {

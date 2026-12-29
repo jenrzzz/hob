@@ -24,8 +24,11 @@
 #     "irc" => { "lines" => 3, "sheet" => "..." },  how she is on IRC: a woken beat is a visit, a
 #                                        stance and a few lines (PersonaLife::Visit)
 #     "sleep" => { "bedtime" => 6, "pass_out_after" => 3 },  she sleeps, and dreams (PersonaLife::Sleep)
-#     "window" => { "console" => "jenner-jetkvm", "odds" => 4, "realm" => "intimate" } }  a look at his
+#     "window" => { "console" => "jenner-jetkvm", "odds" => 4, "realm" => "intimate" },  a look at his
 #                                        desk on one beat in `odds` (PersonaLife::Window)
+#     "bent" => { "lanes" => [lane, ...], "share" => 0.6 },  a day may lean to a lane or two she
+#                                        names, and goes back to them (PersonaLife::Bent)
+#     "routines" => { "max" => 4 } }     she keeps routines of her own making (PersonaLife::Routines)
 #
 # Every life has errands (PersonaLife::Errands): what she said in a
 # conversation she'd go and do, kept with `later`, and brought to her by
@@ -51,7 +54,7 @@ class PersonaLife
   class Invalid < StandardError; end
 
   OPTIONS = %w[instruction realm zone odds min_gap_minutes role max_iterations note unworn fold beats lane_realms paper
-               dial home rooms wakes budget irc company sleep window].freeze
+               dial home rooms wakes budget irc company sleep window bent routines].freeze
   # What a push from a surface never replaces: where her whispers land, and
   # the rooms a surface opened for her.
   KEPT = %w[home rooms].freeze
@@ -126,6 +129,8 @@ class PersonaLife
     problems.concat(Irc::Company.problems(config["company"]))
     problems.concat(Sleep.problems(config["sleep"]))
     problems.concat(Window.problems(config["window"], life_realm: config["realm"].presence || "personal", beats: config["beats"]))
+    problems.concat(Bent.problems(config["bent"], beats: config["beats"]))
+    problems.concat(Routines.problems(config["routines"], beats: config["beats"]))
     paper = config["paper"]
     problems << "life.paper needs a url" if paper.present? && (!paper.is_a?(Hash) || paper["url"].blank?)
     problems
@@ -391,6 +396,16 @@ class PersonaLife
     Errands.new(self)
   end
 
+  # What today leans to (PersonaLife::Bent).
+  def bent
+    @bent ||= Bent.new(self)
+  end
+
+  # The routines she keeps (PersonaLife::Routines).
+  def routines
+    @routines ||= Routines.new(self)
+  end
+
   # Her life as she carries it, for kat or a bridge to show (GET life).
   def as_json(*)
     now = Time.current
@@ -410,6 +425,8 @@ class PersonaLife
       }.compact,
       "chew" => current_chew && chew_json(current_chew, now),
       "errands" => errands.as_json(now).presence,
+      "bent" => bent.as_json(now),
+      "routines" => routines.as_json(now).presence,
       "rooms" => rooms_json.presence,
       "sleep" => (sleep.as_json if Sleep.offered?(persona))
     }.compact
@@ -472,9 +489,25 @@ class PersonaLife
       parts << "  The take as it stands:\n#{current.body.to_s.lines.map { |l| "    #{l}" }.join}" if current.body.present?
     end
     parts.concat(errands.render_lines)
+    parts.concat(day_lines)
     return nil if parts.empty?
 
     "## Your own life lately\n\n(Your life between conversations, kept by hob.)\n\n#{parts.join("\n")}"
+  end
+
+  # Her day as she set it, for a conversation: what today leans to, and the
+  # routines she keeps. Facts about her own life; neither is made or changed here.
+  def day_lines(now = Time.current)
+    lines = []
+    if (today = bent.current(now)) && (leaning = bent.leaning(now)).any?
+      note = today.source.to_h["note"]
+      lines << "- What today is for, by your own say: #{leaning.to_sentence}#{" (#{note})" if note}"
+    end
+    if (kept = routines.all).any?
+      lines << "- Routines you keep (you made them; a beat of your own brings each):"
+      kept.each { |o| lines << "  - #{o.body}, #{routines.when_words(o)}" }
+    end
+    lines
   end
 
   # --- writing her life ----------------------------------------------------
@@ -628,6 +661,8 @@ class PersonaLife
     chance = chance_at(now.in_time_zone(zone).hour)
     # Something she said she'd go and do shouldn't wait on a quiet hour.
     chance = [ chance, Errands::ODDS ].max if errands.waiting?(now)
+    # Nor should a routine she set for a quiet hour.
+    chance = [ chance, Routines::ODDS ].max if routines.due?(now)
     rng.rand < chance
   end
 

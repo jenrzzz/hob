@@ -174,6 +174,7 @@ struct DisplayView: View {
                 boards(display)
             }
             if let posts = display.posts, !posts.isEmpty { self.posts(posts) }
+            if display.open != false, display.palettes != nil { settings(display) }
             who(display)
             Section("The device") {
                 Field("Model", ([display.model] + display.roles + (display.status == "active" ? [] : [display.status])).joined(separator: " · "))
@@ -321,6 +322,35 @@ struct DisplayView: View {
         } footer: {
             Text("What agents and people have put on it, until each expires. Swipe to take one down.")
         }
+    }
+
+    /// The way it hangs, its inks, and the longest it sleeps. A choice is sent as it is made.
+    private func settings(_ display: HouseDisplay) -> some View {
+        let palettes = display.palettes ?? []
+        let sleeps = (HouseDisplay.sleeps + [display.maxSleep ?? 300]).uniqued().sorted()
+        return Section {
+            Picker("Hangs", selection: Binding(get: { display.rotate ?? 0 }, set: { turn in set(DisplaySettings(rotate: turn)) })) {
+                ForEach(HouseDisplay.turns, id: \.degrees) { Text($0.words).tag($0.degrees) }
+            }
+            if palettes.count > 1 {
+                Picker("Drawn in", selection: Binding(get: { display.palette ?? palettes[0] }, set: { ink in set(DisplaySettings(palette: ink)) })) {
+                    ForEach(palettes, id: \.self) { Text(HouseDisplay.inks($0)).tag($0) }
+                }
+            } else if let palette = display.palette {
+                Field("Drawn in", HouseDisplay.inks(palette))
+            }
+            Picker("Sleeps at most", selection: Binding(get: { display.maxSleep ?? 300 }, set: { seconds in set(DisplaySettings(maxSleep: seconds)) })) {
+                ForEach(sleeps, id: \.self) { Text(HouseDisplay.sleep($0)).tag($0) }
+            }
+        } header: {
+            Text("Settings")
+        } footer: {
+            Text("A quarter turn lays its boards out the other way up. Fewer inks than the panel has is a quicker, cleaner redraw. A shorter sleep shows a new post sooner and costs battery. The screen changes at its next wake.")
+        }
+    }
+
+    private func set(_ settings: DisplaySettings) {
+        Task { await change { try await session.update(display: id, settings: settings) } }
     }
 
     private func who(_ display: HouseDisplay) -> some View {

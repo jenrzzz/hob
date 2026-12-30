@@ -6,7 +6,9 @@ module V1
   #
   # GET    /v1/displays                 → [display]
   # GET    /v1/displays/:id             → display, with rotation, posts and boards
-  # PATCH  /v1/displays/:id             { audience }   blank clears it
+  # PATCH  /v1/displays/:id             { audience?, rotate?, palette?, max_sleep? }   only what is given changes.
+  #                                     audience: who can see it, blank clears it. rotate: 0, 90, 180 or 270, the way it
+  #                                     hangs. palette: one of its `palettes`. max_sleep: seconds, the longest it sleeps.
   # GET    /v1/displays/:id/frame       → image/png: what it shows now, upright. ?board=<name>: that board, drawn for this screen
   # PUT    /v1/displays/:id/rotation    { rotation: [{ board, seconds, when?: { days?, from?, to? }, until?, by? }] }   the whole of it, in order
   # POST   /v1/displays/:id/next        the rotation moves on to its next board (at the next wake)
@@ -14,7 +16,7 @@ module V1
   # DELETE /v1/displays/:id/posts/:post_id   a live post taken down
   #
   # display: { id, name, model, roles, realm, status, owner, audience?, released_to_by: [{ grant, agent, capability }],
-  #            width, height, max_sleep, last_seen_at?, battery_mv?, rssi?, firmware?, next_wake_at?, open,
+  #            width, height, rotate, palette?, palettes?, max_sleep, last_seen_at?, battery_mv?, rssi?, firmware?, next_wake_at?, open,
   #            showing?: { title, source, kind, board?, post?, remaining, rotates, frame? },
   #            rotation?: [{ board, seconds, when?, until?, by?, kind?, missing, open, on }],
   #            posts?: [post], boards?: [{ name, kind, realm, owner }] }
@@ -38,7 +40,12 @@ module V1
     end
 
     def update
-      Displays.set_audience!(@display, params[:audience])
+      Displays.set_audience!(@display, params[:audience]) if params.key?(:audience)
+      settings = params.permit(:rotate, :palette, :max_sleep).to_h.symbolize_keys
+      if settings.any?
+        open!
+        Displays.configure!(@display, **settings)
+      end
       detail
     end
 

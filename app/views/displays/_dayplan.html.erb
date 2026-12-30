@@ -1,0 +1,31 @@
+<%# A day's plan (Displays::Dayplan), for an e-ink frame and for the home page
+    alike: this is the structure, in the pixels the plan worked out, and each
+    page's stylesheet says what it looks like. `heads` names the columns. %>
+<%# `narrow` columns have room for a title and not for its time, which the hours beside them tell. %>
+<% heads = local_assigns.fetch(:heads, plan.columns.size > 1); narrow = local_assigns[:narrow]; many = plan.columns.size > 3 || narrow %>
+<div class="dayplan <%= "narrow" if narrow %>">
+  <% if heads %>
+    <div class="dp-row"><div class="dp-gutter"></div><% plan.columns.each do |column| %><div class="dp-head <%= "today" if column.today %>"><%= many ? column.date.strftime("%a") : column.label %><small><%= column.date.strftime(many ? "%-d" : column.today || column.label == "Tomorrow" ? "%a %-d" : "%b %-d") %></small></div><% end %></div>
+  <% end %>
+  <% if plan.all_day_rows.positive? %>
+    <div class="dp-row"><div class="dp-gutter"></div><% plan.columns.each do |column| %><div class="dp-whole"><% column.all_day.each do |event| %><div title="<%= event[:title] %>"><%= event[:title] %></div><% end %><% if column.more.positive? %><div class="more">+<%= column.more %> more</div><% end %></div><% end %></div>
+  <% end %>
+  <div class="dp-row dp-grid" style="height: <%= plan.height %>px">
+    <div class="dp-gutter"><% plan.hours.each do |hour, y| %><span style="top: <%= y %>px"><%= hour %></span><% end %></div>
+    <% plan.columns.each do |column| %>
+      <div class="dp-col <%= "today" if column.today %>">
+        <% plan.hours.each do |_, y| %><i style="top: <%= y %>px"></i><% end %>
+        <% if column.blocks.empty? %><div class="dp-free"><%= column.all_day.any? ? "" : "Nothing on" %></div><% end %>
+        <% column.blocks.each do |block| %>
+          <% event = block.event; lines = (block.height - 4) / (plan.line * 0.95).round; one = lines < 2 %>
+          <div class="dp-block <%= "one" if one %> <%= "ended" if block.ended %> <%= "current" if block.current %>"
+               style="top: <%= block.top %>px; height: <%= block.height %>px; left: <%= (100.0 * block.lane / block.lanes).round(2) %>%; width: <%= (100.0 / block.lanes).round(2) %>%; line-height: <%= one ? block.height - 4 : (plan.line * 0.95).round %>px"
+               title="<%= [ event[:when], event[:title], event[:location].presence ].compact.join(" · ") %>">
+            <% if one %><% unless narrow || block.lanes > 1 %><span><%= event[:when] %></span> <% end %><b><%= event[:title] %></b><% else %><b class="clamp" style="-webkit-line-clamp: <%= narrow ? lines : lines - 1 %>"><%= event[:title] %></b><% unless narrow %><span class="one"><%= event[:when] %><%= "–#{event[:end].strftime('%-H:%M')}" if event[:end] %><%= " · #{event[:location]}" if event[:location].present? && block.lanes == 1 %></span><% end %><% end %>
+          </div>
+        <% end %>
+        <% if column.now %><i class="now" style="top: <%= column.now %>px"></i><% end %>
+      </div>
+    <% end %>
+  </div>
+</div>

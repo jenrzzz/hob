@@ -1,4 +1,12 @@
-<div class="center">
-  <div class="big"><%= @now.strftime("%-H:%M") %></div>
-  <h2><%= @now.strftime("%A, %B %-d") %></h2>
+<%# The clock, when a rotation is empty or asks for it: the day, large, and the
+    time as near as a frame can honestly say it (Displays::Clockface). %>
+<% u = @unit; wide = @display_width >= @display_height %>
+<% size = (wide ? [ @display_height - 5 * u, @display_width * 0.42 ].min : [ @display_width - 8 * u, @display_height * 0.42 ].min).floor %>
+<div class="center" style="flex-direction: <%= wide ? "row" : "column" %>; gap: <%= (2 * u).round %>px; text-align: <%= wide ? "left" : "center" %>;">
+  <%= raw Displays::Clockface.dial(size, @about.angle) %>
+  <div style="min-width: 0">
+    <div style="font-size: <%= (1.5 * u).round %>px; font-weight: 700;"><%= @now.strftime("%A") %> <%= @about.part %></div>
+    <div class="about" style="font-size: <%= (wide ? 3.4 * u : 3.2 * u).round %>px; margin: <%= (0.3 * u).round %>px 0 <%= (0.8 * u).round %>px;"><%= @about.words %></div>
+    <div style="font-size: <%= (2.0 * u).round %>px; font-weight: 800; border-top: 3px solid #000; padding-top: <%= (0.5 * u).round %>px; display: inline-block;"><%= @now.strftime("%B %-d") %></div>
+  </div>
 </div>

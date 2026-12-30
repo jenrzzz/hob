@@ -49,7 +49,10 @@ browser has room for everything and can be clicked, so:
 | `html` | Markdown scrubbed into the page; HTML in a sealed frame (below) |
 | `image` | the image |
 
-Widgets are DISPLAY.md's, drawn for a screen with colour and a pointer. `todos` has a circle beside each one that
+Widgets are DISPLAY.md's, drawn for a screen with colour and a pointer. Each widget is one config and one reading
+of hob's data, with a partial for e-ink (`displays/widgets/`) and one for the page (`home/widgets/`); the calendar's
+days and month go further and share their structure (`displays/_dayplan`, `displays/_month`), so the page's calendar
+is the e-ink one in the page's colours, with every event's details to hover over. `todos` has a circle beside each one that
 marks it done. `chart` is the same drawing e-ink gets (`Displays::Chart`), scaled to its cell and turned over in the
 dark. `clock` is kept by the page, so the server writes no time into a panel and a panel's HTML changes only when
 what it shows does.
@@ -161,8 +164,8 @@ board, so it goes on a home as it is.
    output would be the way back for news, if it is missed.
 2. **A layout editor.** The layout is set by a rake task. Drag to rearrange, and a form to add a board, belong on
    the page.
-3. **Telling agents.** `display.list` describes every display as e-ink. An agent can post to a home today, but
-   nothing tells it that HTML there is live and in colour.
+3. **Telling agents.** `display.list` now gives each display a `palette`, and a home's is `colour`, with a line
+   saying HTML there is a live page. Nothing yet tells an agent how wide a panel is on the page.
 4. **Columns of unequal height.** Panels sit in a grid, so a short panel beside a tall one leaves a gap under it.
    dynacat stacked independent columns; a slot could name a column instead of a span.
 5. **Grafana's theme** follows the person's Grafana preference, not the page's light or dark.

@@ -35,6 +35,29 @@ class DisplayDevicesTest < ActionDispatch::IntegrationTest
     assert_response :not_found
   end
 
+  test "a device is the model its firmware says it is, with that panel's page, inks and format" do
+    get "/api/setup", headers: { "ID" => MAC, "Model" => "x" }
+    fridge = Display.find_by!(mac: MAC)
+    assert_equal [ "trmnl_x", 936, 702, 4, 2, "grey16" ], [ fridge.model, fridge.width, fridge.height, fridge.depth, fridge.scale, fridge.palette ]
+    assert_equal [ 1872, 1404 ], fridge.panel_size
+    assert_match(/blank\.png\z/, body["image_url"])
+    perform_enqueued_jobs
+    assert_equal [ 936, 702, 2, 4, "png", 750_000 ], @limner.last.values_at("width", "height", "scale", "depth", "format", "max_bytes")
+    assert_not @limner.last.key?("palette")
+    get URI(body["image_url"]).path
+    assert_equal "image/png", response.media_type
+
+    # A display set up as an OG that turns out to have the four-colour panel.
+    desk = display!("desk-trmnl")
+    Displays::Render.ensure!(desk, "clock")
+    get "/api/display", headers: { "ID" => desk.mac, "Access-Token" => desk.token, "Model" => "og_4clr" }
+    assert_response :success
+    assert_equal [ "trmnl_og_bwry", "bwry", 800, 0 ], [ desk.reload.model, desk.palette, desk.width, desk.frames.count ]
+    perform_enqueued_jobs
+    assert_equal [ "bwry", "png", 90_000 ], @limner.last.values_at("palette", "format", "max_bytes")
+    assert_not @limner.last.key?("scale")
+  end
+
   test "setup refuses an adopted device, so a MAC alone never gets its token" do
     trmnl_setup
     Displays.adopt!(friendly_id: body["friendly_id"], name: "desk-trmnl", owner: @principal, realm: "personal")
@@ -57,7 +80,7 @@ class DisplayDevicesTest < ActionDispatch::IntegrationTest
     trmnl_display(token)
     assert_response :success
     frame = Display.find_by!(mac: MAC).frames.find_by!(source: "setup")
-    assert_equal frame.hex, body["filename"]
+    assert_equal frame.hex.first(31), body["filename"]
   end
 
   test "an adopted display gets its frame, how long to sleep, and is remembered as seen" do
@@ -67,7 +90,7 @@ class DisplayDevicesTest < ActionDispatch::IntegrationTest
     trmnl_display(display.token, "Battery-Voltage" => "4.12", "RSSI" => "-61", "FW-Version" => "1.6.2")
     assert_response :success
     assert_equal 0, body["status"]
-    assert_equal frame.hex, body["filename"]
+    assert_equal frame.hex.first(31), body["filename"]
     assert_equal "http://www.example.com/displays/#{display.token}/frames/#{frame.hex}.bmp", body["image_url"]
     assert body["refresh_rate"].between?(Display::MIN_SLEEP, 300)
     assert_equal false, body["update_firmware"]
@@ -91,19 +114,19 @@ class DisplayDevicesTest < ActionDispatch::IntegrationTest
     Displays.set_rotation!(display, [ { "board" => "one", "seconds" => 300 }, { "board" => "two", "seconds" => 300 } ])
 
     trmnl_display(display.token, "Update-Source" => "button")
-    assert_equal [ frames[0].hex, 200 ], body.values_at("filename", "refresh_rate")
+    assert_equal [ frames[0].hex.first(31), 200 ], body.values_at("filename", "refresh_rate")
     assert_equal "guest_mode", body["special_function"], "what the firmware will run on a double-click"
     assert_not body.key?("action")
 
     # As Rack names the firmware's special_function header.
     trmnl_display(display.token, "HTTP_SPECIAL_FUNCTION" => "true")
-    assert_equal [ frames[1].hex, 300, "guest_mode" ], body.values_at("filename", "refresh_rate", "action")
+    assert_equal [ frames[1].hex.first(31), 300, "guest_mode" ], body.values_at("filename", "refresh_rate", "action")
 
     travel 60
     trmnl_display(display.token)
-    assert_equal [ frames[1].hex, 240 ], body.values_at("filename", "refresh_rate"), "it stays moved on"
+    assert_equal [ frames[1].hex.first(31), 240 ], body.values_at("filename", "refresh_rate"), "it stays moved on"
     trmnl_display(display.token, "HTTP_SPECIAL_FUNCTION" => "true")
-    assert_equal frames[0].hex, body["filename"], "and comes round again"
+    assert_equal frames[0].hex.first(31), body["filename"], "and comes round again"
   end
 
   test "a revoked display is told to reset" do

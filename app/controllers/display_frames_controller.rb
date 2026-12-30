@@ -6,7 +6,10 @@
 class DisplayFramesController < DisplayDeviceController
   def show
     as_display(params[:token]) do
-      next send_data(Displays::Bmp.blank(*@display.panel_size), type: "image/bmp", disposition: "inline") if params[:name] == "blank"
+      if params[:name] == "blank"
+        next send_data(Displays::Png.blank(*@display.panel_size), type: "image/png", disposition: "inline") if @display.frame_format == "png"
+        next send_data(Displays::Bmp.blank(*@display.panel_size), type: "image/bmp", disposition: "inline")
+      end
 
       frame = @display.frames.find_by(digest: "sha256:#{params[:name]}") or next render(json: { error: "not found" }, status: :not_found)
       response.headers["Cache-Control"] = "private, max-age=86400, immutable"

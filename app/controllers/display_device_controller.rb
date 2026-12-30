@@ -23,7 +23,7 @@ class DisplayDeviceController < ApplicationController
   end
 
   def frame_url(frame)
-    name = frame ? "#{frame.hex}.#{frame.extension}" : "blank.bmp"
+    name = frame ? "#{frame.hex}.#{frame.extension}" : "blank.#{@display.frame_format}"
     "#{public_base}/displays/#{@display.token}/frames/#{name}"
   end
 end

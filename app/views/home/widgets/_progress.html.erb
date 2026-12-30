@@ -1,0 +1,5 @@
+<div class="stat">
+  <div class="value"><%= Displays::Chart.format_value(w["value"]) %><% if w["unit"].present? %><span class="unit"><%= w["unit"] %></span><% end %><span class="unit"> of <%= Displays::Chart.format_value(w["max"] || 100) %></span></div>
+  <div class="meter" role="meter" aria-valuenow="<%= w["value"] %>" aria-valuemin="0" aria-valuemax="<%= w["max"] || 100 %>"><i style="width: <%= (Displays::Widgets.fraction(w) * 100).round(1) %>%"></i></div>
+  <% if w["note"].present? %><div class="note"><%= w["note"] %></div><% end %>
+</div>

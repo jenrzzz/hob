@@ -119,6 +119,11 @@ struct HouseDisplay: Decodable, Identifiable, Hashable {
     var releasedToBy: [Reach]?
     var width: Int?
     var height: Int?
+    /// How far clockwise it is turned from the way it left the box: 0, 90, 180 or 270.
+    var rotate: Int?
+    /// The inks it is drawn in, and the ones it may be set to. A page in a browser has neither.
+    var palette: String?
+    var palettes: [String]?
     var maxSleep: Int?
     var lastSeenAt: Date?
     var batteryMv: Int?
@@ -241,6 +246,35 @@ struct DisplayBoard: Decodable, Hashable, Identifiable {
 /// PATCH /v1/displays/:id. Blank clears it.
 struct DisplayAudience: Encodable {
     var audience: String
+}
+
+/// PATCH /v1/displays/:id: how the device is set. Only what is given changes.
+struct DisplaySettings: Encodable {
+    var rotate: Int?
+    var palette: String?
+    var maxSleep: Int?
+}
+
+extension HouseDisplay {
+    static let turns: [(degrees: Int, words: String)] = [
+        (0, "As it left the box"), (90, "Quarter turn clockwise"), (180, "Upside down"), (270, "Quarter turn anticlockwise"),
+    ]
+    static let sleeps = [60, 120, 300, 600, 900, 1800, 3600, 6 * 3600, 24 * 3600]
+
+    static func inks(_ palette: String) -> String {
+        switch palette {
+        case "bw": "Black and white"
+        case "grey4": "4 greys"
+        case "grey16": "16 greys"
+        case "bwry": "Black, white, red, yellow"
+        default: palette
+        }
+    }
+
+    static func sleep(_ seconds: Int) -> String {
+        if seconds < 3600 { return "\(seconds / 60) min" }
+        return seconds % 3600 == 0 ? "\(seconds / 3600) h" : String(format: "%.1f h", Double(seconds) / 3600)
+    }
 }
 
 /// PUT /v1/displays/:id/rotation: the whole of it, in order.

@@ -1,11 +1,11 @@
-<%= render "displays/header", title: @title, meta: @now.strftime("%a %b %-d · %-H:%M") %>
+<%= render "displays/header", title: @title, meta: @now.strftime("%a %b %-d") %>
 <main>
   <% if @todos.empty? %>
     <p class="empty">Nothing due or flagged<%= @unavailable.any? ? " (#{@unavailable.join(', ')} unavailable)" : "" %>.</p>
   <% else %>
     <ul class="items">
       <% @todos.each do |todo| %>
-        <li><span class="when"><%= todo[:when] %></span><span class="what"><%= "⚑ " if todo[:flagged] %><%= todo[:title] %></span></li>
+        <li><span class="box"></span><span class="what"><% if todo[:flagged] %><span class="flag">⚑</span> <% end %><%= todo[:title] %></span><% if todo[:when].present? %><span class="when <%= "late" if todo[:when] == "late" %>" style="min-width: 0"><%= todo[:when] %></span><% end %></li>
       <% end %>
     </ul>
   <% end %>

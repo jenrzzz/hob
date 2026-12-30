@@ -97,6 +97,10 @@ struct HobClient: Sendable {
         try await patch("/v1/displays/\(id)", body: DisplayAudience(audience: audience))
     }
 
+    func update(display id: String, settings: DisplaySettings) async throws -> HouseDisplay {
+        try await patch("/v1/displays/\(id)", body: settings)
+    }
+
     func display(_ id: String) async throws -> HouseDisplay {
         try await get("/v1/displays/\(id)")
     }

@@ -25,6 +25,7 @@ module Home
   WAITING = 6               # sentinel requests a `waiting` view lists
   AGENT_POSTS = 8           # household board posts an `agents` view lists
   CHART = [ 520, 230 ].freeze # a chart's drawing, before the page scales it to its cell
+  DAYPLAN = 320             # pixels of hours in a calendar's days (Displays::Dayplan)
   PARTIALS = %w[widgets frame prose image notice].freeze
   # A view board is one widget of the same name, and these two exist only here.
   WIDGETS = (Displays::Widgets::TYPES + DisplayBoard::BROWSER_VIEWS).freeze
@@ -115,7 +116,7 @@ module Home
     type = widget["type"]
     data = case type
     when "calendar", "todos" then Live.read(widget, now)
-    when "clock" then Displays::Widgets.data(widget, now)
+    when "clock", "countdown" then Displays::Widgets.data(widget, now)
     when "waiting" then waiting
     when "agents" then { posts: BoardPost.includes(:sender_agent).order(created_at: :desc).limit(AGENT_POSTS).to_a }
     when "text" then { html: scrub(markdown(widget["markdown"])) }

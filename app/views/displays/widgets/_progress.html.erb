@@ -1,0 +1,8 @@
+<% value = Displays::Chart.format_value(w["value"]); max = w["max"] || 100 %>
+<% size = [ cell.h * 0.3, cell.w / ([ value.length + w["unit"].to_s.length * 0.6 + 6, 6 ].max * 0.6), u * 3 ].min.floor %>
+<div class="label"><%= w["label"] %></div>
+<div class="stat">
+  <div><span class="value" style="font-size: <%= size %>px"><%= value %></span><% if w["unit"].present? %><span class="unit" style="font-size: <%= (size * 0.45).round %>px"><%= w["unit"] %></span><% end %><span class="unit" style="font-size: <%= (size * 0.45).round %>px; font-weight: 600;"> of <%= Displays::Chart.format_value(max) %></span></div>
+  <div class="meter" style="margin-top: <%= (0.4 * u).round %>px"><i style="width: <%= (Displays::Widgets.fraction(w) * 100).round(1) %>%"></i></div>
+  <% if w["note"].present? %><div class="note"><%= w["note"] %></div><% end %>
+</div>

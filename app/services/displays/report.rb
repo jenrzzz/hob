@@ -20,7 +20,8 @@ module Displays
               status: display.status, owner: display.owner&.name, audience: display.config["audience"].presence,
               released_to_by: reach.select { |rule| Realm.rank_of(rule.release["down_to"]) <= display.realm_rank }
                                    .map { |rule| { grant: rule.id, agent: rule.principal.name, capability: rule.capability } },
-              width: display.width, height: display.height, max_sleep: display.max_sleep,
+              width: display.width, height: display.height, rotate: display.rotate, palette: (display.palette unless display.browser?),
+              palettes: display.palettes.presence, max_sleep: display.max_sleep,
               last_seen_at: display.last_seen_at&.iso8601, battery_mv: display.battery_mv, rssi: display.rssi,
               firmware: display.firmware, open: open }
       row[:next_wake_at] = Displays.next_wake_at(display, at: at).iso8601 if display.active?

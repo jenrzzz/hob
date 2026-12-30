@@ -9,7 +9,7 @@ module Admin
     SHOW_MINUTES = [ 5, 10, 30, 60, 120 ].freeze
 
     before_action :find, except: :index
-    before_action :open!, only: %i[frame rotation advance put_up clear_post]
+    before_action :open!, only: %i[frame rotation advance put_up clear_post configure]
     helper_method :span, :window_words, :clock_time
 
     rescue_from Displays::Error, ActiveRecord::RecordInvalid, ArgumentError, TypeError do |e|
@@ -44,6 +44,14 @@ module Admin
     def update
       Displays.set_audience!(@display, params[:audience])
       redirect_back_or_to admin_displays_path, notice: "#{@display.label}: #{@display.config['audience'].presence || 'no audience said'}."
+    end
+
+    # The way it hangs, its inks, and the longest it sleeps.
+    def configure
+      Displays.configure!(@display, rotate: params[:rotate].presence, palette: params[:palette].presence,
+                                    max_sleep: params[:max_sleep_minutes].present? ? (Float(params[:max_sleep_minutes]) * 60).round : nil)
+      redirect_to admin_display_path(@display), notice: "#{@display.label}: turned #{@display.rotate}°, drawn in #{Displays::PALETTE_NAMES[@display.palette]}, " \
+                                                        "sleeps at most #{span(@display.max_sleep)}. It changes at its next wake."
     end
 
     # One change to the rotation: `op` is add, change, remove, up or down.

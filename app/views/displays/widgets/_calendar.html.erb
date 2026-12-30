@@ -1,15 +1,38 @@
-<% data = c[:data] %>
-<div class="fill">
-  <% if data[:days].all? { |_, events| events.empty? } %>
-    <p class="empty">Nothing on the calendar.</p>
-  <% end %>
-  <% data[:days].each do |day, events| %>
-    <% next if events.empty? %>
-    <% if data[:days].size > 1 %><h3><%= day %></h3><% end %>
-    <ul class="items">
-      <% events.each do |event| %>
-        <li><span class="when"><%= event[:when] %></span><span class="what"><%= event[:title] %></span></li>
-      <% end %>
-    </ul>
-  <% end %>
-</div>
+<% data = c[:data]; style = Displays::Widgets.calendar_style(w, cell, u) %>
+<% room = cell.h - (1.6 * u + 2).round %>
+<% if style == "month" %>
+  <% each = (room - 1.2 * u) / data[:weeks].size %>
+  <div class="fill" style="display: flex"><%= render "displays/month", month: data, names: (cell.w / 7 >= 5 * u ? ((each - 1.3 * u) / (0.9 * u)).floor.clamp(0, 3) : 0), compact: cell.w / 7 < 5 * u %></div>
+<% elsif style == "timeline" %>
+  <%
+    heads = data[:days].size > 1
+    narrow = (cell.w - 1.9 * u) / data[:days].size < 9 * u
+    line = ((narrow ? 1.1 : 1.25) * u).round
+    rough = Displays::Dayplan.layout(data[:days], c[:now], height: 100, line: line)
+    grid = room - (heads ? 1.6 * u : 0) - 0.6 * u - rough.all_day_rows * (1.3 * u + 2) - (rough.all_day_rows.positive? ? 0.2 * u : 0)
+  %>
+  <div class="fill"><%= render "displays/dayplan", plan: Displays::Dayplan.layout(data[:days], c[:now], height: grid.floor, line: line), heads: heads, narrow: narrow %></div>
+<% else %>
+  <%# Only whole lines: as many events as the cell has room for, a day's heading counted as one. %>
+  <% left = Displays::Widgets.rows(cell, u) * 1.62 / 1.4 %>
+  <% listed = data[:days].map do |day, events|
+       left -= 1.1 if data[:days].size > 1
+       kept = events.reject { |event| event[:ended] }.first([ left.floor, 0 ].max)
+       left -= kept.size
+       [ day, kept ]
+     end %>
+  <div class="fill">
+    <% if listed.all? { |_, events| events.empty? } %>
+      <p class="empty">Nothing on the calendar.</p>
+    <% end %>
+    <% listed.each do |day, events| %>
+      <% next if events.empty? %>
+      <% if listed.size > 1 %><h3><%= day %></h3><% end %>
+      <ul class="items">
+        <% events.each do |event| %>
+          <li><span class="when"><%= event[:when] %></span><span class="what"><%= event[:title] %></span></li>
+        <% end %>
+      </ul>
+    <% end %>
+  </div>
+<% end %>

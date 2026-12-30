@@ -1,5 +1,26 @@
-<% now = c[:data][:now] %>
+<%# The time as near as a frame can say it (Displays::Clockface), unless the
+    widget asks for the minute (`digital`), which a screen that redraws every
+    few minutes shows late. %>
+<% now, about = c[:data][:now], c[:data][:about]; style = w["style"].presence || "about" %>
 <div class="clock">
-  <div style="font-size: <%= [cell.h * 0.55, cell.w / 3.2].min.floor %>px; font-weight: 800; line-height: 1; font-variant-numeric: tabular-nums;"><%= now.strftime("%-H:%M") %></div>
-  <div style="font-size: <%= [cell.h * 0.12, u * 1.1].min.floor %>px; font-weight: 700;"><%= now.strftime("%A, %B %-d") %></div>
+  <% if style == "digital" %>
+    <div style="font-size: <%= [cell.h * 0.55, cell.w / 3.2].min.floor %>px; font-weight: 800; line-height: 1; font-variant-numeric: tabular-nums;"><%= now.strftime("%-H:%M") %></div>
+    <div style="font-size: <%= [cell.h * 0.12, u * 1.1].min.floor %>px; font-weight: 700;"><%= now.strftime("%A, %B %-d") %></div>
+  <% elsif style == "date" %>
+    <% num = [ cell.h * 0.5, cell.w * 0.45 ].min.floor %>
+    <div style="font-size: <%= [ num * 0.24, u * 1.6 ].min.floor %>px; font-weight: 800; background: var(--accent); color: #fff; padding: 0 0.6em;"><%= now.strftime("%A") %></div>
+    <div style="font-size: <%= num %>px; font-weight: 800; line-height: 1.05; font-variant-numeric: tabular-nums;"><%= now.day %></div>
+    <div style="font-size: <%= [ num * 0.24, u * 1.6 ].min.floor %>px; font-weight: 700;"><%= now.strftime("%B") %></div>
+  <% else %>
+    <% side = cell.w >= cell.h * 1.5; dial = style == "dial" || cell.h >= 9 * u %>
+    <% size = (side ? [ cell.h * 0.9, cell.w * 0.4 ].min : [ cell.h * 0.5, cell.w * 0.7 ].min).floor %>
+    <% words = [ (side && dial ? cell.w - size - u : cell.w) / ([ about.words.length, 10 ].max * 0.5), cell.h * (dial && !side ? 0.14 : 0.24), u * 3.2 ].min.floor %>
+    <div style="display: flex; flex-direction: <%= side ? "row" : "column" %>; align-items: center; gap: <%= (0.8 * u).round %>px; text-align: <%= side && dial ? "left" : "center" %>;">
+      <% if dial %><%= raw Displays::Clockface.dial(size, about.angle) %><% end %>
+      <div>
+        <div class="about" style="font-size: <%= words %>px"><%= about.words %></div>
+        <div style="font-size: <%= [ words * 0.5, u * 1.2 ].min.floor.clamp(11, 99) %>px; font-weight: 700; margin-top: 0.3em;"><%= now.strftime("%A, %B %-d") %></div>
+      </div>
+    </div>
+  <% end %>
 </div>

@@ -44,6 +44,7 @@ Rails.application.routes.draw do
     get "displays/:id", to: "displays#show", as: :display
     get "displays/:id/frame", to: "displays#frame", as: :display_frame
     post "displays/:id", to: "displays#update", as: :update_display
+    post "displays/:id/settings", to: "displays#configure", as: :display_settings
     post "displays/:id/rotation", to: "displays#rotation", as: :display_rotation
     post "displays/:id/next", to: "displays#advance", as: :display_next
     post "displays/:id/show", to: "displays#put_up", as: :display_show

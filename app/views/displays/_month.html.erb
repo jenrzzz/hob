@@ -1,0 +1,19 @@
+<%# The month as a wall calendar shows it (Pages.calendar_month), for an e-ink
+    frame and the home page alike. `names` writes the first events into each
+    day where there is room; without it a day has a dot for each, up to three. %>
+<% names = local_assigns[:names].to_i %>
+<div class="month <%= "compact" if local_assigns[:compact] %>">
+  <div class="week names"><% month[:weekdays].each do |day| %><div><%= day %></div><% end %></div>
+  <% month[:weeks].each do |week| %>
+    <div class="week">
+      <% week.each do |day| %>
+        <div class="<%= [ ("out" unless day[:inside]), ("today" if day[:today]), ("past" if day[:past]) ].compact.join(" ") %>"<% if day[:events].any? %> title="<%= day[:events].join(" · ") %>"<% end %>>
+          <span class="n"><%= day[:day] %></span><% if names.zero? && day[:events].any? %><span class="dots"><% day[:events].first(3).each do %><b></b><% end %></span><% end %>
+          <% if names.positive? %>
+            <% day[:events].first(names).each_with_index do |title, i| %><div class="ev"><%= i == names - 1 && day[:events].size > names ? "+#{day[:events].size - names + 1} more" : title %></div><% end %>
+          <% end %>
+        </div>
+      <% end %>
+    </div>
+  <% end %>
+</div>

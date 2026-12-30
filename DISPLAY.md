@@ -1,6 +1,8 @@
 # displays
 
-Status: built in hob and in limner, 2026-12-19, not yet deployed. Built: displays, boards (`view`: clock, calendar,
+Status: built in hob and in limner, 2026-12-19. 2026-12-30: the TRMNL X and the four-colour OG (*Inks and sizes*), a clock
+that tells the time as near as a frame can (*The clock*), the calendar as days of blocks (*The calendar*), and the
+`progress` and `countdown` widgets; none of that tried on a device. Built: displays, boards (`view`: clock, calendar,
 todos; `grafana`; `url`; `html`; `image`), rotations, posts, the TRMNL and salver routes, the OPDS shelf, `display.*`,
 the sweep, limner (`~/src/limner`), and the admin pages and `/v1/displays` (*People: admin and API*). Not built: `metrics`
 boards, the other views, upkeep's watch, and salver's `streams`. Not yet tried on a device.
@@ -91,8 +93,14 @@ setup (TRMNL calls this "BYOS"). Once it is, it talks only to hob:
   did, the code on the device's screen no longer matches, and adoption
   fails safe. Once a display is adopted, setup answers 404 until a person
   runs `hob:display:reset`.
-- **Format:** 800×480, 1-bit BMP. Every firmware version accepts that.
-  Newer firmware also takes PNG and 2-bit grayscale (*Open questions*).
+- **Format:** for the OG, 800×480, 1-bit BMP. Every firmware version
+  accepts that. The X and the four-colour OG take a PNG (*Inks and sizes*).
+- **Which TRMNL it is** the firmware says in a `Model` header: `og`,
+  `og_4clr` (the four-colour panel), `x`. hob makes the display that model
+  at setup, and a display whose firmware later says otherwise becomes what
+  it says and has its frames drawn again.
+- **`filename`** is cut to 31 characters: the firmware keeps the last one in
+  32 bytes.
 - **The button.** A press wakes the device and it asks again, so a single
   press is "refresh". A **double-click is "next board"**. The firmware sends
   a `special_function` header on a double-click, and only if an earlier answer
@@ -104,6 +112,57 @@ setup (TRMNL calls this "BYOS"). Once it is, it talks only to hob:
   a double-click.
 - **Updates:** firmware updates are off (`update_firmware: false`). The
   firmware is updated by hand.
+
+### Inks and sizes
+
+A panel prints a few inks and nothing between them. A display's `palette`
+says which, and limner draws every frame for it:
+
+| model | panel | page | palette | frame |
+|---|---|---|---|---|
+| `trmnl_og` | 7.5", 800×480 | 800×480 | `bw` | 1-bit BMP |
+| `trmnl_og_bwry` | 7.5", 800×480, black, white, red, yellow | 800×480 | `bwry` | PNG, indexed, at most 90 kB |
+| `trmnl_x` | 10.3", 1872×1404, 16 greys | 936×702 at `scale` 2 | `grey16` | PNG, 4-bit grey, at most 750 kB |
+| Xteinks | 480×800, 528×792 | the same | `bw`, or `grey4` at `depth` 2 | BMP |
+
+- **The page is not the panel.** `width` and `height` are the page a frame
+  is laid out on, in CSS pixels, and `scale` is the panel's pixels to each
+  of them. The X has nearly twice the OG's pixels to the inch, so its page
+  is 936×702 and limner photographs it at twice the size: type is finer,
+  not smaller, and HTML an agent wrote for the desk reads the same on the
+  fridge.
+- **A large page holds more, rather than saying the same thing bigger.**
+  Everything is measured in a unit, a thirtieth of the page's short side;
+  past 18 pixels the unit stops growing (`Displays.unit`). The X's page is
+  39 units tall where the OG's is 30. It takes a fourth column, and a
+  widget board may have 12 widgets.
+- **Colour is for what matters.** hob's own pages are black on white with
+  three variables: `--accent` (today, now, what is late or flagged),
+  `--hi` (a highlight behind) and `--dim` (what is over). On `bwry` the
+  accent is red and the highlight yellow; on the greys the highlight is a
+  light grey and dim a dark one; on `bw` they are black, white and black,
+  so a page written with them is right on every panel. An agent's HTML may
+  use them too.
+- **Not dithered, a colour goes to an ink by what it is,** not by which is
+  nearest: the grey at the edge of a black letter is as near yellow as
+  anything. limner calls a pixel a colour only if it is vivid, bright and
+  warm, and then red or yellow by its hue; everything else is cut to black
+  or white as on a 1-bit panel. Dithered (pictures), it is Floyd–Steinberg
+  over the four inks.
+- **A four-colour frame with no colour in it is sent as 1-bit,** which that
+  firmware redraws with its fast refresh instead of the long colour one.
+  A dithered picture too big for the device is drawn again undithered
+  (`max_bytes`).
+- **Set by a person** (`Displays.configure!`; the admin page, the app,
+  `PATCH /v1/displays/:id`), at or above the display's realm: the way it
+  hangs (`rotate`: a quarter turn lays the page out the other way and
+  turns the frame for the panel), its `palette`, from the ones its model
+  takes (`palettes`: the X's 16 greys, 4, or black and white; the
+  four-colour OG's colours or black and white; an OG's or an Xteink's
+  black and white or 4 greys), and `max_sleep`. Fewer inks than the panel
+  has is a quicker, cleaner redraw. A change throws the display's frames
+  away, since they were drawn for how it was. `hob:display:turn[fridge,90]`
+  does the first from a shell.
 
 ### Xteink: hob is another salver server
 
@@ -304,10 +363,50 @@ desk-trmnl   calendar 300 · todos 300 · metrics:fleet 300 (when 09:00–18:00)
 desk-x4pro   situation 600 · grafana:cadance-cpu 600
 ```
 
+## The clock
+
+A frame is drawn up to a minute before the wake that takes it and stays up
+until the next one, five minutes later or more. A clock that says 14:05 is
+wrong for most of the time anyone looks at it. So an e-ink clock says the
+time to the nearest quarter hour, in words, beside an hour hand with no
+minute hand (`Displays::Clockface`): "quarter to two", which is as much as
+the screen knows. The day and the date are the large things on it.
+
+The same reasoning took the time of day out of every board's heading. It
+had made each redraw a different picture, so the panel flashed for nothing.
+A frame that says only what changed is the same frame until something does,
+and a TRMNL does not redraw a frame it already has.
+
+A `clock` widget takes `style`: `about` (the default), `dial`, `date` (the
+day alone, as a calendar's page), or `digital` for the minute, late as it
+will be. In a browser the page keeps its own time and shows the minute.
+
+## The calendar
+
+The calendar board draws days, not a list (`Displays::Dayplan`): a column
+for each day, the hours down it, an event a block where it falls and as
+long as it lasts. All-day events sit above their column. What is over
+today is hollow, what is on now takes the accent, and a line marks now,
+moved every ten minutes. Events that collide share the column side by
+side. A single day that is today starts an hour before now: what is left
+of it. Up to three days have a card beside them with the date, what is
+next and when, and what is on now; more days are a week across the page.
+
+`style` on the board or on a `calendar` widget chooses: `timeline` (this),
+`month` (the weeks of a wall calendar, today marked, a dot or a title for
+each event), or `agenda` (the list). A widget that does not say is a
+timeline where its cell has room and a list where it has not.
+
+The arithmetic is done once and drawn twice. `displays/_dayplan` and
+`displays/_month` are the structure, in pixels the plan worked out; the
+e-ink layout and the home page each bring a stylesheet. On the home page an
+event says the rest of itself when pointed at.
+
 ## Widget boards
 
 A `widgets` board is how agents make boards of their own: a heading and
-up to 8 widgets in 1 to 3 columns (a portrait screen takes at most 2).
+up to 12 widgets in 1 to 4 columns (a small landscape screen takes 3, a
+portrait one 2, or 3 if it is large).
 Widgets flow left to right, and the last one in a row widens to fill it.
 hob computes the grid in pixels (`Displays::Widgets.geometry`) instead of
 leaving it to CSS, so a picture is drawn at exactly the size it is shown.
@@ -317,14 +416,18 @@ leaving it to CSS, so a picture is drawn at exactly the size it is shown.
 | `text` | `markdown` | what it says |
 | `stat` | `label`, `value`, `unit?`, `note?` | a big number, as large as its cell allows |
 | `list` | `title?`, `items` | up to 12 lines |
-| `calendar` | `title?`, `days?` | live, from hob's calendars |
-| `todos` | `title?`, `flagged?`, `due_days?`, `list?`, `tag?` | live, from hob's todos |
-| `clock` | | the time and date |
+| `progress` | `label`, `value`, `max?`, `unit?`, `note?` | a bar, part full |
+| `countdown` | `label`, `date`, `note?` | whole days until a date, or since; live |
+| `calendar` | `title?`, `days?`, `style?` | live, from hob's calendars (*The calendar*) |
+| `todos` | `title?`, `flagged?`, `due_days?`, `list?`, `tag?` | live, from hob's todos, as many as the cell has lines for |
+| `clock` | `style?` | the time, about, and the date (*The clock*) |
 | `grafana` | `title?`, `dashboard`, `panel`, `from?`, `to?`, `vars?` | a panel |
 | `image` | `title?`, `data`, `media_type` | an image |
 | `chart` | `title?`, `labels`, `series` (1 to 3: `label?`, `values`, `style?` line or bar), `unit?`, `min?`, `max?` | black lines and bars as inline SVG, every value written on it (`Displays::Chart`) |
 
-Any widget can take `span`, the number of columns it covers.
+Any widget can take `span`, the number of columns it covers, and `tall`
+(1 to 3): its row is that many times as tall as a plain one, which is what
+a calendar's timeline wants.
 
 `text`, `stat` and `list` show what the board says until it is put
 again; that is how an agent updates a number. `calendar`, `todos` and
@@ -489,7 +592,7 @@ the companion app (Displays, under More), which do the same things.
   rotation, a post, the clock) and for how long, with the picture: the
   display's own frame, drawn now if it has to be, turned upright and
   written as a PNG (`Displays::Png`), since a frame is the panel's picture,
-  a 1-bit BMP turned the way the panel hangs.
+  a BMP or a PNG turned the way the panel hangs.
 - **Its rotation.** Slots are added, removed, reordered, and given a time
   each turn and a window of the week. A slot an agent added keeps its `by`.
 - **Next, and show now.** *Next board* moves the rotation on
@@ -504,6 +607,8 @@ the companion app (Displays, under More), which do the same things.
   of any kind, its config as JSON (`Displays.define_board!`); the app only
   reads them. A config comes back without its picture bytes, and one saved
   without them keeps its pictures.
+- **The device's settings.** The way it hangs, its inks, and the longest
+  it sleeps (*Inks and sizes*).
 - **Who can see it.** Its `audience`, told to whoever reads a release
   (SENTINEL.md, *Releases*), and the grants that can release onto it.
 
@@ -518,7 +623,7 @@ hour.
 | `/admin/displays`, `/admin/displays/:id` | the displays; one display, with everything above |
 | `/admin/displays/boards`, `/admin/displays/boards/:name` | the boards; one board, on each screen, and its form |
 | `GET /v1/displays`, `GET /v1/displays/:id` | the displays, briefly; one with its `rotation`, `posts` and `boards` |
-| `PATCH /v1/displays/:id { audience }` | who can see it |
+| `PATCH /v1/displays/:id { audience?, rotate?, palette?, max_sleep? }` | who can see it; how the device is set (*Inks and sizes*) |
 | `GET /v1/displays/:id/frame` (`?board=<name>`) | the PNG of what it shows now, or of a board as it would draw it; an ETag saves sending it twice |
 | `PUT /v1/displays/:id/rotation { rotation }` | the rotation, whole and in order |
 | `POST /v1/displays/:id/next` | the next board |
@@ -591,10 +696,13 @@ the hardware checks in 3, the `metrics` board and the rest of the views in
 
 ## Open questions
 
-1. **TRMNL details to check against the firmware:** whether `filename`
-   alone suppresses a redraw; whether this unit's firmware takes PNG
-   and 2-bit grayscale. Grey would make `grafana` and `metrics` boards
-   look much better.
+1. **TRMNL details to check on the devices.** What the X and the
+   four-colour OG are sent was read out of the firmware's source (1.8.24)
+   and TRMNL's `/api/models`, not seen on a panel: the `Model` header's
+   values, that 4-bit grey and four-colour indexed PNGs draw as meant, and
+   how the red and yellow inks really look next to `#f00` and `#ff0`. Also
+   still open: whether `filename` alone suppresses a redraw, and 2-bit
+   grey on the OG (`og_plus` in TRMNL's own list), which hob does not send.
 2. **Repaint flashing on the X4 Pro.** A full refresh every 5 minutes may
    be too much. salver could learn a partial refresh for a sleep screen
    that is only slightly different, but that is a firmware change, and

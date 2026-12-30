@@ -1,15 +1,86 @@
-<%= render "displays/header", title: "Calendar", meta: @now.strftime("%a %b %-d · %-H:%M") %>
-<main>
-  <% if @days.all? { |_, events| events.empty? } %>
-    <p class="empty">Nothing on the calendar<%= @unavailable.any? ? " (#{@unavailable.join(', ')} unavailable)" : "" %>.</p>
+<%# The calendar board: the days as blocks (Displays::Dayplan), beside the
+    date and what is next; or the month; or the list it used to be. No time
+    of day in the heading: a frame that says only what changed is a frame
+    the panel does not redraw. %>
+<% u = @unit; wide = @display_width >= @display_height %>
+<% if @style == "month" %>
+  <%= render "displays/header", title: @month[:title], meta: @now.strftime("%A %-d") %>
+  <% cell = (@display_height - 6.5 * u) / @month[:weeks].size %>
+  <main style="display: flex"><%= render "displays/month", month: @month, names: ((cell - 1.4 * u) / (0.9 * u)).floor.clamp(0, 4) %></main>
+<% elsif @style == "agenda" %>
+  <%= render "displays/header", title: @title, meta: @now.strftime("%a %b %-d") %>
+  <main>
+    <% listed = @days.map { |label, events| [ label, events.reject { |event| event[:ended] } ] } %>
+    <% if listed.all? { |_, events| events.empty? } %>
+      <p class="empty">Nothing on the calendar<%= @unavailable.any? ? " (#{@unavailable.join(', ')} unavailable)" : "" %>.</p>
+    <% end %>
+    <% listed.each do |label, events| %>
+      <% next if events.empty? %>
+      <h2><%= label %></h2>
+      <ul class="items">
+        <% events.each do |event| %>
+          <li><span class="when"><%= event[:when] %></span><span class="what"><%= event[:title] %><%= " · #{event[:location]}" if event[:location].present? %></span></li>
+        <% end %>
+      </ul>
+    <% end %>
+  </main>
+<% else %>
+  <%
+    side = @days.size <= 3
+    upcoming = @days.flat_map { |label, events, date| events.reject { |e| e[:ended] || e[:all_day] }.map { |e| [ label, e ] } }
+    current, coming = upcoming.partition { |_, e| e[:start] <= @now }
+    next_label, next_event = coming.first
+    whole = @days.first[1].select { |e| e[:all_day] }
+    side_w = wide ? (13 * u).round : @display_width - (2.4 * u).round
+    side_h = wide ? @display_height - (2.4 * u).round : (9.5 * u).round
+    heads = @days.size > 1
+    rows = Displays::Dayplan::ALL_DAY + 1
+    grid_h = if side
+      (wide ? @display_height - 2.4 * u : @display_height - 2.4 * u - side_h - 0.8 * u) - (heads ? 1.6 * u : 0) - 0.6 * u
+    else
+      @display_height - 2.4 * u - 3.4 * u - 1.6 * u - 0.6 * u
+    end
+    narrow = (@display_width - 2.4 * u - (side && wide ? side_w + 0.8 * u : 0) - 1.9 * u) / @days.size < 9 * u
+    line = ((narrow ? 1.1 : 1.25) * u).round
+    plan = Displays::Dayplan.layout(@days, @now, height: 100, line: line)
+    grid_h -= [ plan.all_day_rows, rows ].min * (1.3 * u + 2) + (plan.all_day_rows.positive? ? 0.2 * u : 0)
+    plan = Displays::Dayplan.layout(@days, @now, height: grid_h.floor, line: line)
+  %>
+  <style>
+    body { <%= side && wide ? "flex-direction: row;" : "" %> }
+    .daycard { flex: none; display: flex; flex-direction: <%= wide ? "column" : "row" %>; gap: <%= (0.8 * u).round %>px; <%= wide ? "width: #{side_w}px;" : "height: #{side_h}px;" %> overflow: hidden; }
+    .daycard .date { <%= wide ? "" : "flex: 0 0 #{(11 * u).round}px;" %> border: 3px solid #000; text-align: center; display: flex; flex-direction: column; }
+    .daycard .date .dow { background: var(--accent); color: #fff; font-weight: 800; font-size: <%= (1.3 * u).round %>px; padding: <%= (0.15 * u).round %>px 0; }
+    .daycard .date .num { font-weight: 800; font-size: <%= (5.4 * u).round %>px; line-height: 1.05; font-variant-numeric: tabular-nums; }
+    .daycard .date .mon { font-weight: 700; font-size: <%= (1.15 * u).round %>px; padding-bottom: <%= (0.3 * u).round %>px; }
+    .daycard .next { flex: 1; min-height: 0; min-width: 0; overflow: hidden; }
+    .daycard .cap { font-size: <%= (0.85 * u).round %>px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.04em; border-bottom: 2px solid #000;
+                    padding-bottom: <%= (0.15 * u).round %>px; margin-bottom: <%= (0.3 * u).round %>px; }
+    .daycard .at { font-weight: 800; font-size: <%= (2.3 * u).round %>px; line-height: 1.05; font-variant-numeric: tabular-nums; }
+    .daycard .at small { font-size: 0.45em; font-weight: 700; margin-left: 0.3em; }
+    .daycard .what { font-weight: 700; font-size: <%= (1.25 * u).round %>px; line-height: 1.15; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+    .daycard .where { font-size: <%= (0.95 * u).round %>px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .daycard .nowon { margin-top: <%= (0.5 * u).round %>px; font-size: <%= (0.95 * u).round %>px; font-weight: 600; line-height: 1.3; }
+    .daycard .nowon b { background: var(--accent); color: #fff; padding: 0 <%= (0.3 * u).round %>px; font-weight: 800; margin-right: 0.2em; }
+    .plan { flex: 1; min-width: 0; min-height: 0; }
+  </style>
+  <% if side %>
+    <div class="daycard">
+      <div class="date"><div class="dow"><%= @now.strftime("%A") %></div><div class="num"><%= @now.day %></div><div class="mon"><%= @now.strftime("%B") %></div></div>
+      <div class="next">
+        <div class="cap"><%= next_event ? "Next" : "Calendar" %></div>
+        <% if next_event %>
+          <div class="at"><%= next_event[:when] %><% unless next_label == "Today" %><small><%= next_label %></small><% end %></div>
+          <div class="what"><%= next_event[:title] %></div>
+          <% if next_event[:location].present? %><div class="where"><%= next_event[:location] %></div><% end %>
+        <% else %>
+          <div class="what"><%= @unavailable.any? ? "#{@unavailable.join(', ')} could not be read" : "Nothing more #{@days.size == 1 ? 'today' : 'coming up'}" %></div>
+        <% end %>
+        <% if (on = current.first) %><div class="nowon"><b>Now</b><%= on[1][:title] %><%= " until #{on[1][:end].strftime('%-H:%M')}" if on[1][:end] %></div><% end %>
+      </div>
+    </div>
+  <% else %>
+    <%= render "displays/header", title: @title, meta: @now.strftime("%A, %B %-d") %>
   <% end %>
-  <% @days.each do |label, events| %>
-    <% next if events.empty? %>
-    <h2><%= label %></h2>
-    <ul class="items">
-      <% events.each do |event| %>
-        <li><span class="when"><%= event[:when] %></span><span class="what"><%= event[:title] %><%= " · #{event[:location]}" if event[:location].present? %></span></li>
-      <% end %>
-    </ul>
-  <% end %>
-</main>
+  <div class="plan"><%= render "displays/dayplan", plan: plan, heads: heads, narrow: narrow %></div>
+<% end %>

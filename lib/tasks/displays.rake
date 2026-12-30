@@ -51,6 +51,14 @@ namespace :hob do
       end
     end
 
+    desc "Turn a screen the way it hangs (0, 90, 180 or 270 clockwise): bin/rails \"hob:display:turn[fridge,90]\""
+    task :turn, [ :name, :rotate ] => :environment do |_task, args|
+      Clearance.with(Displays.top_realm) do
+        display = Displays.configure!(display_task_find(args[:name]), rotate: args[:rotate])
+        puts "#{display.label}: laid out at #{display.width}x#{display.height}, turned #{display.rotate}"
+      end
+    end
+
     desc "Define or change a board: bin/rails \"hob:display:board[calendar,view,personal,jenner]\" CONFIG='{\"view\":\"calendar\"}' STALE_AFTER=600"
     task :board, [ :name, :kind, :realm, :owner ] => :environment do |_task, args|
       abort "usage: bin/rails \"hob:display:board[name,kind,realm=household,owner=jenner]\" CONFIG='{...}'" if args[:name].blank?

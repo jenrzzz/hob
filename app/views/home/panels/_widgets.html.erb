@@ -2,7 +2,7 @@
 <div class="widgets" style="--columns: <%= columns %>">
   <% cells.each do |c| %>
     <% w = c[:widget] %>
-    <% label = bare ? nil : (w["title"].presence || { "stat" => w["label"], "calendar" => "Calendar", "todos" => (w["flagged"] ? "Flagged" : "Due soon"), "waiting" => "Waiting on you", "agents" => "The agents' board" }[c[:type]]) %>
+    <% label = bare ? nil : (w["title"].presence || { "stat" => w["label"], "progress" => w["label"], "countdown" => w["label"], "calendar" => "Calendar", "todos" => (w["flagged"] ? "Flagged" : "Due soon"), "waiting" => "Waiting on you", "agents" => "The agents' board" }[c[:type]]) %>
     <div class="widget <%= c[:type] %>" style="--span: <%= c[:span] %>">
       <% if label %><h3><%= label %></h3><% end %>
       <% if c[:data] && c[:data][:pending] %>

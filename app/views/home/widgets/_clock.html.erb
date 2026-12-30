@@ -1,2 +1,4 @@
+<%# A browser keeps its own time, to the minute: what e-ink says as "half past
+    three" (Displays::Clockface) is exact here. `date` shows the day alone. %>
 <% zone = Displays.zone.tzinfo.name %>
-<div class="clock"><div class="time" data-clock="time" data-zone="<%= zone %>"></div><div class="date" data-clock="date" data-zone="<%= zone %>"></div></div>
+<div class="clock"><% unless w["style"] == "date" %><div class="time" data-clock="time" data-zone="<%= zone %>"></div><% end %><div class="date <%= "alone" if w["style"] == "date" %>" data-clock="date" data-zone="<%= zone %>"></div></div>

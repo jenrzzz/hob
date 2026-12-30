@@ -14,19 +14,22 @@ module Displays
   # itself is only ever HTML with no network. Geometry is computed here in
   # pixels, not left to CSS, so a picture is drawn at the size it is shown.
   module Widgets
-    TYPES = %w[text stat list chart calendar todos clock grafana image].freeze
+    TYPES = %w[text stat list chart progress countdown calendar todos clock grafana image].freeze
     PICTURES = %w[grafana image].freeze
-    LIVE = %w[calendar todos clock].freeze
-    MAX_WIDGETS = 8
-    MAX_COLUMNS = 3
+    LIVE = %w[calendar todos clock countdown].freeze
+    MAX_WIDGETS = 12
+    MAX_COLUMNS = 4   # on a large landscape page; a small one takes 3, a portrait one 2 (or 3, large)
     LIMITS = { "title" => 60, "label" => 40, "value" => 24, "unit" => 12, "note" => 80, "markdown" => 2_000, "item" => 120 }.freeze
     MAX_ITEMS = 12
     KEYS = {
       "text" => %w[markdown title], "stat" => %w[label value unit note], "list" => %w[title items],
       "chart" => %w[title labels series unit min max],
-      "calendar" => %w[title days], "todos" => %w[title flagged due_days list tag], "clock" => %w[],
+      "progress" => %w[label value max unit note], "countdown" => %w[label date note],
+      "calendar" => %w[title days style], "todos" => %w[title flagged due_days list tag], "clock" => %w[style],
       "grafana" => %w[title dashboard panel from to vars], "image" => %w[title data media_type]
     }.freeze
+    TODO_ROWS = 8
+    MAX_TALL = 3      # how many times the height of a plain row a widget's row may be
 
     Cell = Struct.new(:widget, :x, :y, :w, :h, keyword_init: true)
     Geometry = Struct.new(:cells, :header, :u, keyword_init: true)
@@ -57,8 +60,9 @@ module Displays
 
       type = widget["type"]
       problems = []
-      unknown = widget.keys - %w[type span] - KEYS[type]
-      problems << "#{at} (#{type}) has unknown keys #{unknown.join(', ')}; it takes #{(KEYS[type] + %w[span]).join(', ')}" if unknown.any?
+      unknown = widget.keys - %w[type span tall] - KEYS[type]
+      problems << "#{at} (#{type}) has unknown keys #{unknown.join(', ')}; it takes #{(KEYS[type] + %w[span tall]).join(', ')}" if unknown.any?
+      problems << "#{at} tall is 1 to #{MAX_TALL}" if widget.key?("tall") && !(widget["tall"].is_a?(Integer) && widget["tall"].between?(1, MAX_TALL))
       problems << "#{at} span is 1 to #{MAX_COLUMNS}" if widget.key?("span") && !(widget["span"].is_a?(Integer) && widget["span"].between?(1, MAX_COLUMNS))
       %w[title label unit note].each do |key|
         problems << "#{at} #{key} is at most #{LIMITS[key]} characters" if widget.key?(key) && !short?(widget[key], LIMITS[key])
@@ -76,6 +80,16 @@ module Displays
         end
       when "calendar"
         problems << "#{at} days is 1 to 7" if widget.key?("days") && !(widget["days"].is_a?(Integer) && widget["days"].between?(1, 7))
+        problems << "#{at} style is one of #{Pages::CALENDAR_STYLES.join(', ')}" if widget.key?("style") && !Pages::CALENDAR_STYLES.include?(widget["style"])
+      when "clock"
+        problems << "#{at} style is one of #{Clockface::STYLES.join(', ')}" if widget.key?("style") && !Clockface::STYLES.include?(widget["style"])
+      when "progress"
+        problems << "#{at} needs a label" unless short?(widget["label"], LIMITS["label"], present: true)
+        problems << "#{at} needs a value, a number" unless widget["value"].is_a?(Numeric)
+        problems << "#{at} max is a number above 0" if widget.key?("max") && !(widget["max"].is_a?(Numeric) && widget["max"].positive?)
+      when "countdown"
+        problems << "#{at} needs a label" unless short?(widget["label"], LIMITS["label"], present: true)
+        problems << "#{at} needs a date (2027-01-15)" unless date(widget["date"])
       when "todos"
         problems << "#{at} due_days is 0 to 30" if widget.key?("due_days") && !(widget["due_days"].is_a?(Integer) && widget["due_days"].between?(0, 30))
       when "grafana"
@@ -96,6 +110,18 @@ module Displays
       value.is_a?(String) && value.length <= max && (!present || value.strip.present?)
     end
 
+    def date(value)
+      value.is_a?(String) && value.match?(/\A\d{4}-\d{2}-\d{2}\z/) ? Date.iso8601(value) : nil
+    rescue Date::Error
+      nil
+    end
+
+    # The columns a page of this size takes, whatever a board asks for.
+    def max_columns(width, height)
+      roomy = [ width, height ].min >= 600
+      width >= height ? (roomy ? 4 : 3) : (roomy ? 3 : 2)
+    end
+
     def volatile?(config)
       Array(config["widgets"]).any? { |widget| widget.is_a?(Hash) && widget["type"] == "grafana" }
     end
@@ -104,23 +130,28 @@ module Displays
     # portrait panel takes at most two columns.
     def geometry(display, config)
       width, height = display.width, display.height
-      u = [ width, height ].min / 30.0
+      u = Displays.unit(width, height)
       pad, gap = (1.2 * u).round, (0.8 * u).round
       header = config["title"].present? ? (2.6 * u).round : 0
-      columns = (config["columns"] || 1).clamp(1, width >= height ? MAX_COLUMNS : 2)
+      columns = (config["columns"] || 1).clamp(1, max_columns(width, height))
       rows = flow(config["widgets"], columns)
       count = rows.size
       top = pad + (header.positive? ? header + gap : 0)
-      row_h = ((height - top - pad - (count - 1) * gap) / count.to_f).floor
+      # A row is as tall as its tallest widget asks (`tall`), against the others.
+      weights = rows.map { |row| row.map { |widget, _| (widget["tall"] || 1).clamp(1, MAX_TALL) }.max }
+      each = (height - top - pad - (count - 1) * gap) / weights.sum.to_f
       col_w = ((width - 2 * pad - (columns - 1) * gap) / columns.to_f).floor
+      y = top
       cells = rows.each_with_index.flat_map do |row, r|
         col = 0
-        row.map do |widget, span|
-          cell = Cell.new(widget: widget, x: pad + col * (col_w + gap), y: top + r * (row_h + gap),
-                          w: span * col_w + (span - 1) * gap, h: row_h)
+        row_h = (each * weights[r]).floor
+        placed = row.map do |widget, span|
+          cell = Cell.new(widget: widget, x: pad + col * (col_w + gap), y: y, w: span * col_w + (span - 1) * gap, h: row_h)
           col += span
           cell
         end
+        y += row_h + gap
+        placed
       end
       Geometry.new(cells: cells, header: header, u: u)
     end
@@ -152,13 +183,45 @@ module Displays
       [ cell.w, [ cell.h - label, 1 ].max ]
     end
 
+    # The lines of a list a cell has room for, under its label.
+    def rows(cell, u)
+      ((cell.h - 1.9 * u) / (1.62 * u)).floor.clamp(2, 24)
+    end
+
+    # How a calendar widget is drawn in a cell: as it asks, or as days of
+    # blocks where there is room for them and a list where there is not.
+    def calendar_style(widget, cell, u)
+      widget["style"].presence || (cell.h >= 14 * u && cell.w >= 12 * u ? "timeline" : "agenda")
+    end
+
     # The data a live widget shows, read now at the caller's clearance.
-    def data(widget, now)
+    # `rows` is how many lines its cell can show, when the caller knows.
+    def data(widget, now, rows: TODO_ROWS)
       case widget["type"]
-      when "calendar" then Pages.calendar_days(widget.merge("days" => widget["days"] || 1), now)
-      when "todos" then Pages.todo_items(widget, now, limit: 8)
-      when "clock" then { now: now }
+      when "calendar"
+        widget["style"] == "month" ? Pages.calendar_month(widget, now) : Pages.calendar_days(widget.merge("days" => widget["days"] || 1), now)
+      when "todos" then Pages.todo_items(widget, now, limit: rows)
+      when "clock" then { now: now, about: Clockface.about(now) }
+      when "countdown" then countdown(widget, now)
       end
+    end
+
+    # { days, number, unit, on }: whole days from today, so it is right all day.
+    def countdown(widget, now)
+      day = date(widget["date"])
+      days = (day - now.to_date).to_i
+      number, unit = case days
+      when 0 then [ "Today", nil ]
+      when 1 then [ "Tomorrow", nil ]
+      when -1 then [ "Yesterday", nil ]
+      else [ days.abs.to_s, days.positive? ? "days" : "days ago" ]
+      end
+      { days: days, number: number, unit: unit, on: day.strftime(day.year == now.year ? "%A, %B %-d" : "%B %-d, %Y") }
+    end
+
+    # How full a progress widget's bar is, 0 to 1.
+    def fraction(widget)
+      (widget["value"].to_f / (widget["max"] || 100).to_f).clamp(0.0, 1.0)
     end
   end
 end

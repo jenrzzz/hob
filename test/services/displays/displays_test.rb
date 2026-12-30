@@ -237,4 +237,36 @@ class DisplaysTest < ActiveSupport::TestCase
     assert_equal [ 800, 480, 1, 1 ], bmp[18, 12].unpack("l<l<vv")
     assert_equal 62 + 100 * 480, bmp.bytesize
   end
+
+  test "the calendar board is the days as blocks, the month, or the list, and says no time of day" do
+    travel_to Time.zone.parse("2026-12-30 21:50 UTC")
+    events = [ { "start" => "2026-12-30T22:30:00Z", "end" => "2026-12-30T23:30:00Z", "title" => "Dentist", "location" => "450 Sutter" },
+               { "all_day" => true, "start" => "2026-12-31", "end" => "2027-01-01", "title" => "New Year's Eve" } ]
+    asked = []
+    read = ->(filters = {}) { asked << filters; { "events" => events, "unavailable" => [] } }
+    was = Calendars.method(:events)
+    Calendars.define_singleton_method(:events, &read)
+    begin
+      draw = ->(config) { Displays::Pages.calendar(DisplayBoard.new(config: config), @desk, Time.current.in_time_zone(Displays.zone)) }
+      days = draw.({})
+      assert_includes days, %(class="dp-block)
+      assert_includes days, "Dentist"
+      assert_includes days, ">Next<"
+      assert_no_match(/21:5\d/, days, "the minute it was drawn at is not on it")
+      assert_includes draw.({ "style" => "month" }), "December 2026"
+      assert_equal [ "2026-11-29", "2027-01-03" ], asked.last.values_at("from", "to")
+      list = draw.({ "style" => "agenda" })
+      assert_includes list, %(<ul class="items">)
+      assert_not_includes list, %(class="dp-block)
+    ensure
+      Calendars.define_singleton_method(:events, was)
+    end
+  end
+
+  test "a page is written in its panel's inks" do
+    bwry = display!("kitchen", model: "trmnl_og_bwry")
+    assert_includes Displays::Pages.clock(bwry), "--accent: #f00"
+    assert_includes Displays::Pages.clock(@desk), "--accent: #000"
+    assert_includes Displays::Pages.clock(display!("fridge", model: "trmnl_x")), "--u: 18.0px"
+  end
 end

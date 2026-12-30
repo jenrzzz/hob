@@ -106,11 +106,11 @@ module Displays
         source = if widget["type"] == "grafana"
           { "grafana" => grafana(widget) }
         else
-          frame = Struct.new(:width, :height).new(width, height)
+          frame = Struct.new(:width, :height, :palette).new(width, height, display.palette)
           { "html" => Pages.content({ "image" => widget.slice("data", "media_type") }, frame) }
         end
-        request = { "source" => source, "width" => width, "height" => height, "rotate" => 0, "depth" => display.depth,
-                    "mode" => "dither", "format" => "png" }
+        request = inks(display, { "source" => source, "width" => width, "height" => height, "rotate" => 0,
+                                  "mode" => "dither", "format" => "png" })
         request["wait"] = GRAFANA_WAIT if widget["type"] == "grafana"
         bytes = Limner.render(request)
         drawn[i] = { uri: "data:image/png;base64,#{Base64.strict_encode64(bytes)}", width: width, height: height }
@@ -120,8 +120,20 @@ module Displays
     end
 
     def body(display, source, mode: "threshold")
-      { "source" => source, "width" => display.width, "height" => display.height, "rotate" => display.rotate,
-        "depth" => display.depth, "mode" => mode, "format" => "bmp" }
+      request = { "source" => source, "width" => display.width, "height" => display.height, "rotate" => display.rotate,
+                  "mode" => mode, "format" => display.frame_format }
+      request["max_bytes"] = display.max_frame_bytes if display.max_frame_bytes
+      inks(display, request)
+    end
+
+    # What the panel prints and how finely: its greys or its colours, and the
+    # panel's pixels to each of the page's. Said only where it is not limner's
+    # default, so a plain panel's request is what it always was.
+    def inks(display, request)
+      request["depth"] = display.depth
+      request["palette"] = display.palette if display.colour?
+      request["scale"] = display.scale if display.scale > 1
+      request
     end
 
     # Read a board's data at the display's realm, or its owner's ceiling if

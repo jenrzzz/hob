@@ -1,0 +1,4 @@
+<div class="stat <%= "soon" if data[:days].between?(0, 1) %>">
+  <div class="value"><%= data[:number] %><% if data[:unit] %><span class="unit"><%= data[:unit] %></span><% end %></div>
+  <div class="note"><%= w["note"].presence || data[:on] %></div>
+</div>

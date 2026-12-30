@@ -6,7 +6,7 @@ module Sentinel
         "name" => "display.board.put",
         "description" => "Make a widget board, or change one you made, by name: a heading and up to " \
                          "#{Displays::Widgets::MAX_WIDGETS} widgets in 1 to #{Displays::Widgets::MAX_COLUMNS} columns, drawn " \
-                         "black and white at each screen's size. Putting it again replaces it whole: that is how a stat or a " \
+                         "at each screen's size in that screen's inks (black and white, greys, or black, white, red and yellow). Putting it again replaces it whole: that is how a stat or a " \
                          "list changes. The board is stamped with this request's clearance, and can go only on screens at " \
                          "or above it. Making a board shows it nowhere: display.rotation.add puts it in a screen's rotation. " \
                          "Use display.preview with the same widgets to see it first. Returns { board: #{BOARD_JSON} }.",

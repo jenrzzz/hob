@@ -182,6 +182,10 @@ final class Session {
         try await connected().update(display: id, audience: audience)
     }
 
+    func update(display id: String, settings: DisplaySettings) async throws -> HouseDisplay {
+        try await connected().update(display: id, settings: settings)
+    }
+
     func display(_ id: String) async throws -> HouseDisplay {
         try await connected().display(id)
     }

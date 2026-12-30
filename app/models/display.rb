@@ -21,10 +21,28 @@ class Display < ApplicationRecord
   STATUSES = %w[pending active revoked].freeze
   ROTATIONS = [ 0, 90, 180, 270 ].freeze
 
-  # What each model is, as it leaves the box: its panel (layout at rotate 0),
-  # its kind, and what it does by default.
+  # What a panel can print (DISPLAY.md, "Inks"): black and white, greys, or
+  # black, white, red and yellow. A frame is drawn for its display's inks.
+  PALETTES = %w[bw grey4 grey16 bwry].freeze
+  GREYS = { 1 => "bw", 2 => "grey4", 4 => "grey16" }.freeze
+
+  # What each model is, as it leaves the box: the page a frame is laid out
+  # on (width and height at rotate 0, in CSS pixels), its kind, and what it
+  # does by default. `scale` is the panel's pixels to each of the page's, so
+  # a dense panel is drawn finer and not smaller; `palette` its inks, when
+  # they are not the greys of `depth`, and `palettes` the ones a person may
+  # choose for it (an Xteink's are bw and grey4); `format` and `max_bytes`
+  # what its firmware will take.
   MODELS = {
-    "trmnl_og" => { "kind" => "trmnl", "width" => 800, "height" => 480, "roles" => %w[screen], "max_sleep" => 300 },
+    "trmnl_og" => { "kind" => "trmnl", "width" => 800, "height" => 480, "roles" => %w[screen], "max_sleep" => 300,
+                    "palettes" => %w[bw grey4] },
+    # The OG with a four-colour panel. Its firmware takes a PNG of at most 90 kB.
+    "trmnl_og_bwry" => { "kind" => "trmnl", "width" => 800, "height" => 480, "roles" => %w[screen], "max_sleep" => 300,
+                         "palette" => "bwry", "palettes" => %w[bwry bw], "format" => "png", "max_bytes" => 90_000 },
+    # 10.3 inches, 1872x1404, sixteen greys: twice the OG's pixels to the inch,
+    # so the page is 936x702 and every pixel of it is four of the panel's.
+    "trmnl_x" => { "kind" => "trmnl", "width" => 936, "height" => 702, "scale" => 2, "depth" => 4, "roles" => %w[screen],
+                   "max_sleep" => 300, "palettes" => %w[grey16 grey4 bw], "format" => "png", "max_bytes" => 750_000 },
     "xteink_x3" => { "kind" => "salver", "width" => 528, "height" => 792, "roles" => %w[reader], "max_sleep" => 86_400 },
     "xteink_x4" => { "kind" => "salver", "width" => 480, "height" => 800, "roles" => %w[reader], "max_sleep" => 86_400 },
     "xteink_x4c" => { "kind" => "salver", "width" => 480, "height" => 800, "roles" => %w[reader], "max_sleep" => 86_400 },
@@ -48,7 +66,7 @@ class Display < ApplicationRecord
   validates :model, inclusion: { in: MODELS.keys }
   validates :status, inclusion: { in: STATUSES }
   validates :rotate, inclusion: { in: ROTATIONS }
-  validates :depth, inclusion: { in: [ 1, 2 ] }
+  validates :depth, inclusion: { in: GREYS.keys }
   validates :width, :height, numericality: { only_integer: true, greater_than: 0, less_than_or_equal_to: 2000 }
   validates :max_sleep, numericality: { only_integer: true, greater_than_or_equal_to: MIN_SLEEP, less_than_or_equal_to: MAX_SLEEP }
   validates :token, presence: true, uniqueness: true
@@ -116,9 +134,49 @@ class Display < ApplicationRecord
     kind == "browser"
   end
 
-  # The panel's own size, after rotation: what the image file is.
+  # The panel's own size, in its own pixels, after rotation: what the image file is.
   def panel_size
-    rotate % 180 == 0 ? [ width, height ] : [ height, width ]
+    across, down = width * scale, height * scale
+    rotate % 180 == 0 ? [ across, down ] : [ down, across ]
+  end
+
+  # The panel's pixels to each pixel of the page a frame is laid out on.
+  def scale
+    MODELS.dig(model, "scale") || 1
+  end
+
+  # Its inks: one of PALETTES. The one a person chose for it
+  # (Displays.configure!), or its model's, or the greys of its depth.
+  def palette
+    config["palette"].presence || MODELS.dig(model, "palette") || GREYS.fetch(depth, "bw")
+  end
+
+  # The inks a person may choose for it: fewer than the panel has is a
+  # faster, cleaner redraw. A browser has none to choose.
+  def palettes
+    return [] if browser?
+
+    MODELS.dig(model, "palettes") || %w[bw grey4]
+  end
+
+  def colour?
+    palette == "bwry"
+  end
+
+  # What its firmware reads: a BMP, or a PNG where it must be one. A TRMNL
+  # takes greys only as a PNG.
+  def frame_format
+    MODELS.dig(model, "format") || (trmnl? && palette != "bw" ? "png" : "bmp")
+  end
+
+  # The largest image its firmware will take, when it says.
+  def max_frame_bytes
+    MODELS.dig(model, "max_bytes")
+  end
+
+  # A large page has room for a fourth column, and for more to read.
+  def roomy?
+    [ width, height ].min >= 600
   end
 
   def label
@@ -159,7 +217,7 @@ class Display < ApplicationRecord
 
   def as_json(*)
     { id: id, name: name, kind: kind, model: model, roles: roles, status: status, realm: realm,
-      owner: owner&.name, width: width, height: height, rotate: rotate, depth: depth, max_sleep: max_sleep,
+      owner: owner&.name, width: width, height: height, scale: scale, palette: palette, rotate: rotate, depth: depth, max_sleep: max_sleep,
       rotation: rotation, friendly_id: friendly_id, battery_mv: battery_mv, rssi: rssi, firmware: firmware,
       last_seen_at: last_seen_at&.iso8601 }
   end
@@ -171,6 +229,7 @@ class Display < ApplicationRecord
     self.kind ||= spec["kind"]
     self.width ||= spec["width"]
     self.height ||= spec["height"]
+    self.depth = spec["depth"] if spec["depth"] && !depth_changed?
     self.roles = spec["roles"] if roles.blank?
     self.max_sleep = spec["max_sleep"] unless max_sleep_came_from_user?
   end

@@ -17,7 +17,8 @@
   .cell .stat .unit { font-weight: 700; margin-left: 0.15em; }
   .cell .stat .note { font-size: <%= (0.9 * u).round %>px; font-weight: 600; margin-top: <%= (0.3 * u).round %>px; }
   .cell ul.items li { padding: <%= (0.15 * u).round %>px 0; font-size: <%= (1.0 * u).round %>px; }
-  .cell ul.items .when { min-width: <%= (3.6 * u).round %>px; }
+  .cell ul.items .when { min-width: 0; }
+  .cell.calendar ul.items .when { min-width: <%= (3.6 * u).round %>px; }
   .cell ul.bullets { list-style: none; }
   .cell ul.bullets li { font-size: <%= (1.05 * u).round %>px; padding: <%= (0.12 * u).round %>px 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .cell ul.bullets li::before { content: "▪ "; }
@@ -28,13 +29,14 @@
   .cell .clock { flex: 1; display: flex; flex-direction: column; justify-content: center; align-items: center; }
 </style>
 <% if @geometry.header.positive? %>
-  <div class="board-title"><h1><%= @title %></h1><span class="meta"><%= @now.strftime("%a %b %-d · %-H:%M") %></span></div>
+  <div class="board-title"><h1><%= @title %></h1><span class="meta"><%= @now.strftime("%A, %B %-d") %></span></div>
 <% end %>
 <% @cells.each do |c| %>
   <% cell, w = c[:cell], c[:widget] %>
   <div class="cell <%= c[:type] %>" style="left: <%= cell.x %>px; top: <%= cell.y %>px; width: <%= cell.w %>px; height: <%= cell.h %>px;">
-    <% label = w["title"].presence || { "stat" => w["label"], "calendar" => "Calendar", "todos" => (w["flagged"] ? "Flagged" : "Due soon") }[c[:type]] %>
-    <% if label && c[:type] != "stat" %><div class="label"><%= label %></div><% end %>
+    <% label = w["title"].presence || { "stat" => w["label"], "calendar" => "Calendar", "todos" => (w["flagged"] ? "Flagged" : "Due soon"),
+                                     "progress" => w["label"], "countdown" => w["label"] }[c[:type]] %>
+    <% if label && !%w[stat progress countdown].include?(c[:type]) %><div class="label"><%= label %></div><% end %>
     <%= render "displays/widgets/#{c[:type]}", w: w, c: c, cell: cell, u: u, label: label %>
   </div>
 <% end %>

@@ -1,0 +1,7 @@
+<% data = c[:data] %>
+<% size = [ cell.h * (data[:unit] ? 0.42 : 0.26), cell.w / ([ data[:number].length + (data[:unit] ? data[:unit].length * 0.45 + 0.5 : 0), 2 ].max * 0.6) ].min.floor %>
+<div class="label"><%= w["label"] %></div>
+<div class="stat">
+  <div><span class="value" style="font-size: <%= size %>px; <%= "color: var(--accent);" if data[:days].between?(0, 1) %>"><%= data[:number] %></span><% if data[:unit] %><span class="unit" style="font-size: <%= (size * 0.4).round %>px"><%= data[:unit] %></span><% end %></div>
+  <div class="note"><%= w["note"].presence || data[:on] %></div>
+</div>

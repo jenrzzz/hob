@@ -1,13 +1,25 @@
-<% if data[:days].all? { |_, events| events.empty? } %>
-  <p class="empty-note">Nothing on the calendar.</p>
-<% end %>
-<% data[:days].each do |day, events| %>
-  <% next if events.empty? %>
-  <% if data[:days].size > 1 %><h4><%= day %></h4><% end %>
-  <ul class="rows">
-    <% events.each do |event| %>
-      <li><span class="when"><%= event[:when] %></span><span class="what"><%= event[:title] %><% if event[:location].present? %> <span class="where"><%= event[:location] %></span><% end %></span></li>
-    <% end %>
-  </ul>
+<%# The same calendar an e-ink board draws (displays/_dayplan, displays/_month),
+    in the page's own colours, with a title to hover over on every event. %>
+<% style = w["style"].presence || "timeline"; now = Time.current.in_time_zone(Displays.zone) %>
+<% if style == "month" %>
+  <h4><%= data[:title] %></h4>
+  <%= render "displays/month", month: data, names: c[:span] > 1 ? 2 : 0, compact: c[:span] == 1 %>
+<% elsif style == "timeline" %>
+  <% narrow = data[:days].size > 2 * c[:span] %>
+  <%= render "displays/dayplan", plan: Displays::Dayplan.layout(data[:days], now, height: Home::DAYPLAN, line: narrow ? 18 : 20), narrow: narrow %>
+<% else %>
+  <% listed = data[:days].map { |day, events| [ day, events.reject { |event| event[:ended] } ] } %>
+  <% if listed.all? { |_, events| events.empty? } %>
+    <p class="empty-note">Nothing on the calendar.</p>
+  <% end %>
+  <% listed.each do |day, events| %>
+    <% next if events.empty? %>
+    <% if listed.size > 1 %><h4><%= day %></h4><% end %>
+    <ul class="rows">
+      <% events.each do |event| %>
+        <li><span class="when"><%= event[:when] %></span><span class="what"><%= event[:title] %><% if event[:location].present? %> <span class="where"><%= event[:location] %></span><% end %></span></li>
+      <% end %>
+    </ul>
+  <% end %>
 <% end %>
 <% if data[:unavailable].any? %><p class="empty-note">Not read: <%= data[:unavailable].join(", ") %>.</p><% end %>

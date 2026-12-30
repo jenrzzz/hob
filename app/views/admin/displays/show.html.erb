@@ -150,6 +150,15 @@
     <dt>Released to by</dt>
     <dd><% if d[:released_to_by].any? %><%= safe_join(d[:released_to_by].map { |rule| link_to("#{rule[:agent]} · #{rule[:capability]}", admin_grant_path(rule[:grant])) }, ", ") %><% else %><span class="muted">no grant reaches it from above</span><% end %></dd>
   </dl>
+  <% if d[:open] && d[:palettes] %>
+    <%= form_with url: admin_display_settings_path(d[:id]), class: "row" do %>
+      <label>Hangs <%= select_tag :rotate, options_for_select(Displays::ROTATE_NAMES.map { |turn, words| [ "#{words} (#{turn}°)", turn ] }, d[:rotate]), id: nil %></label>
+      <label>Drawn in <%= select_tag :palette, options_for_select(d[:palettes].map { |p| [ Displays::PALETTE_NAMES[p], p ] }, d[:palette]), id: nil, disabled: d[:palettes].size < 2 %></label>
+      <label>Sleeps at most <%= number_field_tag :max_sleep_minutes, (d[:max_sleep] / 60.0).round(1).to_s.delete_suffix(".0"), min: 1, max: Display::MAX_SLEEP / 60, step: "any", id: nil, style: "width: 5em" %> min</label>
+      <%= submit_tag "Save the device's settings" %>
+    <% end %>
+    <p class="muted" style="margin: 6px 0 12px">A quarter turn lays its boards out the other way up. Fewer inks than the panel has is a quicker, cleaner redraw. A shorter sleep shows a new post sooner and costs battery.</p>
+  <% end %>
   <%= form_with url: admin_update_display_path(d[:id]), class: "row" do |f| %>
     <%= f.text_field :audience, value: d[:audience], placeholder: "who can see it: on the desk, in view on video calls…", maxlength: Displays::MAX_AUDIENCE, style: "flex: 1", "aria-label": "Who can see #{d[:name]}" %>
     <%= f.submit "Save who can see it" %>

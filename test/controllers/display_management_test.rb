@@ -259,4 +259,59 @@ class DisplayManagementTest < ActionDispatch::IntegrationTest
     assert_redirected_to admin_display_boards_path
     assert_equal %w[big-clock], rotation
   end
+
+  test "a person sets the way a display hangs, its inks and its sleep, and its frames are drawn again" do
+    fridge = display!("fridge", model: "trmnl_x")
+    Displays::Render.ensure!(fridge, "clock")
+    assert_equal [ 0, "grey16", %w[grey16 grey4 bw] ], Displays::Report.display(fridge, clearance: "personal").values_at(:rotate, :palette, :palettes)
+
+    Displays.configure!(fridge, rotate: "90", palette: "grey4", max_sleep: 600)
+    assert_equal [ 90, 702, 936, "grey4", 2, 600, 0 ], [ fridge.rotate, fridge.width, fridge.height, fridge.palette, fridge.depth, fridge.max_sleep, fridge.frames.count ]
+    assert_equal [ 1872, 1404 ], fridge.panel_size
+    perform_enqueued_jobs
+    assert_equal [ 702, 936, 90, 2, 2, "png" ], @limner.last.values_at("width", "height", "rotate", "depth", "scale", "format")
+
+    Displays.configure!(fridge, rotate: 270)
+    assert_equal [ 270, 702, "grey4" ], [ fridge.rotate, fridge.width, fridge.palette ], "half a turn keeps the page, and what was not given stays"
+    Displays::Render.ensure!(fridge, "clock")
+    assert_no_difference -> { fridge.frames.count } do
+      Displays.configure!(fridge, max_sleep: 120)
+    end
+
+    kitchen = display!("kitchen", model: "trmnl_og_bwry")
+    Displays.configure!(kitchen, palette: "bw")
+    assert_equal [ "bw", false, "png" ], [ kitchen.palette, kitchen.colour?, kitchen.frame_format ]
+    desk = display!("desk-og")
+    Displays.configure!(desk, palette: "grey4")
+    assert_equal [ "grey4", "png" ], [ desk.palette, desk.frame_format ], "a TRMNL takes greys as a PNG"
+    assert_match(/takes bw, grey4, not bwry/, assert_raises(Displays::Invalid) { Displays.configure!(desk, palette: "bwry") }.message)
+    assert_raises(Displays::Invalid) { Displays.configure!(desk, rotate: 45) }
+    assert_raises(Displays::Invalid) { Displays.configure!(desk, max_sleep: 5) }
+  end
+
+  test "a turned PNG frame is turned back upright for a person to look at" do
+    grid = [ %w[00 01 10], %w[11 00 01] ]
+    panel = Displays::Png.encode(grid.transpose.map(&:reverse), 2, type: 3, palette: "\x00\x00\x00\xFF\xFF\xFF\xFF\x00\x00\xFF\xFF\x00".b)
+    upright = Displays::Png.upright(panel, rotate: 90)
+    cells, depth, type, palette = Displays::Png.png_cells(upright)
+    assert_equal [ grid, 2, 3, 12 ], [ cells, depth, type, palette.bytesize ]
+    assert_equal panel, Displays::Png.upright(panel, rotate: 0)
+  end
+
+  test "the API and the admin page change a device's settings, and say what it may be set to" do
+    patch "/v1/displays/#{@desk.id}", params: { rotate: 90, palette: "grey4", max_sleep: 600 }, headers: auth, as: :json
+    assert_response :success
+    assert_equal [ 90, 480, 800, "grey4", %w[bw grey4], 600 ], response.parsed_body.values_at("rotate", "width", "height", "palette", "palettes", "max_sleep")
+    patch "/v1/displays/#{@desk.id}", params: { palette: "bwry" }, headers: auth, as: :json
+    assert_response :unprocessable_entity
+    patch "/v1/displays/#{@desk.id}", params: { audience: "On the desk." }, headers: auth, as: :json
+    assert_equal [ "On the desk.", 90 ], response.parsed_body.values_at("audience", "rotate")
+
+    admin_sign_in
+    get "/admin/displays/#{@desk.id}"
+    assert_select "form[action=?] select[name=palette] option[selected]", "/admin/displays/#{@desk.id}/settings", text: "4 greys"
+    post "/admin/displays/#{@desk.id}/settings", params: { rotate: 0, palette: "bw", max_sleep_minutes: 2 }
+    assert_redirected_to "/admin/displays/#{@desk.id}"
+    assert_equal [ 0, 800, "bw", 120 ], @desk.reload.then { |d| [ d.rotate, d.width, d.palette, d.max_sleep ] }
+  end
 end

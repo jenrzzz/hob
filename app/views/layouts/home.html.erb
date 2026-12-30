@@ -97,6 +97,53 @@
     .prose img { max-width: 100%; }
     .clock .time { font-size: clamp(34px, 4vw, 56px); font-weight: 650; letter-spacing: -0.02em; line-height: 1.1; font-variant-numeric: tabular-nums; }
     .clock .date { color: var(--muted); }
+    .clock .date.alone { color: var(--ink); font-size: clamp(20px, 2vw, 28px); font-weight: 650; }
+    .stat.soon .value { color: var(--danger); }
+    .meter { height: 10px; border-radius: 99px; background: var(--soft); border: 1px solid var(--line); overflow: hidden; margin-top: 8px; }
+    .meter i { display: block; height: 100%; background: var(--accent); border-radius: 99px; }
+
+    /* The day's plan and the month: displays/_dayplan and displays/_month, which an e-ink frame draws too. */
+    .dayplan { font-size: 13px; line-height: 1.2; }
+    .dayplan.narrow { font-size: 12px; }
+    .dp-row { display: flex; }
+    .dp-gutter { flex: 0 0 26px; position: relative; }
+    .dp-head { flex: 1 1 0; min-width: 0; margin-left: 4px; padding: 0 4px 4px; display: flex; justify-content: space-between; align-items: baseline; gap: 6px;
+               font-weight: 650; white-space: nowrap; overflow: hidden; border-bottom: 2px solid var(--line); }
+    .dp-head small { font-weight: 400; color: var(--muted); }
+    .dp-head.today { border-color: var(--accent); color: var(--accent); }
+    .dp-whole { flex: 1 1 0; min-width: 0; margin-left: 4px; padding-top: 4px; }
+    .dp-whole div { background: var(--soft); border-radius: 5px; padding: 1px 6px; margin-bottom: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .dp-whole div.more { background: none; color: var(--muted); }
+    .dp-grid { position: relative; margin-top: 8px; }
+    .dp-gutter span { position: absolute; right: 4px; transform: translateY(-50%); font-size: 11px; color: var(--muted); font-variant-numeric: tabular-nums; }
+    .dp-col { flex: 1 1 0; min-width: 0; position: relative; margin-left: 4px; }
+    .dp-col.today { background: color-mix(in srgb, var(--accent) 5%, transparent); }
+    .dp-col i { position: absolute; left: 0; right: 0; border-top: 1px solid var(--line); }
+    .dp-col i.now { border-top: 2px solid var(--danger); z-index: 3; }
+    .dp-col i.now::before { content: ""; position: absolute; left: -4px; top: -5px; width: 8px; height: 8px; border-radius: 50%; background: var(--danger); }
+    .dp-block { position: absolute; z-index: 2; overflow: hidden; padding: 0 6px; border-radius: 6px; background: var(--accent); color: var(--accent-ink);
+                box-shadow: 0 0 0 1px var(--panel); cursor: default; transition: filter .15s; }
+    .dp-block:hover { filter: brightness(1.12); z-index: 4; }
+    .dp-block b { font-weight: 600; }
+    .dp-block span { opacity: .85; font-variant-numeric: tabular-nums; }
+    .dp-block.one, .dp-block .one { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .dp-block .clamp { display: -webkit-box; -webkit-box-orient: vertical; overflow: hidden; }
+    .dp-block.ended { background: var(--soft); color: var(--muted); }
+    .dp-block.current { outline: 2px solid var(--danger); outline-offset: -2px; }
+    .dp-free { position: absolute; left: 0; right: 0; top: 40%; text-align: center; color: var(--muted); }
+    .month .week { display: flex; }
+    .month .week.names { font-size: 11px; font-weight: 650; color: var(--muted); text-align: center; }
+    .month .week > div { flex: 1 1 0; min-width: 0; min-height: 34px; padding: 3px 4px; border-top: 1px solid var(--line); overflow: hidden; }
+    .month .week.names > div { min-height: 0; border: 0; }
+    .month .n { display: inline-block; min-width: 1.6em; text-align: center; font-variant-numeric: tabular-nums; font-weight: 600; }
+    .month .out, .month .past { color: var(--muted); }
+    .month .out .n { font-weight: 400; }
+    .month .today .n { background: var(--accent); color: var(--accent-ink); border-radius: 99px; }
+    .month .dots { display: inline-flex; gap: 2px; margin-left: 2px; vertical-align: middle; }
+    .month .dots b { width: 5px; height: 5px; border-radius: 50%; background: var(--accent); }
+    .month .ev { font-size: 11px; line-height: 1.3; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .month.compact .week > div { text-align: center; padding: 3px 0; white-space: nowrap; }
+    .month.compact .n { min-width: 0; }
     iframe { display: block; width: 100%; border: 0; border-radius: 8px; background: transparent; }
     iframe.page { background: var(--soft); }
     .picture img { display: block; max-width: 100%; height: auto; margin: 0 auto; border-radius: 8px; }

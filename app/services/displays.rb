@@ -37,10 +37,22 @@ module Displays
   NOTICE = "A post goes up at the display's next wake, not now: `appears_by` says when. Anyone in the room can read a " \
            "screen, so nothing above a display's realm may go on it.".freeze
 
+  # A panel's inks, as a person reads them.
+  PALETTE_NAMES = { "bw" => "black and white", "grey4" => "4 greys", "grey16" => "16 greys", "bwry" => "black, white, red and yellow" }.freeze
+  ROTATE_NAMES = { 0 => "as it left the box", 90 => "a quarter turn clockwise", 180 => "upside down", 270 => "a quarter turn anticlockwise" }.freeze
+
   module_function
 
   def zone
     ActiveSupport::TimeZone[ENV["HOB_TIME_ZONE"].to_s] || ActiveSupport::TimeZone["UTC"]
+  end
+
+  # The unit every frame is measured in, in the page's pixels: a thirtieth of
+  # the short side, so a layout keeps its proportions from panel to panel. A
+  # large page stops growing its type at 18 and has more of them instead: it
+  # is read from across the kitchen, but it is there to hold more.
+  def unit(width, height)
+    [ [ width, height ].min / 30.0, 18.0 ].min
   end
 
   def top_realm
@@ -280,6 +292,46 @@ module Displays
       attrs[:width], attrs[:height] = spec["height"], spec["width"] if rotate % 180 != 0
     end
     Display.create!(attrs)
+  end
+
+  # How a device is set (the admin pages, the app): the way it hangs, the
+  # inks it is drawn in, and the longest it sleeps. Only what is given
+  # changes. Turning a screen a quarter swaps the page's sides. Its frames
+  # were drawn for how it was, so they go, and what it shows now is drawn again.
+  def configure!(display, rotate: nil, palette: nil, max_sleep: nil)
+    raise Invalid, "#{display.label} is a page in a browser: it has no panel to set" if display.browser?
+
+    attrs = {}
+    unless rotate.nil?
+      turn = Integer(rotate.to_s, exception: false)
+      raise Invalid, "rotate is one of #{Display::ROTATIONS.join(', ')}" unless Display::ROTATIONS.include?(turn)
+
+      attrs.merge!(rotate: turn, width: display.height, height: display.width) if (turn % 180) != (display.rotate % 180)
+      attrs[:rotate] = turn
+    end
+    if palette.present?
+      raise Invalid, "#{display.label} (#{display.model}) takes #{display.palettes.join(', ')}, not #{palette}" unless display.palettes.include?(palette.to_s)
+
+      attrs[:depth] = Display::GREYS.key(palette.to_s) || 1
+      attrs[:config] = display.config.merge("palette" => palette.to_s)
+    end
+    unless max_sleep.nil?
+      seconds = Integer(max_sleep.to_s, exception: false)
+      unless seconds&.between?(Display::MIN_SLEEP, Display::MAX_SLEEP)
+        raise Invalid, "max_sleep is #{Display::MIN_SLEEP} to #{Display::MAX_SLEEP} seconds"
+      end
+
+      attrs[:max_sleep] = seconds
+    end
+    redraw = attrs.except(:max_sleep).any? { |key, value| display.public_send(key) != value }
+    display.update!(attrs)
+    if redraw
+      display.frames.delete_all
+      DisplayRenderJob.perform_later(display.id, now(display).source) if display.screen? || display.pending?
+    end
+    display
+  rescue ActiveRecord::RecordInvalid => e
+    raise Invalid, e.record.errors.full_messages.join("; ")
   end
 
   # Who can see a display, in its owner's words: told to whoever reads what

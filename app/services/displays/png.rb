@@ -11,20 +11,62 @@ module Displays
     module_function
 
     # `rotate` is the display's: how far clockwise limner turned the picture
-    # for the panel, undone here. A frame that is already a PNG is returned
-    # as it is.
+    # for the panel, undone here. A frame that is already a PNG and was not
+    # turned is returned as it is; a turned one is read and written again
+    # (limner's PNGs only: no row filters, at most 4 bits a pixel).
     def upright(bytes, rotate: 0)
       bytes = bytes.b
-      return bytes if bytes.start_with?(SIGNATURE)
+      if bytes.start_with?(SIGNATURE)
+        return bytes if rotate.to_i.zero?
+
+        read = png_cells(bytes) or return bytes
+        grid, depth, type, palette = read
+        return encode(turned(grid, rotate), depth, type: type, palette: palette)
+      end
 
       grid, depth = cells(bytes)
-      grid = case rotate
+      encode(turned(grid, rotate), depth)
+    end
+
+    def turned(grid, rotate)
+      case rotate
       when 90 then grid.transpose.reverse
       when 180 then grid.reverse.map(&:reverse)
       when 270 then grid.transpose.map(&:reverse)
       else grid
       end
-      encode(grid, depth)
+    end
+
+    # -> [rows of cells, depth, colour type, PLTE bytes or nil], or nil for a
+    # PNG this cannot read: one with filtered rows, or more than 4 bits a pixel.
+    def png_cells(bytes)
+      at = SIGNATURE.bytesize
+      header = palette = nil
+      data = "".b
+      while at + 8 <= bytes.bytesize
+        size, type = bytes.byteslice(at, 8).unpack("Na4")
+        body = bytes.byteslice(at + 8, size)
+        case type
+        when "IHDR" then header = body.unpack("NNC5")
+        when "PLTE" then palette = body
+        when "IDAT" then data << body
+        end
+        at += size + 12
+      end
+      width, height, depth, type, _, _, interlace = header
+      return nil unless header && [ 1, 2, 4 ].include?(depth) && [ 0, 3 ].include?(type) && interlace.zero?
+
+      raw = Zlib::Inflate.inflate(data)
+      stride = (width * depth + 7) / 8 + 1
+      pattern = /.{#{depth}}/
+      grid = Array.new(height) do |y|
+        return nil unless raw.getbyte(y * stride).zero?
+
+        raw.byteslice(y * stride + 1, stride - 1).unpack1("B*")[0, width * depth].scan(pattern)
+      end
+      [ grid, depth, type, palette ]
+    rescue Zlib::Error
+      nil
     end
 
     # -> [rows of cells, top row first, each cell a string of `depth` bits (0 is black)], depth
@@ -48,10 +90,16 @@ module Displays
       [ rows.map { |row| depth == 1 ? row.chars : row.scan(/../) }, depth ]
     end
 
-    def encode(grid, depth)
+    # A white panel, 1-bit, for a device that takes no BMP.
+    def blank(width, height)
+      raw = ("\x00".b + "\xFF".b * ((width + 7) / 8)) * height
+      SIGNATURE + chunk("IHDR", [ width, height, 1, 0, 0, 0, 0 ].pack("NNC5")) + chunk("IDAT", Zlib::Deflate.deflate(raw)) + chunk("IEND", "".b)
+    end
+
+    def encode(grid, depth, type: 0, palette: nil)
       raw = grid.map { |row| "\x00".b + [ row.join ].pack("B*") }.join
-      header = [ grid.first.size, grid.size, depth, 0, 0, 0, 0 ].pack("NNC5")
-      SIGNATURE + chunk("IHDR", header) + chunk("IDAT", Zlib::Deflate.deflate(raw)) + chunk("IEND", "".b)
+      header = [ grid.first.size, grid.size, depth, type, 0, 0, 0 ].pack("NNC5")
+      SIGNATURE + chunk("IHDR", header) + (palette ? chunk("PLTE", palette) : "".b) + chunk("IDAT", Zlib::Deflate.deflate(raw)) + chunk("IEND", "".b)
     end
 
     def chunk(type, data)

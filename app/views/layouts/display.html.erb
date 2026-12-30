@@ -1,14 +1,25 @@
 <!doctype html>
 <%# Every frame hob draws (DISPLAY.md): rendered by limner with no network and
     no JavaScript, so everything it needs is inline, apart from the kit,
-    which limner serves to its own pages. Black on white, solid rules, big
-    type: whatever is grey is lost to the threshold. %>
+    which limner serves to its own pages. Solid rules and big type, in the
+    panel's own inks: black on white, with --accent (red where the panel has
+    red), --hi (yellow, or a light grey) and --dim (a dark grey) for the
+    panels that have more. On a 1-bit panel all three are black or white, so
+    a page written with them is still right there. %>
+<%
+  inks = { "bwry" => { accent: "#f00", hi: "#ff0", dim: "#000", grid: "1px dotted #000" },
+           "grey16" => { accent: "#000", hi: "#ddd", dim: "#555", grid: "1px solid #bbb" },
+           "grey4" => { accent: "#000", hi: "#aaa", dim: "#555", grid: "1px solid #aaa" } }
+         .fetch(@palette.to_s, { accent: "#000", hi: "#fff", dim: "#000", grid: "1px dotted #000" })
+  unit = @unit || Displays.unit(@display_width, @display_height)
+%>
 <html>
 <head>
 <meta charset="utf-8">
 <link rel="stylesheet" href="<%= Displays::Limner.kit_url %>">
 <style>
-  :root { --w: <%= @display_width %>px; --h: <%= @display_height %>px; --u: <%= [@display_width, @display_height].min / 30.0 %>px; }
+  :root { --w: <%= @display_width %>px; --h: <%= @display_height %>px; --u: <%= unit %>px;
+          --ink: #000; --paper: #fff; --accent: <%= inks[:accent] %>; --hi: <%= inks[:hi] %>; --dim: <%= inks[:dim] %>; --grid: <%= inks[:grid] %>; }
   * { box-sizing: border-box; margin: 0; padding: 0; }
   html, body { width: var(--w); height: var(--h); overflow: hidden; background: #fff; color: #000; }
   body { font-family: var(--kit-font, "Atkinson Hyperlegible", "Inter", "DejaVu Sans", sans-serif); font-size: calc(var(--u) * 1.15); font-weight: 500;
@@ -24,7 +35,9 @@
   ul.items li:last-child { border-bottom: none; }
   ul.items .when { flex: 0 0 auto; min-width: calc(var(--u) * 4.5); font-weight: 700; font-variant-numeric: tabular-nums; }
   ul.items .what { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .flag { font-weight: 800; }
+  .flag { font-weight: 800; color: var(--accent); }
+  .late { background: var(--accent); color: #fff; padding: 0 calc(var(--u) * 0.3); }
+  ul.items .box { flex: 0 0 auto; align-self: center; width: calc(var(--u) * 0.8); height: calc(var(--u) * 0.8); border: 2px solid #000; }
   .empty { font-size: calc(var(--u) * 1.2); font-weight: 600; padding-top: calc(var(--u) * 1); }
   .big { font-family: inherit; font-size: calc(var(--u) * 6); font-weight: 800; line-height: 1; font-variant-numeric: tabular-nums; }
   .center { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; gap: calc(var(--u) * 0.8); }
@@ -35,9 +48,10 @@
   .prose h1 { font-size: calc(var(--u) * 1.6); margin-bottom: calc(var(--u) * 0.5); }
   .prose img, img.whole { max-width: 100%; max-height: 100%; }
   .portrait ul.items .when { min-width: calc(var(--u) * 5.5); }
+<%= render "displays/styles" %>
 </style>
 </head>
-<body class="<%= @display_width >= @display_height ? 'landscape' : 'portrait' %>">
+<body class="<%= @display_width >= @display_height ? 'landscape' : 'portrait' %> ink-<%= @palette.presence || "bw" %>">
 <%= yield %>
 </body>
 </html>

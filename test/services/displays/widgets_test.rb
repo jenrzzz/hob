@@ -24,12 +24,12 @@ class DisplaysWidgetsTest < ActiveSupport::TestCase
     assert_equal [], Displays::Widgets.errors(CONFIG)
     problems = Displays::Widgets.errors({ "columns" => 5, "widgets" => [ { "type" => "stat", "value" => "1" }, { "type" => "gauge" },
                                                                          { "type" => "list", "items" => [], "colour" => "red" } ] })
-    assert_includes problems, "columns is 1 to 3"
+    assert_includes problems, "columns is 1 to 4"
     assert_includes problems, "widget 1 needs a label"
-    assert_includes problems, "widget 2 type must be one of text, stat, list, chart, calendar, todos, clock, grafana, image"
+    assert_includes problems, "widget 2 type must be one of text, stat, list, chart, progress, countdown, calendar, todos, clock, grafana, image"
     assert(problems.any? { |p| p.start_with?("widget 3 (list) has unknown keys colour") })
     assert_includes problems, "widget 3 needs items: 1 to 12 strings of at most 120 characters"
-    assert_equal [ "widgets must be a list of 1 to 8" ], Displays::Widgets.errors({ "widgets" => [] })
+    assert_equal [ "widgets must be a list of 1 to 12" ], Displays::Widgets.errors({ "widgets" => [] })
   end
 
   test "widgets flow into rows, the last in a row widening to fill it, inside the panel" do
@@ -44,6 +44,39 @@ class DisplaysWidgetsTest < ActiveSupport::TestCase
 
     alone = Displays::Widgets.geometry(@desk, { "columns" => 3, "widgets" => [ { "type" => "clock" } ] }).cells.first
     assert alone.w > 700, "a lone widget fills its row"
+  end
+
+  test "the new widgets say what they take" do
+    assert_equal [], Displays::Widgets.errors({ "widgets" => [
+      { "type" => "progress", "label" => "Budget", "value" => 412, "max" => 600, "unit" => "$" },
+      { "type" => "countdown", "label" => "Denver", "date" => "2027-01-11" },
+      { "type" => "calendar", "style" => "month", "tall" => 2 }, { "type" => "clock", "style" => "dial" } ] })
+    problems = Displays::Widgets.errors({ "widgets" => [
+      { "type" => "progress", "label" => "Budget", "value" => "lots", "max" => 0 }, { "type" => "countdown", "label" => "Denver", "date" => "soon" },
+      { "type" => "calendar", "style" => "gantt", "tall" => 9 }, { "type" => "clock", "style" => "sundial" } ] })
+    assert_equal [ "widget 1 needs a value, a number", "widget 1 max is a number above 0", "widget 2 needs a date (2027-01-15)",
+                   "widget 3 tall is 1 to 3", "widget 3 style is one of timeline, agenda, month", "widget 4 style is one of about, dial, date, digital" ], problems
+  end
+
+  test "a countdown is whole days, and a progress bar is part full" do
+    now = Time.zone.parse("2026-12-30 13:50")
+    days = ->(date) { Displays::Widgets.countdown({ "date" => date }, now).values_at(:number, :unit) }
+    assert_equal [ [ "12", "days" ], [ "Tomorrow", nil ], [ "Today", nil ], [ "3", "days ago" ] ],
+                 [ days.("2027-01-11"), days.("2026-12-31"), days.("2026-12-30"), days.("2026-12-27") ]
+    assert_in_delta 0.687, Displays::Widgets.fraction({ "value" => 412, "max" => 600 }), 0.001
+    assert_equal 1.0, Displays::Widgets.fraction({ "value" => 140 })
+  end
+
+  test "a tall widget makes its row taller, and a large page takes a fourth column and smaller type" do
+    config = { "columns" => 4, "widgets" => [ { "type" => "calendar", "tall" => 2 } ] + Array.new(5) { { "type" => "clock" } } }
+    fridge = display!("fridge", model: "trmnl_x")
+    geometry = Displays::Widgets.geometry(fridge, config)
+    assert_equal 18.0, geometry.u
+    top, bottom = geometry.cells.first, geometry.cells.last
+    assert_equal 4, geometry.cells.count { |c| c.y == top.y }
+    assert_in_delta 2.0, top.h / bottom.h.to_f, 0.05
+    assert bottom.y + bottom.h <= 702
+    assert_equal 3, Displays::Widgets.geometry(@desk, config).cells.count { |c| c.y == top.y || c.y == Displays::Widgets.geometry(@desk, config).cells.first.y }
   end
 
   test "a portrait screen takes at most two columns" do

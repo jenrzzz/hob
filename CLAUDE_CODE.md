@@ -97,6 +97,7 @@ plugins/hob/skills/todos            how to read and write the household's todos 
 plugins/hob/skills/capture          /hob:capture <what>: one call, into the inbox
 plugins/hob/skills/ward             reading the ward; acknowledging is the person's call
 plugins/hob/skills/artifacts        publishing work for review, and acting on the redlines
+plugins/hob/skills/artifact         /hob:artifact <what>: a file or a write-up, onto hob, and its link back
 ```
 
 ```sh

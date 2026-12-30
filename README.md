@@ -519,7 +519,7 @@ bin/rails "hob:key[jenner,claude-code]"     # a person's key for the plugin, sho
 ```
 
 The plugin (`plugins/hob`) carries no tool list, only skills: `hob:todos`,
-`hob:capture`, and `hob:ward`. See [CLAUDE_CODE.md](CLAUDE_CODE.md).
+`hob:capture`, `hob:ward`, `hob:artifacts`, and `hob:artifact`. See [CLAUDE_CODE.md](CLAUDE_CODE.md).
 ## Browsing
 
 hob lends out the household's own browser a tab at a time: a *browser* is
